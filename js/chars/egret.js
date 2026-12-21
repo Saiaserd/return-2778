@@ -47,10 +47,10 @@ CHARS.egret={ name:'照鷺鷥', ver:'3.5冬季限定', star:5, elem:'暗', gende
   skills:['egS1','egS2'], ult:'egUlt' };
 
 Object.assign(SKILLS,{
-  egS1:{ name:'照影', attack:true, desc:()=>'注入 7 點餘暉（染成照鷺鷥的屬性），單體 攻擊×220% 物理傷害。本回合餘暉與光羽以照鷺鷥的攻擊力計算。',
-    use(c){ const g=state.glow; addGlow(7,c); egDye(c.elem,state.glow-g); c.egAim=state.turn; dealDamage(c,T(),2.2); } },
-  egS2:{ name:'鷺羽', attack:true, desc:()=>'注入 5 點餘暉，群體 攻擊×180% 物理傷害，敵人物理防禦 -15%，持續兩回合。',
-    use(c){ addGlow(5,c); E().forEach(e=>{ dealDamage(c,e,1.8); if(e.alive) addBuff(e,{key:'egBreak',name:'鷺羽',turns:2,good:false,mods:{physDefDown:.15}}); }); } },
+  egS1:{ name:'照影', attack:true, desc:()=>'注入 7 點餘暉（染成照鷺鷥的屬性），自身爆擊率 +25%、爆擊傷害 +50%（永久，不疊加），單體 攻擊×220% 物理傷害。本回合餘暉與光羽以照鷺鷥的攻擊力計算。',
+    use(c){ const g=state.glow; addGlow(7,c); egDye(c.elem,state.glow-g); c.egAim=state.turn; addBuff(c,{key:'egS1',name:'照影',turns:9999,good:true,mods:{critRate:.25,critDmg:.5}}); dealDamage(c,T(),2.2); } },
+  egS2:{ name:'鷺羽', attack:true, desc:()=>'注入 5 點餘暉，群體 攻擊×180% 物理傷害，敵人物理防禦 -35%，持續兩回合。',
+    use(c){ addGlow(5,c); E().forEach(e=>{ dealDamage(c,e,1.8); if(e.alive) addBuff(e,{key:'egBreak',name:'鷺羽',turns:2,good:false,mods:{physDefDown:.35}}); }); } },
   egUlt:{ name:'冬至照鷺', desc:()=>'立刻提前打出一次目前的餘暉與光羽（打完清空）。之後兩回合：聚成光羽的門檻 10 → 8（最多 5 道），每道光羽依其中屬性種類數，每種 +10% 傷害。',
     use(c){ react(async()=>{ if(c.alive&&state.glow>0&&E().length) await glowFire();
       // 本回合剩下的時間＋之後兩個完整回合
