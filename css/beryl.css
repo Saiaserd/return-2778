@@ -1,0 +1,123 @@
+/* 看板的亮點跟隨圖片的 object-fit，保留原本的天賦按鈕。 */
+#featured .by-jewels{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen}
+#featured:has(.by-jewels)::after{
+  content:"";position:absolute;inset:-9% -6%;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse,#0c716c99 10%,#032e43ab 39%,transparent 69%)
+}
+.by-light{animation:byPulse 3.4s ease-in-out var(--phase) infinite alternate}
+.by-star{animation:byGlint 5.2s ease-in-out var(--phase) infinite;transform-box:fill-box;transform-origin:center}
+.by-spark{animation:byRise 4.6s linear var(--phase) infinite}
+.by-snow{animation:bySnow 6s linear var(--phase) infinite}
+@keyframes bySnow{
+  0%{opacity:0;transform:translate(0,-160px)}
+  28%,70%{opacity:.9}
+  50%{transform:translate(-68px,10px)}
+  100%{opacity:0;transform:translate(8px,235px)}
+}
+@keyframes byPulse{from{opacity:.09}to{opacity:.73}}
+@keyframes byGlint{
+  0%,32%,100%{opacity:0;transform:rotate(-20deg) scale(.12)}
+  12%{opacity:1;transform:rotate(10deg) scale(1)}
+  22%{opacity:.65;transform:rotate(36deg) scale(.52)}
+}
+@keyframes byRise{
+  0%{opacity:0;transform:translateY(80px)}
+  36%{opacity:.94}
+  100%{opacity:0;transform:translate(68px,-280px)}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .by-star,.by-spark,.by-snow{display:none}
+  .by-light{animation:none;opacity:.24}
+}
+
+/* 水晶之心 */
+.bymodal{background:#010c15c9;backdrop-filter:blur(6px)}
+.bymodal .box.bybox{
+  --pad:clamp(14px,3vw,26px);width:min(784px,94vw);padding:0;max-height:94dvh;
+  background:radial-gradient(ellipse at 45% 0%,#104343,transparent 83%),#05151c;
+  border:1px solid #d9b979;border-radius:9px;line-height:1.5;
+  box-shadow:0 0 0 4px #071819,0 0 0 5px #e6c88755,0 25px 95px #000c
+}
+.byhead{
+  position:relative;padding:20px 0 21px 51%;border-bottom:1px solid #af8a55;
+  background:linear-gradient(90deg,transparent 18%,#04191c77 38%,#04191cf5 51%,#05191a 88%,#05191ad9),
+    url(../assets/lobby/beryl_ult.webp) left 35% / 89% auto no-repeat,
+    repeating-linear-gradient(55deg,#25615d 0 1px,transparent 1px 12px);
+}
+.byhead::after{
+  content:"";position:absolute;bottom:-5px;left:calc(50% - 5px);width:9px;height:9px;
+  transform:rotate(45deg);background:#7ef6cf;border:1px solid #ffe3a3;box-shadow:0 0 14px #50ffc5
+}
+.by-christmas .byhead{
+  background:linear-gradient(90deg,transparent 32%,#380d1bfa 50%,#561526cc),
+    url(../assets/lobby/beryl_christmas.webp) left 21% / 50% auto no-repeat,
+    radial-gradient(ellipse at 18% 50%,#966349,#340e1a 50%);
+}
+.by-christmas .byhead small{color:#ffdfa1}
+.by-christmas .byhead::after{background:#ce2334;box-shadow:0 0 12px #ffc87c}
+.byhead small{color:#93ddcc;font:600 11px Georgia,var(--serif);letter-spacing:.26em}
+.byhead h2{
+  margin:2px 0 4px;font-size:clamp(26px,4.8vw,38px);letter-spacing:.22em;
+  background:linear-gradient(#ffd183,#fff5d0 40%,#dba452 90%);background-clip:text;color:transparent
+}
+.byhead p{margin:0;color:#d4e4dd;font-size:14px;letter-spacing:.06em}
+.bylist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:var(--pad)}
+.bycr{
+  position:relative;display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;
+  padding:13px 12px 13px 8px;color:#fff7df;border:1px solid #9ebbb747;border-radius:5px;
+  background:radial-gradient(circle at 13% 52%,color-mix(in srgb,var(--c) 17%,transparent),transparent 43%),#071923bc;
+  transition:border-color .2s,box-shadow .2s
+}
+.bycr[aria-pressed=true]{
+  border-color:#f5d590;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--c) 31%,#0c222b),#0e242b 89%);
+  box-shadow:inset 0 0 0 3px #061b2288,inset 0 0 0 4px #f5d59040,0 2px 15px #0003
+}
+.bycr:focus-visible,.byok:focus-visible{outline:2px solid #a6ffe8;outline-offset:3px}
+@media (hover:hover){.bycr:hover{border-color:#ffe6ad}.bycr:hover .bygem{transform:scale(1.09)}}
+.bygem{
+  display:inline-block;flex:none;width:clamp(56px,10vw,82px);aspect-ratio:1;
+  background:url(../assets/lobby/beryl_gems.webp) 0 0 / 200% 200% no-repeat;
+  filter:drop-shadow(0 3px 4px #0009);transition:transform .22s
+}
+.bygem[data-gem=green]{background-position:100% 0}
+.bygem[data-gem=blue]{background-position:0 100%}
+.bygem[data-gem=purple]{background-position:100% 100%}
+.bycr[aria-pressed=true] .bygem{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--c) 65%,transparent))}
+.bytx b{display:block;font-size:19px;letter-spacing:.15em}
+.bytx small{display:block;margin-top:5px;font-size:13px;color:#d5e6eb;line-height:1.6;text-wrap:pretty}
+.bytx{min-width:0}
+.bycr em{
+  position:absolute;right:11px;top:0;width:24px;height:31px;padding-top:3px;text-align:center;
+  background:linear-gradient(110deg,#c79241,#fff3c6 48%,#edc16d);color:#362109;
+  font:700 16px Georgia,serif;clip-path:polygon(0 0,100% 0,100% 100%,50% 79%,0 100%)
+}
+.bycr em:empty{display:none}
+.byfoot{
+  margin:0 var(--pad);padding:17px 0 20px;border-top:1px solid #c5aa6b52;
+  display:flex;gap:10px;justify-content:space-between;align-items:center
+}
+.bysum,.bysum span{display:flex;align-items:center;gap:7px}
+.bysum{color:#f9e7bd;font:600 15px var(--serif);letter-spacing:.06em}
+.bysum span{min-width:92px}
+.bysum .bygem{width:32px}
+.bysum .empty{color:#9baeb1}
+.bysum s{text-decoration:none;color:#bda16d}
+.btn.byok{min-width:164px;font-weight:700;letter-spacing:.16em;padding:12px 18px;background:linear-gradient(105deg,#cd9949,#fff0b7,#daa557)}
+.btn.byok:disabled{background:#20363c;color:#a8bdbe;border-color:#476165;opacity:1}
+@media(max-width:610px){
+  .byhead{padding:15px 8px 15px 46%;background-size:auto,100% auto,auto}
+  .byhead small{font-size:9px}.byhead h2{font-size:24px}.byhead p{font-size:12px;letter-spacing:0;text-wrap:balance}
+  .bylist{grid-template-columns:1fr;gap:8px}
+  .bycr{padding:7px 10px}.bygem{width:55px}.bytx small{margin-top:1px;font-size:12px}
+  .bytx b{font-size:16px}.byfoot{flex-direction:column;padding:10px 0 14px}
+  .btn.byok{width:100%;padding:10px}.bysum .bygem{width:25px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .bymodal .box.bybox{--pad:12px}
+  .byhead{padding-block:7px}.byhead h2{font-size:23px;margin:0}.byhead p{font-size:12px}
+  .bylist{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.bycr{padding:6px;gap:4px}
+  .bytx b{font-size:15px}.bytx small{font-size:12px;margin-top:1px}
+  .bygem{width:50px}.byfoot{flex-direction:row;padding:8px 0}.btn.byok{width:auto;padding:9px}
+}

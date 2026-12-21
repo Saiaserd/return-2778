@@ -1,0 +1,85 @@
+# 在 GitHub 雲端打包 Android APK（Capacitor），放到 Releases 的 latest
+# APK 只是外殼：打開就載入線上最新版，所以更新遊戲不用重裝。
+# 外殼有改時才把 SHELL 加一；沒改就跳過打包，讓下載檔（與簽章）保持不變。
+name: build-apk
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  SHELL_VER: "shell-2"
+  GAME_URL: https://saiaserd.github.io/return-2778/
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  apk:
+    if: github.repository == 'Saiaserd/return-2778'
+    runs-on: ubuntu-latest
+    steps:
+      - id: have
+        name: 外殼版本沒變就不用重做
+        run: |
+          if gh release view latest -R "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | grep -q "$SHELL_VER"; then echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.have.outputs.skip != '1'
+        with: { path: site }
+      - uses: actions/setup-node@v4
+        if: steps.have.outputs.skip != '1'
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        if: steps.have.outputs.skip != '1'
+        with: { distribution: temurin, java-version: 21 }
+      - name: 建 Capacitor 專案
+        if: steps.have.outputs.skip != '1'
+        run: |
+          mkdir app && cd app
+          npm init -y >/dev/null
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          mkdir www
+          cat > www/index.html <<HTML
+          <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <body style="margin:0;height:100vh;display:grid;place-content:center;gap:20px;text-align:center;background:#08060c;color:#dbeafe;font:16px sans-serif">
+          <div>連不上遊戲，請檢查網路</div><button onclick="location.href='$GAME_URL'" style="padding:14px 28px;font-size:17px;border:0;border-radius:8px;background:#7dd3fc">重試</button></body></html>
+          HTML
+          cp www/index.html www/offline.html
+          # 用新的 App 代號：可以跟舊版 APK 同時存在，不用先移除、舊存檔不會不見
+          cat > capacitor.config.json <<JSON
+          {"appId":"com.saiaserd.return2778.online","appName":"重返未來 2778","webDir":"www","backgroundColor":"#08060c",
+           "server":{"url":"$GAME_URL","errorPath":"offline.html"}}
+          JSON
+          npx cap add android
+          mkdir -p assets && cp ../site/assets/icon-1024.png assets/icon-only.png
+          cp ../site/assets/icon-1024.png assets/icon-foreground.png
+          cp ../site/assets/icon-bg.png assets/icon-background.png
+          npx -y @capacitor/assets@3 generate --android --splashBackgroundColor '#08060c'
+          sed -i 's|<activity|<activity android:screenOrientation="unspecified"|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|parent="Theme.AppCompat.DayNight.NoActionBar">|parent="Theme.AppCompat.DayNight.NoActionBar">\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>|' android/app/src/main/res/values/styles.xml
+          # 全螢幕：狀態列與導覽列都收起來，從邊緣滑才暫時出現
+          cat > "$(find android/app/src/main/java -name MainActivity.java)" <<'JAVA'
+          package com.saiaserd.return2778.online;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+            @Override public void onWindowFocusChanged(boolean focus) {
+              super.onWindowFocusChanged(focus);
+              if (!focus) return;
+              WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+              c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+              c.hide(WindowInsetsCompat.Type.systemBars());
+            }
+          }
+          JAVA
+          npx cap sync android
+      - name: 打包 APK
+        if: steps.have.outputs.skip != '1'
+        run: cd app/android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
+      - name: 發布到 Releases
+        if: steps.have.outputs.skip != '1'
+        run: |
+          cp app/android/app/build/outputs/apk/debug/app-debug.apk return-2778.apk
+          cd site
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest ../return-2778.apk -t "重返未來 2778 Android 版" -n "下載 return-2778.apk 安裝一次就好，之後打開都是最新版。（$SHELL_VER）"

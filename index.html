@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#08060c">
+<meta name="build" content="12/21 23:33・0c32c4b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="重返未來">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<title>重返未來 2778</title>
+<meta name="claude:search" content="回合制行動點卡牌戰鬥網頁遊戲。挑四名動漫風角色組隊，分配行動點施放技能與大招，打三波敵人或挑戰無盡深淵。有角色升級、可互換的武器與關卡難度，3D 舞台搭配角色立繪。">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=0c32c4b">
+<link rel="stylesheet" href="css/interface.css?v=0c32c4b">
+<link rel="stylesheet" href="css/lobby.css?v=0c32c4b">
+<link rel="stylesheet" href="css/modes.css?v=0c32c4b">
+<link rel="stylesheet" href="css/beryl.css?v=0c32c4b">
+<link rel="stylesheet" href="css/mobile.css?v=0c32c4b">
+</head>
+<body class="mode-title">
+<!-- 3D 舞台（標題、編隊、戰鬥共用） -->
+<div id="world">
+  <div id="huds"></div>
+  <div id="fx"></div>
+  <div id="banner"></div>
+  <div id="cutin"><div class="ci-art"></div><div class="ci-txt"><small></small><b></b></div></div>
+</div>
+
+<!-- 標題 -->
+<section id="title" class="screen">
+  <div class="logo"><small>ACTION POINT CHRONICLE</small><h1>重返未來 2778</h1><p>五點行動，決定整場戰局</p></div>
+  <div class="menu">
+    <button class="btn main" id="tStart">進入遊戲</button>
+    <button class="btn" id="tRules">規則說明</button>
+  </div>
+</section>
+
+<section id="lobby" class="screen" aria-label="主大廳">
+  <header class="homeBar">
+    <button id="homeBack" class="btn">‹ 標題</button>
+    <h2>星海大廳<small>ASTRAL DECK</small></h2>
+    <span class="dust">星塵 <b id="homeDust"></b></span>
+    <button id="homeView" class="btn" aria-pressed="false">全身</button>
+    <button class="btn sndBtn" title="音樂與音效"></button>
+    <button id="homeRules" class="btn">規則</button>
+  </header>
+  <button id="featured" aria-label="查看看板角色天賦" aria-expanded="false"></button>
+  <aside id="homeNote" hidden></aside>
+  <div class="heroSwitch">
+    <button id="prevHero" aria-label="上一位看板角色">‹</button>
+    <button id="heroInfo" title="查看角色技能"></button>
+    <button id="nextHero" aria-label="下一位看板角色">›</button>
+    <button id="homeChange" aria-label="更換看板角色" title="更換看板角色"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></button>
+  </div>
+  <div class="homeDock">
+    <button id="sortie" aria-controls="mission" aria-expanded="false">
+      <svg viewBox="0 0 90 90"><circle cx="45" cy="45" r="34"/><circle cx="45" cy="45" r="29"/><path d="M45 1v16m0 56v16M1 45h16m56 0h16M24 66l14-28 28-14-14 28Z"/><path fill="currentColor" d="m24 66 14-28 14 14Z"/></svg>
+      <span><small>OPERATION</small><b>出擊</b><em id="missionSummary"></em></span>
+      <i>›</i>
+    </button>
+    <div class="homeModes">
+      <button id="homeCamp">征途<small id="campMini"></small></button>
+      <button id="homeMaze">星軌迷宮<small id="mazeMini"></small></button>
+      <button id="homeQuest">任務<small>每日・成就</small></button>
+    </div>
+    <div class="homeLinks">
+      <button id="homeTeam"><svg viewBox="0 0 32 32"><circle cx="12" cy="10" r="5"/><path d="M2 27v-3q0-7 10-7t10 7v3ZM21 5a5 5 0 0 1 0 10m3 3q6 1 6 8h-5"/></svg>隊伍編成</button>
+      <button id="homeGrow"><svg viewBox="0 0 32 32"><path d="M16 2 29 16 16 30 3 16ZM16 9l4 7-4 7-4-7Z"/></svg>角色養成</button>
+    </div>
+    <div class="mission" id="mission" hidden>
+      <button id="closeMission">‹ 返回大廳</button>
+      <div id="homeStages" aria-label="選擇關卡"></div>
+      <div class="missionLine"><strong id="homeStage"></strong><button id="homeTier"></button></div>
+      <div id="homeCases" hidden></div>
+      <div id="homeProgress"></div>
+      <button id="homeGo"></button>
+    </div>
+    <div class="lineup"><div>出戰隊伍 <span id="homeCount"></span></div><div id="homeParty"></div></div>
+  </div>
+  <dialog id="heroPicker" aria-label="更換看板角色">
+    <header><strong>更換看板</strong><input type="search" id="homeQuery" placeholder="搜尋角色" aria-label="搜尋看板角色"><button id="closePicker" aria-label="關閉">×</button></header>
+    <div id="pickerList"></div>
+  </dialog>
+</section>
+
+<!-- 征途地圖 -->
+<section id="camp" class="screen" aria-label="征途">
+  <header class="modeBar"><button class="btn" id="campBack">‹ 大廳</button><h2>征途<small>STAR ROUTE</small></h2><span>★ <b id="campStar"></b></span></header>
+  <div id="campPath"></div><nav id="campTabs"></nav><aside id="campInfo"></aside>
+</section>
+<!-- 星軌迷宮 -->
+<section id="maze" class="screen" aria-label="星軌迷宮">
+  <header class="modeBar"><button class="btn" id="mazeBack">‹ 大廳</button><h2>星軌迷宮<small>ASTRAL MAZE</small></h2><span id="mazeBest"></span></header>
+  <div id="mazeBody"></div>
+</section>
+
+<!-- 編隊 -->
+<section id="select" class="screen">
+  <header class="sel-head">
+    <button class="btn ghost" id="selBack">‹ 大廳</button>
+    <h2>隊伍編成</h2>
+    <nav class="tabs" id="elemTabs"></nav>
+    <div class="dust" title="打關卡獲得，用來升級角色與專武">星塵 <b id="dustNo">0</b></div>
+  </header>
+  <div class="sel-body">
+    <label class="finder"><input id="findHero" type="search" placeholder="搜尋角色名或定位" aria-label="搜尋角色名或定位"><span id="heroCount"></span></label>
+    <div class="roster" id="roster"></div>
+    <div class="stagecol"><div class="nameplate" id="selName"></div></div>
+    <aside class="dossier">
+      <div class="dossierNav"><button id="skillTab">技能</button><button id="growTab">養成</button><button class="btn main" id="pickHero"></button></div>
+      <div class="detail" id="detail"></div>
+    </aside>
+  </div>
+  <footer class="sel-foot">
+    <div class="slots" id="slots"></div>
+    <div class="sel-actions">
+      <button class="btn stage" id="stageBtn"></button>
+      <button class="btn stage" id="tierBtn" title="通關目前最高難度會解鎖下一級"></button>
+      <button class="btn main" id="goBtn">出擊</button>
+    </div>
+  </footer>
+</section>
+
+<!-- 戰鬥 -->
+<section id="game" class="screen">
+  <header class="top">
+    <div class="chips"><div class="chip"><span id="waveLbl">波次</span> <b id="waveNo">1/3</b></div><div class="chip">回合 <b id="turnNo">1</b></div><div class="chip score" id="scoreChip" hidden>積分 <b id="scoreNo">0</b><small>最高 <span id="bestNo">0</span></small></div></div>
+    <div class="apbox"><div class="aporbs" id="apdots"></div><small>隊伍行動點</small></div>
+    <div class="tools">
+      <button class="btn sm" id="settleBtn" hidden>結算</button>
+      <button class="btn sm" id="fleeBtn">撤退</button>
+      <button class="btn sm sndBtn" title="音樂與音效"></button>
+      <button class="btn sm" id="speedBtn">速度 ×1</button>
+      <button class="btn sm" id="logBtn">日誌</button>
+      <button class="btn sm" id="rulesBtn">規則</button>
+    </div>
+  </header>
+  <div class="caster"><span class="mic">主播</span><span id="caster">「各位聊天室晚安，今天來打一場行動點經濟的硬仗。」</span></div>
+  <aside class="party" id="party"></aside>
+  <nav id="targets" aria-label="選擇攻擊目標"></nav>
+  <div class="gauges" id="gauges"></div>
+  <div id="enSeq" hidden></div>
+  <div id="tip"></div>
+  <footer class="cmd">
+    <div class="planrow"><span id="phaseHint" aria-live="polite"></span><div class="plan" id="plan"></div><button class="btn sm" id="undoPlan" title="撤回上一步（Backspace）">撤回</button><button class="btn sm" id="clearPlan">清空</button></div>
+    <div class="handrow"><div class="hand" id="hand"></div><button class="endbtn" id="endTurn">開始<br>行動</button></div>
+  </footer>
+  <div id="logPanel"><div id="log"></div></div>
+</section>
+
+<div class="modal" id="rules"><div class="box">
+  <h2>規則</h2>
+  ・全隊每回合共用 <b>5</b> 個行動點，剩餘不保留<br>
+  ・每名角色每回合最多施放技能 <b>2</b> 次（可重複同技能）<br>
+  ・每施放一次技能 +1 大招點（各自累積，上限 4）<br>
+  ・能量角色（芬妮、摩斯）的技能在戰場上方的 <b>能量技能序列</b> 部署：點一下部署或撤下、拖曳調整順序，最少「能量卡角色數」張、最多「能量卡角色數×2」張；本回合最後一張能量卡打出後由左到右自動施放，還有能量就從最左邊再來一輪。能量角色的大招不耗行動點<br>
+  ・大招點滿 4 會出現大招牌：消耗 1 行動點，<b>不佔</b>技能次數<br>
+  ・被動、追擊、反擊會自動觸發，不耗行動點也不給大招點（例如馬爾古的先發制人在回合開始自動開槍）<br>
+  ・技能沒寫持續回合＝整場永久<br>
+  ・敵人頭上的金色小點是大招能量，集滿會放大招（烏斯西可以偷）<br>
+  ・<b>每回合先排程</b>：點敵人選目標、再點技能牌，把 5 格行動排好（排不下時也可以開始），按「開始行動」依序施放<br>
+  ・點排程格可以移除該步；Enter 開始行動；滑鼠移到我方角色上可看被動<br>
+  ・<b>位移與核石</b>（隊上有海納或茉莉花時）：站位照編隊順序，1 號在最前。四個位置腳下各有核石，換到新位置就會拾取，攻擊 +50%（一回合）<br>
+  ・<b>養成</b>：打關卡拿星塵，在編隊畫面升級角色（最高 60 級）與武器（最高 10 級）。武器誰都能裝，每把有自己的機制；裝在原主人身上會<b>共鳴</b>，機制強 1.5 倍並多一條加成。通關最高難度會解鎖下一級難度，敵人更強、星塵更多<br>
+  ・<b>敵人意圖</b>：我方排程時，敵人頭上會顯示牠接下來要做什麼，紅色代表這回合會放大招<br>
+  ・<b>征途</b>：4 章 24 關，每關三顆星（通關、無人倒下、回合數內），第 2 章起每章有場地規則<br>
+  ・<b>星軌迷宮</b>：10 層隨機冒險，生命會帶到下一層，每次勝利三選一祝福，全隊倒下就結束<br>
+  ・<b>怪異調查</b>：五個案件（吞月者、人偶師、雨女、倒數者、鏡中人）各有一隻打不死的 BOSS，招式不同，紀錄分開算。1 點傷害＝1 積分，依積分給 C／B／A／S／SS／SSS／SSS+ 評級。血條打空威脅就升 1 級，攻擊 ×1.15、防禦 +6；Lv.3 普攻打 3 人、Lv.6 免疫控制、Lv.9 每回合行動 2 次、Lv.12 大招傷害 +50%。全隊倒下或按「結算」時記錄積分
+  <div class="mbtns"><button class="btn" onclick="$('rules').classList.remove('show')">知道了</button></div>
+</div></div>
+<div class="modal" id="wpModal"><div class="box wpbox">
+  <h2 id="wpTitle"></h2><div class="wplist" id="wpList"></div>
+  <div class="mbtns"><button class="btn" onclick="$('wpModal').classList.remove('show')">關閉</button></div>
+</div></div>
+<div class="modal" id="quest"><div class="box">
+  <h2>任務</h2><div class="qtabs"><button data-q="0">每日任務</button><button data-q="1">成就</button></div><div id="questList"></div>
+  <div class="mbtns"><button class="btn" id="questClose">關閉</button></div>
+</div></div>
+<div class="modal" id="overlay"><div class="box result">
+  <h2 id="ovTitle"></h2><div id="ovText"></div>
+  <div class="mbtns"><button class="btn main" id="ovRetry">再戰一次</button><button class="btn" id="ovBack">回到編隊</button><button class="btn" id="ovHome">大廳</button></div>
+</div></div>
+
+<script src="js/core.js?v=0c32c4b"></script>
+<script src="js/systems/char-helpers.js?v=0c32c4b"></script>
+<script src="js/systems/v16.js?v=0c32c4b"></script>
+<script src="js/systems/v23.js?v=0c32c4b"></script>
+<script src="js/systems/crystal.js?v=0c32c4b"></script>
+<script src="js/systems/shift.js?v=0c32c4b"></script>
+<script src="js/systems/energy.js?v=0c32c4b"></script>
+<script src="js/chars/marugu.js?v=0c32c4b"></script>
+<script src="js/chars/wenfu.js?v=0c32c4b"></script>
+<script src="js/chars/baimo.js?v=0c32c4b"></script>
+<script src="js/chars/mors.js?v=0c32c4b"></script>
+<script src="js/chars/ussi.js?v=0c32c4b"></script>
+<script src="js/chars/bard.js?v=0c32c4b"></script>
+<script src="js/chars/morse.js?v=0c32c4b"></script>
+<script src="js/chars/mary.js?v=0c32c4b"></script>
+<script src="js/chars/mitalan.js?v=0c32c4b"></script>
+<script src="js/chars/crow.js?v=0c32c4b"></script>
+<script src="js/chars/marin.js?v=0c32c4b"></script>
+<script src="js/chars/lody.js?v=0c32c4b"></script>
+<script src="js/chars/berlina.js?v=0c32c4b"></script>
+<script src="js/chars/karl.js?v=0c32c4b"></script>
+<script src="js/chars/tephe.js?v=0c32c4b"></script>
+<script src="js/chars/dobalina.js?v=0c32c4b"></script>
+<script src="js/chars/semira.js?v=0c32c4b"></script>
+<script src="js/chars/sos.js?v=0c32c4b"></script>
+<script src="js/chars/pearl.js?v=0c32c4b"></script>
+<script src="js/chars/napo.js?v=0c32c4b"></script>
+<script src="js/chars/disco.js?v=0c32c4b"></script>
+<script src="js/chars/fangh.js?v=0c32c4b"></script>
+<script src="js/chars/fur.js?v=0c32c4b"></script>
+<script src="js/chars/lindsay.js?v=0c32c4b"></script>
+<script src="js/chars/gauss.js?v=0c32c4b"></script>
+<script src="js/chars/michiko.js?v=0c32c4b"></script>
+<script src="js/chars/flower.js?v=0c32c4b"></script>
+<script src="js/chars/mandy.js?v=0c32c4b"></script>
+<script src="js/chars/limobai.js?v=0c32c4b"></script>
+<script src="js/chars/mibai.js?v=0c32c4b"></script>
+<script src="js/chars/lolita.js?v=0c32c4b"></script>
+<script src="js/chars/samik.js?v=0c32c4b"></script>
+<script src="js/chars/mick.js?v=0c32c4b"></script>
+<script src="js/chars/melanie.js?v=0c32c4b"></script>
+<script src="js/chars/sarah.js?v=0c32c4b"></script>
+<script src="js/chars/stone.js?v=0c32c4b"></script>
+<script src="js/chars/horace.js?v=0c32c4b"></script>
+<script src="js/chars/duming.js?v=0c32c4b"></script>
+<script src="js/chars/hollow.js?v=0c32c4b"></script>
+<script src="js/chars/fanny.js?v=0c32c4b"></script>
+<script src="js/chars/belle.js?v=0c32c4b"></script>
+<script src="js/chars/haina.js?v=0c32c4b"></script>
+<script src="js/chars/moss.js?v=0c32c4b"></script>
+<script src="js/chars/jasmine.js?v=0c32c4b"></script>
+<script src="js/chars/beryl.js?v=0c32c4b"></script>
+<script src="js/chars/balloon.js?v=0c32c4b"></script>
+<script src="js/chars/arthur.js?v=0c32c4b"></script>
+<script src="js/chars/lucis.js?v=0c32c4b"></script>
+<script src="js/chars/cotton.js?v=0c32c4b"></script>
+<script src="js/chars/maxin.js?v=0c32c4b"></script>
+<script src="js/chars/egret.js?v=0c32c4b"></script>
+<script src="js/roster.js?v=0c32c4b"></script>
+<script src="js/systems/growth.js?v=0c32c4b"></script>
+<script src="js/systems/weapons.js?v=0c32c4b"></script>
+<script src="js/systems/endless.js?v=0c32c4b"></script>
+<script src="js/enemies.js?v=0c32c4b"></script>
+<script src="js/systems/campaign.js?v=0c32c4b"></script>
+<script src="js/systems/maze.js?v=0c32c4b"></script>
+<script src="js/systems/maze2.js?v=0c32c4b"></script>
+<script src="js/systems/quests.js?v=0c32c4b"></script>
+<script src="js/battle.js?v=0c32c4b"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="assets/chars/manifest.js?v=0c32c4b"></script>
+<script src="js/ui/art.js?v=0c32c4b"></script>
+<script src="js/ui/rig.js?v=0c32c4b"></script>
+<script src="js/ui/anim.js?v=0c32c4b"></script>
+<script src="js/ui/stage.js?v=0c32c4b"></script>
+<script src="js/ui/fx3d.js?v=0c32c4b"></script>
+<script src="js/ui/skillfx.js?v=0c32c4b"></script>
+<script src="js/ui/charfx.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/stone.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/wenfu.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/mors.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/ussi.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/mary.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/morse.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/bard.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/crow.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/marin.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/lody.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/beryl-finale.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/beryl.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/mitalan.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/mitalan-sand.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/baimo.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/marugu.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/choreography.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/berlina.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/karl.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/tephe.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/dobalina.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/semira.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/sos.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/pearl.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/napo.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/disco.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/fangh.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/fur.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/lindsay.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/gauss.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/michiko.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/flower.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/mandy.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/stage-props.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/limobai.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/mibai.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/lolita.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/samik.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/mick.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/melanie.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/sarah.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/horace.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/duming.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/hollow.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/fanny.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/belle.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/haina.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/moss.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/jasmine.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/balloon.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/lucis.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/maxin.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/cotton.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/egret.js?v=0c32c4b"></script>
+<script src="js/ui/charfx/arthur.js?v=0c32c4b"></script>
+<script src="js/ui/hud.js?v=0c32c4b"></script>
+<script src="js/ui/hand.js?v=0c32c4b"></script>
+<script src="js/ui/lobby.js?v=0c32c4b"></script>
+<script src="js/ui/screens.js?v=0c32c4b"></script>
+<script src="js/ui/modes.js?v=0c32c4b"></script>
+<script src="js/ui/audio.js?v=0c32c4b"></script>
+<script src="js/ui/mobile.js?v=0c32c4b"></script>
+<script>threeInit(); showTitle();</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+</body>
+</html>
