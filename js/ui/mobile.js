@@ -13,11 +13,11 @@
   tools.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b&&!['menuBtn','speedBtn','settleBtn','fleeBtn'].includes(b.id)) toggle(false); });
   new MutationObserver(()=>{ if(!document.body.classList.contains('mode-game')) toggle(false); }).observe(document.body,{attributes:true,attributeFilter:['class']});
 
-  // 橫拿時敵人很高，名牌會被上排遮住：往下推到看得見
-  if(typeof T3!=='undefined') T3.hooks.push(()=>{ if(T3.mode!=='battle'||innerHeight>520) return;
-    const top=document.querySelector('#game .top').offsetHeight+4;
+  // 敵人很高時，名牌會被上排（直拿還有能量列）遮住：往下推到看得見
+  if(typeof T3!=='undefined') T3.hooks.push(()=>{ if(T3.mode!=='battle'||!document.body.classList.contains('tb')) return;
+    const seq=$('enSeq'), top=(innerHeight>innerWidth&&!seq.hidden?seq.getBoundingClientRect().bottom:document.querySelector('#game .top').offsetHeight)+4;
     document.querySelectorAll('#huds .hud.enemy').forEach(el=>{ const m=/,\s*([-\d.]+)px\)/.exec(el.style.transform), tag=el.querySelector('.tag'); if(!m||!tag) return;
-      el.style.setProperty('--drop',Math.max(0,top-(+m[1]-4-tag.offsetHeight*.8))+'px'); }); });
+      el.style.setProperty('--drop',Math.max(0,top-(+m[1]-4-tag.offsetHeight))+'px'); }); });
 
   // ---------- 版本號與更新提醒 ----------
   const ver=document.querySelector('meta[name=build]')?.content||'dev', tag=document.createElement('small');

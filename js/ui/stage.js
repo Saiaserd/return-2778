@@ -83,7 +83,7 @@ function bgFit(){
   const t=T3.bgTex; if(!t) return;
   const view=innerWidth/Math.max(1,innerHeight), art=t.image.width/t.image.height, h=Math.max(BG_H,view/art);
   t.repeat.set(Math.min(1,view/(art*h)),1/h); t.offset.x=(1-t.repeat.x)/2;
-  t.offset.y=Math.max(0,Math.min(1-t.repeat.y,1-(.6-BG_Y/h)-t.repeat.y));
+  t.offset.y=T3.bgOff=Math.max(0,Math.min(1-t.repeat.y,1-(.6-BG_Y/h)-t.repeat.y));
 }
 
 // ---------- 角色 ----------
@@ -164,7 +164,12 @@ function threeFrame(dt){
   const aspect=innerWidth/Math.max(1,innerHeight), rad=Math.PI/180,
     // 直拿手機：戰鬥時依寬度反推視角，讓兩邊角色都進得了畫面
     fov=S.mode==='battle'&&aspect<1?Math.min(95,2*Math.atan(Math.tan(S.fov*rad/2)*1.38/aspect)/rad):S.fov*(aspect<1.2?1.35:1);
-  if(Math.abs(S.cam.fov-fov)>.01){ S.cam.fov=fov; S.cam.updateProjectionMatrix(); }
+  // S.view＝手機戰鬥的取景：zoom 拉近、y 把整個畫面往上推幾個像素（js/ui/battle-touch.js 決定數值）
+  const V=S.mode==='battle'&&S.view; if(V){ V.zoom+=(V.tz-V.zoom)*k; V.y+=(V.ty-V.y)*k; }
+  const fv=V?2*Math.atan(Math.tan(fov*rad/2)*V.zoom)/rad:fov, vy=V?Math.round(V.y):0;
+  if(Math.abs(S.cam.fov-fv)>.01||vy!==(S.viewY||0)||S.viewH!==innerHeight){ S.cam.fov=fv; S.viewY=vy; S.viewH=innerHeight;
+    if(vy) S.cam.setViewOffset(innerWidth,innerHeight,0,vy,innerWidth,innerHeight); else S.cam.clearViewOffset();
+    S.cam.updateProjectionMatrix(); if(S.bgTex) S.bgTex.offset.y=S.bgOff-vy/innerHeight*S.bgTex.repeat.y; }
   S.shake=Math.max(0,S.shake-dt*2.2); S.zoom=Math.max(0,S.zoom-dt*.9);
   const sh=S.shake*S.shake*.35;
   S.cam.position.set(S.camPos.x+Math.sin(S.t*.23)*.25+(Math.random()-.5)*sh, S.camPos.y+Math.sin(S.t*.31)*.08+(Math.random()-.5)*sh, S.camPos.z-S.zoom*2);

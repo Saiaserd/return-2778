@@ -60,11 +60,11 @@ const pipsHtml=(n,cap,cls='')=>`<div class="pips ${cls}">${Array.from({length:ca
 
 // ---------- 陣型 ----------
 function battleFormation(){
-  const specs=[];
-  allies.forEach(a=>{ const i=lineIdx(a); specs.push({uid:uidOf(a),key:a.id,unit:a,face:1,x:-1.1-i*1.15,z:i%2?-.8:.5,scale:2.15}); });
+  const specs=[], tall=innerHeight>innerWidth;   // 直拿：站得更緊，角色才能放大
+  allies.forEach(a=>{ const i=lineIdx(a); if(tall) return specs.push({uid:uidOf(a),key:a.id,unit:a,face:1,x:-.95-i*.85,z:i%2?-1:.55,scale:2.4}); specs.push({uid:uidOf(a),key:a.id,unit:a,face:1,x:-1.1-i*1.15,z:i%2?-.8:.5,scale:2.15}); });
   const n=enemies.length;
   enemies.forEach((e,i)=>{ const big=e.size?e.size:e.key==='abyss'?3.6:e.boss?3:e.key==='slime'?1.55:2.2;
-    specs.push({uid:uidOf(e),key:e.key,unit:e,face:-1,x:n===1?3:n===2?1.8+i*2.3:1.7+i*1.45,z:n===1?0:i%2?-.75:.55,scale:big}); });
+    specs.push({uid:uidOf(e),key:e.key,unit:e,face:-1,x:tall?(n===1?2.3:n===2?1.2+i*1.7:.75+i*1.12):n===1?3:n===2?1.8+i*2.3:1.7+i*1.45,z:n===1?0:i%2?-.75:.55,scale:big}); });
   return specs;
 }
 
