@@ -36,15 +36,6 @@
   // LINE 內建瀏覽器：加這個參數會直接改用手機本來的瀏覽器開
   if(/\bLine\//i.test(ua)&&location.protocol==='https:'&&!/openExternalBrowser/.test(location.search)){ location.replace(location.pathname+'?openExternalBrowser=1'); return; }
   if(app||!(ios||android)) return;
-  // 安卓瀏覽器可以直接全螢幕，不用安裝：按「進入遊戲」自動進全螢幕，被返回鍵退出時可再按「全螢幕」（iPhone 的 Safari 不支援，只能加到主畫面）
-  const root=document.documentElement;
-  if(android&&root.requestFullscreen&&document.fullscreenEnabled){
-    const full=async()=>{ if(document.fullscreenElement) return; try{ await root.requestFullscreen({navigationUI:'hide'}); }catch(e){ console.warn('無法全螢幕',e); } };
-    const mk=(host,ref)=>{ const b=document.createElement('button'); b.className='btn fsBtn'; b.textContent='全螢幕'; b.onclick=full; b.setAttribute('aria-label','全螢幕'); return host.insertBefore(b,ref||null); };
-    mk(document.querySelector('#title .menu')); mk(document.querySelector('#lobby .homeBar'),document.getElementById('homeView')).textContent='⛶'; mk(tools,menu);
-    document.getElementById('tStart').addEventListener('click',full);
-    document.addEventListener('fullscreenchange',()=>root.classList.toggle('isFull',!!document.fullscreenElement));
-  }
   let ask=null;
   const btn=document.createElement('button'); btn.id='installBtn'; btn.className='btn on'; btn.textContent=ios?'加到主畫面':'安裝成 App';
   document.querySelector('#title .menu').appendChild(btn);

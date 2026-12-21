@@ -3,7 +3,6 @@
 :root{--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 #menuBtn,#installBtn,.toolShade{display:none}
 #installBtn.on{display:inline-flex;align-items:center;gap:6px}
-.isFull .fsBtn{display:none!important}
 #verTag{position:absolute;right:calc(12px + var(--sr));bottom:calc(8px + var(--sb));font-size:11px;color:#a9c4e4;opacity:.75}
 #newVer{position:fixed;left:50%;top:calc(56px + var(--st));transform:translateX(-50%);z-index:70}body.mode-game #newVer{display:none}
 html,body{overscroll-behavior:none}
