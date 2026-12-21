@@ -132,7 +132,7 @@ async function glowFire(){
       log(`🪶 ${eg.name}【聚光成羽】第 ${k+1}/${count} 道光羽${kinds.length?`（${kinds.map(e=>e+sets[k][e]).join(' ')}）`:''}${reso?`・${reso}屬性共鳴 +30%`:''}`);
       if(typeof vfxOn==='function'&&vfxOn()) CHARFX.egret?.feather?.(eg,foes,{index:k,total:count,elems:kinds,resonance:reso});
       foes.forEach(t=>{ const bal=hasBuff(t,'balance');
-        const r=dealDamage(eg,t,7.5*avg(grow),{base,glow:true,elem:reso,critRateBonus:hoUlt?.25:0,critDmgBonus:hoUlt?Math.max(0,stat(ho,'critDmg')-stat(eg,'critDmg')):0,pen:pen+avg(i=>pierce(i)?.5:0),dmgBonus:up,label:reso?`光羽・${reso}共鳴`:'光羽'});
+        const r=dealDamage(eg,t,8.5*avg(grow),{base,glow:true,elem:reso,critRateBonus:hoUlt?.25:0,critDmgBonus:hoUlt?Math.max(0,stat(ho,'critDmg')-stat(eg,'critDmg')):0,pen:pen+avg(i=>pierce(i)?.5:0),dmgBonus:up,label:reso?`光羽・${reso}共鳴`:'光羽'});
         if(bal&&r.dmg) E().filter(o=>o!==t&&hasBuff(o,'balance')).forEach(o=>rawDamage(eg,o,r.dmg*.65,'餘暉均衡')); });
       eg.feathers=(eg.feathers||0)+1; shots+=EG_SHOTS; left-=need;
       render(); await wait(450);
