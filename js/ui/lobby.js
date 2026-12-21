@@ -22,8 +22,8 @@ function showLobby(){
 function renderFeatured(){
   const d=CHARS[featuredId];
   closeNote();
-  // 近景：有大廳高清立繪（assets/lobby/<id>.webp，馬爾古是 assets/lobby-marugu.png）就用，沒有或載入失敗就退回戰鬥立繪
-  const id=featuredId, hd=id==='marugu'&&!skinOf(id)?'assets/lobby-marugu.png':`assets/lobby/${artKey(id)}.webp`;
+  // 近景：有大廳高清立繪（assets/lobby/<id>.webp，馬爾古是 assets/lobby-marugu.webp）就用，沒有或載入失敗就退回戰鬥立繪
+  const id=featuredId, hd=id==='marugu'&&!skinOf(id)?'assets/lobby-marugu.webp':`assets/lobby/${artKey(id)}.webp`;
   const close=!$('lobby').classList.contains('fullView')&&LOBBY_HD.has(id);
   $('featured').classList.toggle('closeArt',close);
   $('featured').innerHTML=close?`<img class="art" alt="${d.name}" src="${hd}" draggable="false">`:artImg(id);

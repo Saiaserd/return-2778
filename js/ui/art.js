@@ -32,7 +32,9 @@ const artImg=k=>hasArt(k)?`<img class="art" src="${artUrl(k)}" alt="" draggable=
 // 頭像：用背景圖裁出臉部
 function artFace(id){
   if(!hasArt(id)) return artBadge(id);
-  const m=ART_META[artKey(id)], s=m.fs*m.h;
+  const key=artKey(id), m=ART_META[key], s=m.fs*m.h;
+  // 有小頭像就用小圖（tools/art/faces.py 產生），不必為了頭像下載整張立繪
+  if(typeof FACE_V!=='undefined'&&FACE_V[key]===(m.v||1)) return `<div class="artface" style="background-image:url('${typeof RIG_BASE!=='undefined'?RIG_BASE:''}assets/face/${key}.webp?v=${FACE_V[key]}');background-size:100% auto;background-position:0 0"></div>`;
   const bx=Math.max(0,Math.min(m.w-s,m.fx*m.w-s/2)), by=Math.max(0,Math.min(m.h-s,m.fy*m.h-s/2));
   const size=`${(m.w/s*100).toFixed(1)}% auto`, pos=`${(m.w>s?bx/(m.w-s)*100:50).toFixed(1)}% ${(m.h>s?by/(m.h-s)*100:0).toFixed(1)}%`;
   return `<div class="artface" style="background-image:url('${artUrl(id)}');background-size:${size};background-position:${pos}"></div>`;

@@ -7,7 +7,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-of
 .btn.main:hover{filter:brightness(1.13)}
 .btn:disabled{opacity:.58}
 .modal .box,#logPanel,#tip{background:linear-gradient(145deg,#16294a,#081329 80%);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 60px #0009}
-#title{background:linear-gradient(90deg,#040b2266,transparent 62%),url(../assets/cover.png) 50% 42%/cover}
+#title{background:linear-gradient(90deg,#040b2266,transparent 62%),url(../assets/cover.webp) 50% 42%/cover}
 #title .logo,#title .menu{left:6vw;right:auto;bottom:auto;text-align:left;transform:none}
 #title .logo{top:33%}
 #title .logo small{font:600 clamp(10px,1vw,15px) var(--sans);color:var(--ice);letter-spacing:.34em}
@@ -108,7 +108,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-of
  .hand .card{touch-action:pan-x}
 }
 @media(max-width:820px) and (orientation:portrait){
- #title{background:linear-gradient(transparent 35%,#06132bdd 70%,#051027),url(../assets/cover.png) 62% top/auto 76% no-repeat,#06132b}
+ #title{background:linear-gradient(transparent 35%,#06132bdd 70%,#051027),url(../assets/cover.webp) 62% top/auto 76% no-repeat,#06132b}
  #title .logo,#title .menu{left:0;right:0;text-align:center}
  #title .logo{top:58%}#title .menu{top:81%;flex-direction:row;justify-content:center}
  #title .menu .btn{padding:12px 16px;font-size:15px}

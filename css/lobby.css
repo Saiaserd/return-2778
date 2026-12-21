@@ -1,7 +1,7 @@
 ﻿.mode-lobby #lobby{display:block;pointer-events:auto}
 #lobby{
  --center:31%;--glass:linear-gradient(115deg,#101e34ed,#132947cb);
- background:linear-gradient(180deg,#030c25a8,transparent 22% 68%,#03122bd9),linear-gradient(270deg,#05132c70,transparent 50%),url(../assets/lobby.png) 31% 86%/cover;
+ background:linear-gradient(180deg,#030c25a8,transparent 22% 68%,#03122bd9),linear-gradient(270deg,#05132c70,transparent 50%),url(../assets/lobby.webp) 31% 86%/cover;
 }
 #lobby button{cursor:pointer;border:0;transition:filter .18s,background-color .18s}
 #lobby button:disabled{cursor:default}
