@@ -45,19 +45,21 @@
     document.getElementById('tStart').addEventListener('click',full);
     document.addEventListener('fullscreenchange',()=>root.classList.toggle('isFull',!!document.fullscreenElement));
   }
-  const btn=document.createElement('button'); btn.id='installBtn'; btn.className='btn on'; btn.textContent=ios?'加到主畫面':'下載 App';
+  let ask=null;
+  const btn=document.createElement('button'); btn.id='installBtn'; btn.className='btn on'; btn.textContent=ios?'加到主畫面':'安裝成 App';
   document.querySelector('#title .menu').appendChild(btn);
-  const APK='https://github.com/Saiaserd/return-2778/releases/latest/download/return-2778.apk';
+  addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); ask=e; });
   const share='<svg viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>', plus='<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg>';
   const steps=inApp?['點畫面角落的「⋯」或分享圖示，選「用瀏覽器開啟」'+(ios?'（Safari）':''),'開好以後，再按一次這個「'+btn.textContent+'」按鈕']
     :ios?[`點 Safari 的分享圖示 ${share}（沒看到就先點網址列旁的「⋯」）`,`往下滑，選「加入主畫面」 ${plus}`,'按右上角「加入」，回到桌面點「重返未來」圖示開始玩']
-    :[`<a href="${APK}" style="color:#7dd3fc;font-weight:700">點這裡下載安裝檔</a>`,'打開下載好的 return-2778.apk，手機詢問時允許「安裝未知的應用程式」','從「重返未來 2778」圖示開始玩，之後打開都是最新版，不用再下載'];
+    :['點瀏覽器右上角的「⋮」','選「加到主畫面」或「安裝應用程式」','回到桌面點「重返未來」圖示開始玩'];
   const box=document.createElement('div'); box.className='modal'; box.id='install';
-  box.innerHTML=`<div class="box"><h2>全螢幕玩</h2>${ios?'加到主畫面':'裝好'}後，就會像一般 App 一樣開啟，沒有網址列，畫面比較大。
+  box.innerHTML=`<div class="box"><h2>全螢幕玩</h2>加到主畫面後，就會像一般 App 一樣開啟，沒有網址列，畫面比較大。
     <ol>${steps.map(s=>`<li>${s}</li>`).join('')}</ol>${window.top!==window?`<p class="note">先用手機瀏覽器開這個網址：<br><a href="${URL0}" target="_blank" rel="noopener" style="color:#7dd3fc">${URL0}</a></p>`:''}
-    <p class="note">${ios?'主畫面版和 Safari 的存檔是分開的，建議先加好再開始玩。':'App 和瀏覽器的存檔是分開的，建議先裝好再開始玩。'}</p>
+    <p class="note">${ios?'主畫面版和 Safari 的存檔是分開的，建議先加好再開始玩。':'裝好之後，從桌面圖示開啟。'}</p>
     <div class="mbtns"><button class="btn main" id="installOk">知道了</button></div></div>`;
   document.body.appendChild(box);
   box.querySelector('#installOk').onclick=()=>box.classList.remove('show');
-  btn.onclick=()=>box.classList.add('show');
+  btn.onclick=async()=>{ if(ask){ const p=ask; ask=null; try{ await p.prompt(); return; }catch(e){} } box.classList.add('show'); };
+  addEventListener('appinstalled',()=>btn.remove());
 })();
