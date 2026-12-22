@@ -46,6 +46,16 @@ function auTick(){
 }
 function bgm(name){ if(AU.name===name) return; AU.name=name; AU.step=0; if(AU.ctx) AU.next=AU.ctx.currentTime+.25; }
 const SOUNDS={
+  camelotBell:(t,o)=>{
+    tone(t,158,1.45,.2,'sine',o);
+    tone(t,316,1.02,.09,'sine',o);
+    tone(t,421,.77,.06,'triangle',o);
+  },
+  camelotClash:(t,o)=>{
+    hiss(t,.17,.22,3300,o,'highpass');
+    tone(t,126,.24,.22,'triangle',o,55);
+    tone(t,902,.18,.11,'sine',o,610);
+  },
   boilerLatch:(t,o)=>{
     tone(t,520,.087,.14,'triangle',o,271);
     hiss(t,.09,.14,2100,o,'highpass');

@@ -6,6 +6,7 @@ const ART_FAIL=new Set();
 // ====================== 造型 ======================
 // SKINS.<造型 id>＝{char:角色 id, name, desc}；圖檔 assets/chars/<造型>.webp、骨架 assets/rig/<造型>.json、大廳 assets/lobby/<造型>.webp
 const SKINS={
+  arthur_camelot:{char:'arthur',name:'卡美洛最後的晨鐘',rarity:'傳說',desc:'晨鐘再次響起。他在長橋上拔劍，圓桌的旗幟一面接一面升起。'},
   stone_chess:{char:'stone',name:'神明的遊戲',rarity:'超凡',desc:'「將軍。你還剩幾步呢？」他托著下巴，等你走出他早已看見的那一步。'},
   stone_boiler:{char:'stone',name:'零號鍋爐',rarity:'超凡',desc:'「壓力到了，開工。」他拉下總閥，巨像背上的整座鑄造廠應聲啟動。'},
   stone_genesis:{char:'stone',name:'萬象奠基者',rarity:'史詩',desc:'「第一塊石頭，放在軌道上。」他以手中的方石為座標，讓整座城市在日蝕中就位。'},
@@ -25,6 +26,7 @@ const SKINS={
   beryl_christmas:{char:'beryl',name:'聖夜櫥窗',desc:'「挑一顆吧，今晚的星光已經包好了。」聖誕樹水晶球點亮裙襬上的雪村，水晶流行雨換上極光與飛雪。'}
 };
 if(typeof ART_META!=='undefined'){
+  ART_META.arthur_camelot={fullArt:'assets/lobby/arthur_camelot.webp?v=2',fs:.192,fx:.663,fy:.083,h:1536,w:1024,v:1};
   ART_META.stone_chess={fs:.195,fx:.561,fy:.145,h:1536,w:1024,v:1};
   ART_META.stone_boiler={fs:.197,fx:.589,fy:.147,h:1536,w:1024,v:1798000496};
   ART_META.stone_genesis={fs:.199,fx:.555,fy:.121,h:1536,w:1024,v:1798000440};
@@ -49,14 +51,14 @@ const skinOf=id=>{ const s=skinSel[id]; return s&&SKINS[s]&&SKINS[s].char===id?s
 const artKey=id=>{ const s=skinOf(id); return s&&typeof ART_META!=='undefined'&&ART_META[s]?s:id; };
 function setSkin(id,s){ if(s) skinSel[id]=s; else delete skinSel[id]; try{ localStorage.setItem('apwar.skins',JSON.stringify(skinSel)); }catch(e){} }
 const hasArt=k=>typeof ART_META!=='undefined'&&ART_META[k]&&!ART_FAIL.has(k);
-const artUrl=k=>{ const a=artKey(k); return `${typeof RIG_BASE!=='undefined'?RIG_BASE:''}assets/chars/${a}.webp?v=${ART_META[a].v||1}`; };
+const artUrl=(k,full=false)=>{ const a=artKey(k); if(full&&ART_META[a].fullArt) return (typeof RIG_BASE!=='undefined'?RIG_BASE:'')+ART_META[a].fullArt; return `${typeof RIG_BASE!=='undefined'?RIG_BASE:''}assets/chars/${a}.webp?v=${ART_META[a].v||1}`; };
 const ELEM_HUE={'火':'#ff7a45','水':'#4fb3ff','木':'#6fd36f','土':'#d6a15a','光':'#ffe27a','暗':'#b07aff','—':'#c9c3b5'};
 const elemCol=e=>ELEM_HUE[e]||'#c9c3b5';
 function artBadge(k){ const d=CHARS[k]; const n=d?d.name:k;
   return `<div class="badge" style="--c:${d?d.color:'#888'}">${n.slice(0,2)}</div>`; }
 function artFail(img,k){ ART_FAIL.add(k); const p=img.parentNode; if(p) p.innerHTML=artBadge(k); }
 // 全身立繪
-const artImg=k=>hasArt(k)?`<img class="art" src="${artUrl(k)}" alt="" draggable="false" onerror="artFail(this,'${k}')">`:artBadge(k);
+const artImg=k=>hasArt(k)?`<img class="art" src="${artUrl(k,true)}" alt="" draggable="false" onerror="artFail(this,'${k}')">`:artBadge(k);
 // 頭像：用背景圖裁出臉部
 function artFace(id){
   if(!hasArt(id)) return artBadge(id);
