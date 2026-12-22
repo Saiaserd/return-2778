@@ -107,9 +107,12 @@ function hudLayout(){
     const a=T3.actors.get(el.dataset.uid); if(!a){ el.style.display='none'; return; }
     const top=stageScreen(stagePoint(el.dataset.uid,1.0)), foot=stageScreen(stagePoint(el.dataset.uid,0));
     if(!top||!foot){ el.style.display='none'; return; }
-    el.style.display='';
+    if(el.style.display) el.style.display='';
     const h=Math.max(40,foot.y-top.y), w=h*(a.rig?a.rig.aspect:.5)*.62;
-    el.style.transform=`translate(${foot.x-w/2}px,${top.y}px)`; el.style.width=w+'px'; el.style.height=h+'px';
+    // 只有真的動了才改：大小每幀微幅變動會逼瀏覽器一直重新排版
+    const x=Math.round((foot.x-w/2)*2)/2, y=Math.round(top.y*2)/2, tf=`translate(${x}px,${y}px)`;
+    if(el._tf!==tf){ el._tf=tf; el._y=y; el.style.transform=tf; }
+    if(!(Math.abs((el._w||0)-w)<2&&Math.abs((el._h||0)-h)<2)){ el._w=w; el._h=h; el.style.width=w+'px'; el.style.height=h+'px'; }
   });
 }
 T3.hooks.push(hudLayout);

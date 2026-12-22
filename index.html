@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#08060c">
-<meta name="build" content="12/22 21:59・a2bffd0">
+<script>window.BUILD_V='d87e68d';window.SMALL_ART=1</script>
+<meta name="build" content="12/22 22:18・d87e68d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,14 +15,10 @@
 <title>重返未來 2778</title>
 <meta name="claude:search" content="回合制行動點卡牌戰鬥網頁遊戲。挑一到四名動漫風角色組隊，分配行動點施放技能與大招，打三波敵人或挑戰無盡深淵。有角色升級、可互換的武器與關卡難度，3D 舞台搭配角色立繪。">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=a2bffd0">
-<link rel="stylesheet" href="css/interface.css?v=a2bffd0">
-<link rel="stylesheet" href="css/lobby.css?v=a2bffd0">
-<link rel="stylesheet" href="css/modes.css?v=a2bffd0">
-<link rel="stylesheet" href="css/beryl.css?v=a2bffd0">
-<link rel="stylesheet" href="css/mobile.css?v=a2bffd0">
-<link rel="stylesheet" href="css/battle-touch.css?v=a2bffd0">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+<!-- 手機內建的中文黑體就很清楚，內文字型只給電腦載（省約 1.5MB） -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" media="(min-width:821px) and (min-height:521px)">
+<link rel="stylesheet" href="css/all.css?v=d87e68d">
 </head>
 <body class="mode-title">
 <!-- 3D 舞台（標題、編隊、戰鬥共用） -->
@@ -187,161 +184,12 @@
   <div class="mbtns"><button class="btn main" id="ovRetry">再戰一次</button><button class="btn" id="ovBack">回到編隊</button><button class="btn" id="ovHome">大廳</button></div>
 </div></div>
 
-<script src="js/core.js?v=a2bffd0"></script>
-<script src="js/systems/char-helpers.js?v=a2bffd0"></script>
-<script src="js/systems/v16.js?v=a2bffd0"></script>
-<script src="js/systems/v23.js?v=a2bffd0"></script>
-<script src="js/systems/crystal.js?v=a2bffd0"></script>
-<script src="js/systems/shift.js?v=a2bffd0"></script>
-<script src="js/systems/energy.js?v=a2bffd0"></script>
-<script src="js/chars/marugu.js?v=a2bffd0"></script>
-<script src="js/chars/wenfu.js?v=a2bffd0"></script>
-<script src="js/chars/baimo.js?v=a2bffd0"></script>
-<script src="js/chars/mors.js?v=a2bffd0"></script>
-<script src="js/chars/ussi.js?v=a2bffd0"></script>
-<script src="js/chars/bard.js?v=a2bffd0"></script>
-<script src="js/chars/morse.js?v=a2bffd0"></script>
-<script src="js/chars/mary.js?v=a2bffd0"></script>
-<script src="js/chars/mitalan.js?v=a2bffd0"></script>
-<script src="js/chars/crow.js?v=a2bffd0"></script>
-<script src="js/chars/marin.js?v=a2bffd0"></script>
-<script src="js/chars/lody.js?v=a2bffd0"></script>
-<script src="js/chars/berlina.js?v=a2bffd0"></script>
-<script src="js/chars/karl.js?v=a2bffd0"></script>
-<script src="js/chars/tephe.js?v=a2bffd0"></script>
-<script src="js/chars/dobalina.js?v=a2bffd0"></script>
-<script src="js/chars/semira.js?v=a2bffd0"></script>
-<script src="js/chars/sos.js?v=a2bffd0"></script>
-<script src="js/chars/pearl.js?v=a2bffd0"></script>
-<script src="js/chars/napo.js?v=a2bffd0"></script>
-<script src="js/chars/disco.js?v=a2bffd0"></script>
-<script src="js/chars/fangh.js?v=a2bffd0"></script>
-<script src="js/chars/fur.js?v=a2bffd0"></script>
-<script src="js/chars/lindsay.js?v=a2bffd0"></script>
-<script src="js/chars/gauss.js?v=a2bffd0"></script>
-<script src="js/chars/michiko.js?v=a2bffd0"></script>
-<script src="js/chars/flower.js?v=a2bffd0"></script>
-<script src="js/chars/mandy.js?v=a2bffd0"></script>
-<script src="js/chars/limobai.js?v=a2bffd0"></script>
-<script src="js/chars/mibai.js?v=a2bffd0"></script>
-<script src="js/chars/lolita.js?v=a2bffd0"></script>
-<script src="js/chars/samik.js?v=a2bffd0"></script>
-<script src="js/chars/mick.js?v=a2bffd0"></script>
-<script src="js/chars/melanie.js?v=a2bffd0"></script>
-<script src="js/chars/sarah.js?v=a2bffd0"></script>
-<script src="js/chars/stone.js?v=a2bffd0"></script>
-<script src="js/chars/horace.js?v=a2bffd0"></script>
-<script src="js/chars/duming.js?v=a2bffd0"></script>
-<script src="js/chars/hollow.js?v=a2bffd0"></script>
-<script src="js/chars/fanny.js?v=a2bffd0"></script>
-<script src="js/chars/belle.js?v=a2bffd0"></script>
-<script src="js/chars/haina.js?v=a2bffd0"></script>
-<script src="js/chars/moss.js?v=a2bffd0"></script>
-<script src="js/chars/jasmine.js?v=a2bffd0"></script>
-<script src="js/chars/beryl.js?v=a2bffd0"></script>
-<script src="js/chars/balloon.js?v=a2bffd0"></script>
-<script src="js/chars/arthur.js?v=a2bffd0"></script>
-<script src="js/chars/lucis.js?v=a2bffd0"></script>
-<script src="js/chars/cotton.js?v=a2bffd0"></script>
-<script src="js/chars/maxin.js?v=a2bffd0"></script>
-<script src="js/chars/egret.js?v=a2bffd0"></script>
-<script src="js/roster.js?v=a2bffd0"></script>
-<script src="js/systems/growth.js?v=a2bffd0"></script>
-<script src="js/systems/weapons.js?v=a2bffd0"></script>
-<script src="js/systems/endless.js?v=a2bffd0"></script>
-<script src="js/enemies.js?v=a2bffd0"></script>
-<script src="js/systems/campaign.js?v=a2bffd0"></script>
-<script src="js/systems/maze.js?v=a2bffd0"></script>
-<script src="js/systems/maze2.js?v=a2bffd0"></script>
-<script src="js/systems/quests.js?v=a2bffd0"></script>
-<script src="js/battle.js?v=a2bffd0"></script>
+<script src="js/all1.js?v=d87e68d"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="assets/chars/manifest.js?v=a2bffd0"></script>
-<script src="assets/face/manifest.js?v=a2bffd0"></script>
-<script src="js/ui/art.js?v=a2bffd0"></script>
-<script src="js/ui/rig.js?v=a2bffd0"></script>
-<script src="js/ui/anim.js?v=a2bffd0"></script>
-<script src="js/ui/stage.js?v=a2bffd0"></script>
-<script src="js/ui/fx3d.js?v=a2bffd0"></script>
-<script src="js/ui/skillfx.js?v=a2bffd0"></script>
-<script src="js/ui/charfx.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stone.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/wenfu.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/mors.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/ussi.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/mary.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/morse.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/bard.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/crow.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/marin.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/lody.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/beryl-finale.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/beryl.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/mitalan.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/mitalan-sand.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/baimo.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/marugu.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/choreography.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/marugu-rail.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/beryl-vogue.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/wenfu-summer.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/berlina.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/berlina-mirror.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/karl.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/tephe.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/tephe-phoenix.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/dobalina.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/semira.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/sos.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/pearl.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/napo.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/disco.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/fangh.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/fur.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/lindsay.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/gauss.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/michiko.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/flower.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/mandy.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stage-props.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stone-gesture.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stone-inversion.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stone-wardrobe.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stone-genesis.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stone-boiler.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stone-chess.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/limobai.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/mibai.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/lolita.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/samik.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/mick.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/melanie.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/sarah.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/horace.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/duming.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/hollow.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/stage-epics.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/fanny.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/belle.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/haina.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/moss.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/jasmine.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/balloon.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/lucis.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/maxin.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/egret.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/cotton.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/arthur.js?v=a2bffd0"></script>
-<script src="js/ui/charfx/arthur-camelot.js?v=a2bffd0"></script>
-<script src="js/ui/hud.js?v=a2bffd0"></script>
-<script src="js/ui/hand.js?v=a2bffd0"></script>
-<script src="js/ui/lobby.js?v=a2bffd0"></script>
-<script src="js/ui/screens.js?v=a2bffd0"></script>
-<script src="js/ui/modes.js?v=a2bffd0"></script>
-<script src="js/ui/audio.js?v=a2bffd0"></script>
-<script src="js/ui/mobile.js?v=a2bffd0"></script>
-<script src="js/ui/battle-touch.js?v=a2bffd0"></script>
+<script src="assets/chars/manifest.js?v=d87e68d"></script>
+<script src="assets/face/manifest.js?v=d87e68d"></script>
+<script src="js/all2.js?v=d87e68d"></script>
 <script>threeInit(); showTitle();</script>
-<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:'){ if(/; wv\)/.test(navigator.userAgent)) navigator.serviceWorker.getRegistrations().then(a=>{ a.forEach(r=>r.unregister()); if(a.length) caches.delete('r2778'); }).catch(()=>{}); /* APK 的檔案本來就在手機裡，不用再存一份 */ else navigator.serviceWorker.register('sw.js').catch(()=>{}); }</script>
 </body>
 </html>

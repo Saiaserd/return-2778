@@ -6,7 +6,7 @@
   "scope": "./",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#08060c",
   "theme_color": "#08060c",
   "icons": [

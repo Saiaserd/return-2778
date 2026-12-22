@@ -48,35 +48,41 @@ function segDist(px,py,a,b){
   const t=L?Math.max(0,Math.min(1,((px-a.x)*dx+(py-a.y)*dy)/L)):0;
   return Math.hypot(px-(a.x+dx*t),py-(a.y+dy*t));
 }
-function rigAlpha(img){
-  const c=document.createElement('canvas'); c.width=img.width; c.height=img.height;
-  const g=c.getContext('2d'); g.drawImage(img,0,0); const d=g.getImageData(0,0,c.width,c.height).data;
-  return (x,y)=>{ x=Math.max(0,Math.min(c.width-1,x|0)); y=Math.max(0,Math.min(c.height-1,y|0)); return d[(y*c.width+x)*4+3]; };
+// 讀立繪的透明度。W、H＝骨架座標的尺寸；手機用的半尺寸圖會自動換算
+function rigAlpha(img,W=img.width,H=img.height){
+  const c=document.createElement('canvas'), w=c.width=img.width, h=c.height=img.height;
+  const g=c.getContext('2d',{willReadFrequently:true}); g.drawImage(img,0,0); const d=g.getImageData(0,0,w,h).data, a=new Uint8Array(w*h);
+  for(let i=0,k=3;i<a.length;i++,k+=4) a[i]=d[k];
+  const kx=w/W, ky=h/H;
+  return (x,y)=>{ x=(x*kx)|0; y=(y*ky)|0; return a[(y<0?0:y>=h?h-1:y)*w+(x<0?0:x>=w?w-1:x)]; };
 }
 
 // 沿圖形內部走的距離（測地距離）：連在手上的武器會跟著手，不會被分給旁邊的腿
+let rigHeapD=new Float64Array(0), rigHeapK=new Int32Array(0);   // 重複使用的堆積，不必每次配置
 function rigGeoFields(A,W,H,gc,p,boneIdx){
-  const gx=Math.ceil(W/gc), gy=Math.ceil(H/gc), solid=new Uint8Array(gx*gy);
-  for(let j=0;j<gy;j++) for(let i=0;i<gx;i++) solid[j*gx+i]=A(i*gc+gc/2,j*gc+gc/2)>60?1:0;
-  const N=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
-  const fields={};
+  // 外圍多留一圈（值 2＝牆），鄰格就不用檢查邊界
+  const gx=Math.ceil(W/gc), gy=Math.ceil(H/gc), sx=gx+2, n=sx*(gy+2), solid=new Uint8Array(n).fill(2);
+  for(let j=0;j<gy;j++) for(let i=0;i<gx;i++) solid[(j+1)*sx+i+1]=A(i*gc+gc/2,j*gc+gc/2)>60?1:0;
+  if(rigHeapD.length<n*9){ rigHeapD=new Float64Array(n*9); rigHeapK=new Int32Array(n*9); }
+  const hd=rigHeapD, hk=rigHeapK, step=[1,-1,sx,-sx,sx+1,1-sx,sx-1,-sx-1], len=[1,1,1,1,1.414,1.414,1.414,1.414], fields={};
   boneIdx.forEach(bi=>{
-    const [,, a,b]=RIG_BONES[bi], D=new Float64Array(gx*gy).fill(1e9), heap=[];
-    const push=(k,d)=>{ heap.push([d,k]); let i=heap.length-1; while(i>0){ const q=(i-1)>>1; if(heap[q][0]<=heap[i][0]) break; [heap[q],heap[i]]=[heap[i],heap[q]]; i=q; } };
-    const pop=()=>{ const top=heap[0], last=heap.pop(); if(heap.length){ heap[0]=last; let i=0; for(;;){ const l=2*i+1, r=l+1; let m=i;
-      if(l<heap.length&&heap[l][0]<heap[m][0]) m=l; if(r<heap.length&&heap[r][0]<heap[m][0]) m=r; if(m===i) break; [heap[m],heap[i]]=[heap[i],heap[m]]; i=m; } } return top; };
-    let seeded=0;
-    for(let j=0;j<gy;j++) for(let i=0;i<gx;i++){ const k=j*gx+i; if(!solid[k]) continue;
-      const d=segDist(i*gc+gc/2,j*gc+gc/2,p[a],p[b]); if(d<gc*1.5){ D[k]=d; push(k,d); seeded++; } }
-    if(!seeded){ fields[bi]=null; return; }
-    while(heap.length){ const [d,k]=pop(); if(d>D[k]) continue; const i=k%gx, j=(k/gx)|0;
-      for(const [di,dj,c] of N){ const ii=i+di, jj=j+dj; if(ii<0||jj<0||ii>=gx||jj>=gy) continue; const kk=jj*gx+ii;
-        const nd=d+c*gc*(solid[kk]?1:6); if(nd<D[kk]){ D[kk]=nd; push(kk,nd); } } }
+    const [,, a,b]=RIG_BONES[bi], D=new Float64Array(n).fill(1e9); let size=0;
+    const push=(k,d)=>{ let i=size++; while(i>0){ const q=(i-1)>>1; if(hd[q]<=d) break; hd[i]=hd[q]; hk[i]=hk[q]; i=q; } hd[i]=d; hk[i]=k; };
+    for(let j=0;j<gy;j++) for(let i=0;i<gx;i++){ const k=(j+1)*sx+i+1; if(solid[k]!==1) continue;
+      const d=segDist(i*gc+gc/2,j*gc+gc/2,p[a],p[b]); if(d<gc*1.5){ D[k]=d; push(k,d); } }
+    if(!size){ fields[bi]=null; return; }
+    while(size){
+      const d=hd[0], k=hk[0], ld=hd[--size], lk=hk[size];
+      let i=0; for(;;){ let m=2*i+1; if(m>=size) break; if(m+1<size&&hd[m+1]<hd[m]) m++; if(hd[m]>=ld) break; hd[i]=hd[m]; hk[i]=hk[m]; i=m; }
+      hd[i]=ld; hk[i]=lk;
+      if(d>D[k]) continue;
+      for(let q=0;q<8;q++){ const kk=k+step[q], s=solid[kk]; if(s===2) continue;
+        const nd=d+len[q]*gc*(s?1:6); if(nd<D[kk]){ D[kk]=nd; push(kk,nd); } } }
     fields[bi]=D;
   });
   return (bi,x,y)=>{ const D=fields[bi]; if(!D) return 1e9;
     const i=Math.min(gx-1,Math.max(0,Math.floor(x/gc))), j=Math.min(gy-1,Math.max(0,Math.floor(y/gc)));
-    let m=1e9; for(let dj=-1;dj<=0;dj++) for(let di=-1;di<=0;di++){ const ii=i+di, jj=j+dj; if(ii>=0&&jj>=0) m=Math.min(m,D[jj*gx+ii]); } return m; };
+    let m=1e9; for(let dj=-1;dj<=0;dj++) for(let di=-1;di<=0;di++){ const ii=i+di, jj=j+dj; if(ii>=0&&jj>=0) m=Math.min(m,D[(jj+1)*sx+ii+1]); } return m; };
 }
 
 function rigMaterial(tex,uni){
@@ -94,10 +100,10 @@ function rigMaterial(tex,uni){
 
 // 一個圖層的蒙皮網格。kinds＝這層可以被哪些類別的骨頭帶動
 function rigLayerGeo(img,ctx,kinds,soft){
-  const {W,H,p,bodyH,toW}=ctx, A=rigAlpha(img);
+  const {W,H,p,bodyH,toW}=ctx, A=img===ctx.full?ctx.A:rigAlpha(img,W,H);
   const boneIdx=RIG_BONES.map((b,i)=>i).filter(i=>RIG_BONES[i][0]!=='root'&&kinds.includes(RIG_BONES[i][5]));
   const cell=Math.max(8,Math.round(H/72)), nx=Math.ceil(W/cell), ny=Math.ceil(H/cell);
-  const geoAt=rigGeoFields(A,W,H,Math.max(3,cell>>1),p,boneIdx);
+  const geoAt=rigGeoFields(A,W,H,typeof T3!=='undefined'&&T3.mobile?Math.max(3,Math.round(cell*.75)):Math.max(3,cell>>1),p,boneIdx);
   const keep=new Uint8Array(nx*ny);
   for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){
     let hit=0; for(let yy=0;yy<cell&&!hit;yy+=3) for(let xx=0;xx<cell&&!hit;xx+=3) if(A(i*cell+xx,j*cell+yy)>8) hit=1;
@@ -136,15 +142,18 @@ function rigLayerGeo(img,ctx,kinds,soft){
   return geo;
 }
 
+// 建網格很花時間：每個角色只算一次，之後都用 cache 裡的原稿複製（特效會直接改網格，所以不能共用同一份）
 // rig＝json；imgs＝{full, body?, armL?, armR?} 已載入的 Image；texs 同結構的貼圖
-function rigBuild(rig,imgs,texs){
-  const W=rig.w, H=rig.h, p=rigPoints(rig.type==='blob'?rigBlobJoints(W,H):rig.joints), A=rigAlpha(imgs.full);
+function rigBuild(rig,imgs,texs,cache={}){
+  const W=rig.w, H=rig.h, p=rigPoints(rig.type==='blob'?rigBlobJoints(W,H):rig.joints);
   const bodyH=Math.max(1,(Math.max(p.ankL.y,p.ankR.y)-p.headT.y));
   // 腳底＝圖裡最下面有像素的那一列（長裙角色的腳踝常偵測不到，不能拿腳踝當地面）
-  let baseY=H; for(let y=H-1;y>0;y-=2){ let hit=0; for(let x=0;x<W;x+=4) if(A(x,y)>40){ hit=1; break; } if(hit){ baseY=y; break; } }
+  let baseY=cache.baseY, A=null;
+  if(baseY==null){ A=rigAlpha(imgs.full,W,H); baseY=H; } if(A) for(let y=H-1;y>0;y-=2){ let hit=0; for(let x=0;x<W;x+=4) if(A(x,y)>40){ hit=1; break; } if(hit){ baseY=y; break; } }
+  cache.baseY=baseY;
   const S=1/H, cx=p.hipC.x;
   const toW=(x,y)=>new THREE.Vector3((x-cx)*S,(baseY-y)*S,0);
-  const ctx={W,H,p,bodyH,toW};
+  const ctx={W,H,p,bodyH,toW,A,full:A&&imgs.full}, geos=cache.geos||(cache.geos=[]);
 
   const root=new THREE.Group(), bones=[], byName={};
   RIG_BONES.forEach(([n,par,a])=>{
@@ -157,10 +166,9 @@ function rigBuild(rig,imgs,texs){
   const skel=new THREE.Skeleton(bones);
   const uni={uFlash:{value:0},uDark:{value:0},uGlow:{value:0},uGlowCol:{value:new THREE.Color('#f5d99a')}};
   const layers=(rig.layers||[]).filter(l=>imgs[l]);
-  const add=(img,tex,kinds,soft,order)=>{
-    const m=new THREE.SkinnedMesh(rigLayerGeo(img,ctx,kinds,soft),rigMaterial(tex,uni));
+  const meshes=[], add=(img,tex,kinds,soft,order)=>{
+    const n=meshes.length, m=new THREE.SkinnedMesh((geos[n]||(geos[n]=rigLayerGeo(img,ctx,kinds,soft))).clone(),rigMaterial(tex,uni));
     m.frustumCulled=false; m.renderOrder=order; m.userData.layer=order; root.add(m); m.bind(skel); return m; };
-  const meshes=[];
   if(layers.length&&imgs.body){
     // 身體層不受手臂骨影響（沒拆出來的那隻手臂例外，退回軟蒙皮）
     const kinds=['core','head','leg','skirt',...['armL','armR'].filter(s=>!layers.includes(s))];
@@ -193,13 +201,30 @@ function rigLoad(key){
   }
   if(!c){
     const v=(typeof ART_META!=='undefined'&&ART_META[key]&&ART_META[key].v)||1, B=RIG_ROOT();
-    c=fetch(`${B}assets/rig/${key}.json?v=${Date.now()}`).then(r=>{ if(!r.ok) throw new Error('no rig '+key); return r.json(); }).then(rig=>{
-      const want={full:`${B}assets/chars/${key}.webp?v=${v}`};
-      if((rig.layers||[]).length){ want.body=`${B}assets/rig/${key}_body.webp?v=${rig.lv||v}`; rig.layers.forEach(l=>want[l]=`${B}assets/rig/${key}_${l}.webp?v=${rig.lv||v}`); }
+    // 手機先用半尺寸的圖（發布時由 tools/art/small.py 產生，window.SMALL_ART 才有）：下載、解碼、顯示記憶體都約 1/4
+    const small=window.SMALL_ART&&typeof T3!=='undefined'&&T3.mobile;
+    const img=async(dir,name,q)=>{ if(small) try{ return await rigImg(`${B}assets/small/${dir}/${name}.webp?v=${q}`); }catch(e){} return rigImg(`${B}assets/${dir}/${name}.webp?v=${q}`); };
+    c=fetch(`${B}assets/rig/${key}.json?v=${window.BUILD_V||Date.now()}`).then(r=>{ if(!r.ok) throw new Error('no rig '+key); return r.json(); }).then(rig=>{
+      const want={full:['chars',key,v]}, lv=rig.lv||v;
+      if((rig.layers||[]).length){ want.body=['rig',key+'_body',lv]; rig.layers.forEach(l=>want[l]=['rig',`${key}_${l}`,lv]); }
       const ks=Object.keys(want);
-      return Promise.all(ks.map(k=>rigImg(want[k]))).then(arr=>{ const imgs={}, texs={}; ks.forEach((k,i)=>{ imgs[k]=arr[i]; texs[k]=rigTex(arr[i]); }); return {rig,imgs,texs}; });
+      return Promise.all(ks.map(k=>img(...want[k]))).then(arr=>{ const imgs={}, texs={}; ks.forEach((k,i)=>{ imgs[k]=arr[i]; texs[k]=rigTex(arr[i]); }); return {rig,imgs,texs}; });
     });
-    RIG_CACHE.set(key,c);
+    RIG_CACHE.set(key,c); c.catch(()=>RIG_CACHE.get(key)===c&&RIG_CACHE.delete(key));   // 網路失敗：下次再試，不要一直記著失敗
   }
-  return c.then(({rig,imgs,texs})=>rigBuild(rig,imgs,texs));
+  RIG_CACHE.delete(key); RIG_CACHE.set(key,c);   // 移到最後面＝最近用過
+  rigTrim();
+  return c.then(async e=>{
+    e.cache=e.cache||{};
+    if(!e.cache.geos) await (rigQueue=rigQueue.then(()=>new Promise(r=>setTimeout(r,0))));   // 一次只建一個角色，中間讓畫面更新
+    return rigBuild(e.rig,e.imgs,e.texs,e.cache); });
+}
+let rigQueue=Promise.resolve();
+// 只留最近用過的角色，其他的釋放顯示記憶體（場上的不動）；手機記憶體少，留得比較少
+function rigTrim(){
+  if(typeof T3==='undefined') return;
+  const max=T3.mobile?14:40; if(RIG_CACHE.size<=max) return;
+  const used=new Set([...T3.actors.values()].map(a=>a.rk));
+  for(const [k,c] of RIG_CACHE){ if(RIG_CACHE.size<=max) break; if(used.has(k)) continue;
+    RIG_CACHE.delete(k); c.then(e=>Object.values(e.texs).forEach(t=>t.dispose())).catch(()=>{}); }
 }

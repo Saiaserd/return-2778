@@ -99,6 +99,19 @@ button,.card,.tile{touch-action:manipulation}
 }
 @media(max-height:350px) and (orientation:landscape){ #lobby .lineup{display:none} }
 
+/* 手機：毛玻璃要每一格重算後面的 3D 畫面，很吃效能，改成單純的半透明底色 */
+@media(max-width:820px),(max-height:520px){
+ .homeBar .btn,.homeBar .dust,.heroSwitch button,.homeLinks button,.homeModes button,.mission,.lineup,#homeNote,#campInfo,.modal,.bymodal,#heroPicker::backdrop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
+/* 手機直拿：請玩家轉橫（js/ui/mobile.js） */
+#turn{display:none}
+@media(orientation:portrait){
+ body.phone #turn{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:#eaf4ff;background:radial-gradient(circle at 50% 40%,#16305c,#050d1f 75%)}
+ #turn svg{width:130px;fill:none;stroke:#7dd3fc;stroke-width:4;stroke-linecap:round;animation:turn 2.4s ease-in-out infinite}
+ #turn b{font-size:22px}#turn p{margin:0;font-size:14px;line-height:1.6;color:#a9c4e4}
+}
+@keyframes turn{0%,25%{transform:none}60%,100%{transform:rotate(-90deg)}}
+
 /* ---------- 加入主畫面的說明 ---------- */
 #install .box{max-width:420px}
 #install ol{margin:10px 0;padding:0;list-style:none;counter-reset:s}

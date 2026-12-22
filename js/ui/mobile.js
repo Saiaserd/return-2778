@@ -14,10 +14,12 @@
   new MutationObserver(()=>{ if(!document.body.classList.contains('mode-game')) toggle(false); }).observe(document.body,{attributes:true,attributeFilter:['class']});
 
   // 敵人很高時，名牌會被上排（直拿還有能量列）遮住：往下推到看得見
+  let tick=0;
   if(typeof T3!=='undefined') T3.hooks.push(()=>{ if(T3.mode!=='battle'||!document.body.classList.contains('tb')) return;
-    const seq=$('enSeq'), top=(innerHeight>innerWidth&&!seq.hidden?seq.getBoundingClientRect().bottom:document.querySelector('#game .top').offsetHeight)+4;
-    document.querySelectorAll('#huds .hud.enemy').forEach(el=>{ const m=/,\s*([-\d.]+)px\)/.exec(el.style.transform), tag=el.querySelector('.tag'); if(!m||!tag) return;
-      el.style.setProperty('--drop',Math.max(0,top-(+m[1]-4-tag.offsetHeight))+'px'); }); });
+    if(tick++%6) return;   // 讀版面高度很貴：一秒量 10 次就夠
+    const top=document.querySelector('#game .top').offsetHeight+4;
+    [...document.querySelectorAll('#huds .hud.enemy')].map(el=>{ const tag=el.querySelector('.tag'); return el._y==null||!tag?null:[el,Math.round(Math.max(0,top-(el._y-4-tag.offsetHeight)))]; })
+      .forEach(q=>{ if(q&&q[0]._drop!==q[1]){ q[0]._drop=q[1]; q[0].style.setProperty('--drop',q[1]+'px'); } }); });
 
   // ---------- 版本號與更新提醒 ----------
   const ver=document.querySelector('meta[name=build]')?.content||'dev', tag=document.createElement('small');
@@ -35,6 +37,16 @@
   const inApp=/\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|Threads/i.test(ua), URL0='https://saiaserd.github.io/return-2778/';
   // LINE 內建瀏覽器：加這個參數會直接改用手機本來的瀏覽器開
   if(/\bLine\//i.test(ua)&&location.protocol==='https:'&&!/openExternalBrowser/.test(location.search)){ location.replace(location.pathname+'?openExternalBrowser=1'); return; }
+
+  // ---------- 手機只玩橫向：直拿時蓋一張「請轉橫」；安卓可以直接全螢幕並鎖成橫的（iPhone 不開放網頁鎖方向） ----------
+  if((ios||android)&&Math.min(screen.width,screen.height)<600){
+    document.body.classList.add('phone');
+    const lock=async()=>{ try{ if(!app&&!document.fullscreenElement) await document.documentElement.requestFullscreen({navigationUI:'hide'}); }catch(e){} try{ await screen.orientation.lock('landscape'); }catch(e){} };
+    const turn=document.createElement('div'); turn.id='turn';
+    turn.innerHTML=`<svg viewBox="0 0 120 120"><rect x="42" y="18" width="36" height="66" rx="6"/><path d="M52 76h16"/></svg><b>請把手機轉成橫的</b><p>${android?'點一下畫面可以直接切成橫向全螢幕':'轉了沒反應？從螢幕右上角往下滑，關掉「直向鎖定」'}</p>`;
+    document.body.appendChild(turn);
+    if(android){ turn.onclick=lock; if(!app) document.getElementById('tStart').addEventListener('click',lock); else lock(); }
+  }
   if(app||!(ios||android)) return;
   let ask=null;
   const btn=document.createElement('button'); btn.id='installBtn'; btn.className='btn on'; btn.textContent=ios?'加到主畫面':'安裝成 App';

@@ -30,7 +30,7 @@ jobs:
           cp www/assets/icon-bg.png assets/icon-background.png
           npx -y @capacitor/assets@3 generate --android --splashBackgroundColor '#08060c'
           # 全螢幕、不顯示標題列
-          sed -i 's|<activity|<activity android:screenOrientation="unspecified"|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|<activity|<activity android:screenOrientation="sensorLandscape"|' android/app/src/main/AndroidManifest.xml
           sed -i 's|parent="Theme.AppCompat.DayNight.NoActionBar">|parent="Theme.AppCompat.DayNight.NoActionBar">\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>|' android/app/src/main/res/values/styles.xml
           npx cap sync android
       - name: 打包 APK

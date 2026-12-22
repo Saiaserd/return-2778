@@ -65,7 +65,14 @@ function threeInit(){
     cam.aspect=w/Math.max(1,h); cam.updateProjectionMatrix(); bgFit(); };
   resize(); addEventListener('resize',resize); T3.resize=resize;
   let last=performance.now();
+  // 手機跑不動時自動降低 3D 解析度（介面文字不受影響）：連續兩段平均低於約 42 格就降一級，最低 0.7
+  let slow=0, sum=0, cnt=0;
+  const autoRes=ms=>{ if(ms>250){ sum=cnt=0; return; } sum+=ms; if(++cnt<45) return;
+    slow=sum/cnt>24?slow+1:0; sum=cnt=0; const pr=renderer.getPixelRatio();
+    if(slow>=2&&pr>.7){ slow=0; renderer.setPixelRatio(Math.max(.7,pr-.2)); resize(); } };
   const loop=now=>{ requestAnimationFrame(loop); if(document.hidden||T3.mode==='title'||!CAMS[T3.mode]) return;
+    if(mobile&&now-last<10) return;   // 120Hz 螢幕也只畫 60 格，省電、不發燙
+    if(mobile) autoRes(now-last);
     const dt=Math.min(.05,(now-last)/1000); last=now; threeFrame(dt); };
   requestAnimationFrame(loop);
 }
@@ -109,7 +116,10 @@ function stageSetActors(specs){
     a.unit=s.unit; a.face=s.face; a.scale=s.scale; if(a.goal) a.goal.set(s.x,0,s.z); else{ a.goal=new THREE.Vector3(s.x,0,s.z); a.home.copy(a.goal); }
   });
 }
-function stageDrop(uid){ const a=T3.actors.get(uid); if(!a) return; [a.group,a.shadow,a.ring,a.extra].forEach(o=>o&&T3.scene.remove(o)); T3.actors.delete(uid); }
+function stageDrop(uid){ const a=T3.actors.get(uid); if(!a) return; [a.group,a.shadow,a.ring,a.extra].forEach(o=>o&&T3.scene.remove(o)); T3.actors.delete(uid);
+  // 釋放顯示卡上的網格與骨頭資料（立繪貼圖由 rig.js 的 rigTrim 管）
+  [a.shadow,a.ring].forEach(o=>{ o.geometry.dispose(); o.material.dispose(); });
+  if(a.rig) a.rig.meshes.forEach(m=>{ m.geometry.dispose(); m.skeleton.dispose(); }); }
 const uidOf=u=>u?(u.isAlly?'a-'+u.id:'e-'+u.uid):'';
 const actorOf=u=>T3.actors.get(uidOf(u));
 
