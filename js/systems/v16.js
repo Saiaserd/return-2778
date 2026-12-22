@@ -119,7 +119,7 @@ function allyDR(t){
 function takeOnBerlina(b,amt){
   let r=amt; if(b.shield>0){ const s=Math.min(b.shield,r); b.shield-=s; r-=s; }
   const hb=b.hp; b.hp=Math.max(0,b.hp-r); b.taken=(b.taken||0)+amt; blRec(b,amt); hpLost(b,hb-b.hp,true,false); floatText(b,'⇢'+amt,'counter'); log(`🫂 柏琳娜【移情】代為承受 ${amt}`);
-  if(b.hp<=0){ b.alive=false; b.buffs=[]; b.shield=0; log(`✖ ${b.name} 倒下了`); allyDown(b); }
+  if(b.hp<=0&&!loGhostSave(b)){ b.alive=false; b.buffs=[]; b.shield=0; log(`✖ ${b.name} 倒下了`); allyDown(b); }
 }
 function furCr(u,k){
   if(!state.furOn||!u.isAlly||!u.shield) return 0;

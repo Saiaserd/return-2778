@@ -92,12 +92,9 @@ function recalcHp(a){
   a.maxHp=nm; a.hp=Math.min(a.hp,a.maxHp);
 }
 const recalcAllHp=()=>allies.forEach(recalcHp);
-// 隊友倒下時（羅麗塔：鬼魂大於 5 可以復活）
+// 隊友倒下時（羅麗塔的鬼魂在倒下之前就先擋住，見 js/chars/lolita.js 的 loGhostSave）
 function allyDown(t){
-  if(wpSave(t)) return true;   // 武器【陰陽鬼牌】
-  const l=findAlly('lolita');
-  if(l&&l!==t&&l.ghost>5){ t.alive=true; t.hp=Math.round(t.maxHp*.3); log(`👻 ${l.name}【陰陽平衡】鬼魂 ${l.ghost} 層，復活 ${t.name}`); floatText(t,'復活','heal'); return true; }
-  return false;
+  return !!wpSave(t);   // 武器【陰陽鬼牌】
 }
 // ---------- 餘暉（梅蘭妮／晶化白沫） ----------
 const glowOn=()=>allies.some(a=>a.id==='melanie'||a.id==='horace'||a.id==='cotton'||a.id==='egret'||(a.id==='baimo'&&a.crystal));

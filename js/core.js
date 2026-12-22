@@ -130,7 +130,7 @@ function dealDamage(src,tgt,mult,opt={}){
   if(src.isAlly&&!tgt.isAlly){ src.stats.dealt=(src.stats.dealt||0)+(dmg-moved); }
   else if(src.isGlow&&!tgt.isAlly){ state.glowDealt=(state.glowDealt||0)+dmg; }   // 餘暉另外統計
   else if(!src.isAlly&&tgt.isAlly){ tgt.stats.taken=(tgt.stats.taken||0)+dmg; }
-  if(tgt.hp<=0){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; killed=true; log(`✖ ${tgt.name} 倒下了`); vfxDeath(tgt); if(tgt.isAlly&&(allyDown(tgt)||(typeof mazeRevive==='function'&&mazeRevive(tgt)))) killed=false; if(!tgt.isAlly&&typeof berylDeath==='function') berylDeath(tgt); }
+  if(tgt.hp<=0&&!(tgt.isAlly&&loGhostSave(tgt))){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; killed=true; log(`✖ ${tgt.name} 倒下了`); vfxDeath(tgt); if(tgt.isAlly&&(allyDown(tgt)||(typeof mazeRevive==='function'&&mazeRevive(tgt)))) killed=false; if(!tgt.isAlly&&typeof berylDeath==='function') berylDeath(tgt); }
   if(src.isAlly&&!tgt.isAlly&&!opt.dot&&tgt.alive){
     if(tgt.extract>0){ tgt.extract--; addUlt(src,1); floatText(src,'萃取 大招 +1','info'); }
     if(src.halo>0){ src.halo--; addBurn(tgt,1,src); }
