@@ -124,8 +124,8 @@ function renderSelect(){
   showDetail(viewing);
   $('pickHero').textContent=swapping?'取消替換':picked.includes(viewing)?'移出隊伍':picked.length===TEAM_SIZE?'替換隊員':'加入隊伍';
   $('slots').classList.toggle('swapping',swapping);
-  $('goBtn').textContent=swapping?'點選替換位置':picked.length<TEAM_SIZE?'編隊 '+picked.length+' / '+TEAM_SIZE:'出擊  ›';
-  $('goBtn').disabled=swapping||picked.length!==TEAM_SIZE;
+  $('goBtn').textContent=swapping?'點選替換位置':!picked.length?'選擇隊員':picked.length<TEAM_SIZE?`${picked.length} 人出擊  ›`:'出擊  ›';
+  $('goBtn').disabled=swapping||!picked.length;
   $('slots').innerHTML=Array.from({length:TEAM_SIZE},(_,i)=>{ const id=picked[i];
     return id?`<div class="slot filled" style="--c:${CHARS[id].color}" data-i="${i}" title="點擊移出">${artFace(id)}<span>${i+1}・${CHARS[id].name}<small>Lv.${lvOf(id)}${wpOf(id)?`・武 ${wpOf(id)}`:''}</small></span></div>`
       :`<div class="slot"><span>${i+1}</span></div>`; }).join('');
@@ -148,7 +148,7 @@ $('goBtn').onclick=()=>startBattle();
 
 // ---------- 戰鬥 ----------
 function startBattle(){
-  if(picked.length!==TEAM_SIZE) return;
+  if(!picked.length) return;
   try{ localStorage.setItem('apwar.team',JSON.stringify(picked)); }catch(e){}
   showScreen('game');
   T3.actors.forEach((a,uid)=>stageDrop(uid));

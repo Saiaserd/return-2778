@@ -16,7 +16,7 @@ const MZ_DOOR={ fight:['戰鬥','一般敵人，勝利後選一個祝福'], elit
   event:['命運之門','不戰鬥，遇到一件隨機事件：寶箱、祭壇、商人……'] };
 const MZ_FOES=[['slime','slime','knight'],['emberwolf','emberwolf','slime'],['lantern','knight','lantern'],['coral','slime','slime'],['priest','knight','slime'],['emberwolf','priest','emberwolf'],['coral','lantern','priest'],['knight','knight','priest']];
 const MZ_BOSS={5:['forgelord','leviathan','boss'],10:['eclipseking']};
-let maze=null; try{ /* m：迷宮代號（舊存檔沒有＝star） */ const m=JSON.parse(localStorage.getItem('apwar.maze')||'null'); if(m&&Array.isArray(m.team)&&m.team.length===TEAM_SIZE&&m.team.every(id=>CHARS[id])) maze=m; }catch(e){}
+let maze=null; try{ /* m：迷宮代號（舊存檔沒有＝star） */ const m=JSON.parse(localStorage.getItem('apwar.maze')||'null'); if(m&&Array.isArray(m.team)&&m.team.length&&m.team.length<=TEAM_SIZE&&m.team.every(id=>CHARS[id])) maze=m; }catch(e){}
 let mazeBest=0; try{ mazeBest=growInt(localStorage.getItem('apwar.mazeBest'),0,MAZE_TOP); }catch(e){}
 let mazeBests={}; try{ mazeBests=JSON.parse(localStorage.getItem('apwar.mazeBests')||'{}')||{}; }catch(e){}
 function mazeSave(){ try{ maze?localStorage.setItem('apwar.maze',JSON.stringify(maze)):localStorage.removeItem('apwar.maze'); localStorage.setItem('apwar.mazeBest',mazeBest); localStorage.setItem('apwar.mazeBests',JSON.stringify(mazeBests)); }catch(e){} }
@@ -42,7 +42,7 @@ function mazeEnter(i){
   const d=maze&&!maze.offer&&maze.doors[i]; if(!d) return false;
   if(d.k==='rest'){ mazeHeal(mzCfg().spring||.4); mazeNext(); return false; }
   if(d.k==='event'){ mzEventOffer(); mazeSave(); return false; }
-  const f=maze.floor, s=d.k==='elite'?1.3:1, lv=maze.team.reduce((t,id)=>t+lvOf(id),0)/TEAM_SIZE/GROWTH.maxLv;   // lv：隊伍平均等級 0～1，敵人跟著變強
+  const f=maze.floor, s=d.k==='elite'?1.3:1, lv=maze.team.reduce((t,id)=>t+lvOf(id),0)/maze.team.length/GROWTH.maxLv;   // lv：隊伍平均等級 0～1，敵人跟著變強
   const C=mzCfg(), g=mzGrow();
   Object.assign(STAGES.maze,{name:`${C.n} 第 ${f} 層`,waves:d.w,kind:d.k,hp:(.9+f*.3)*s*(.7+lv*1.9)*g.hp,atk:(.75+f*.13)*s*(.85+lv*.9)*g.atk,bg:C.bg?C.bg(f):f<=3?'ruins':f<=5?'ember':f<=8?'abyss':'eclipse'});
   picked=[...maze.team]; setStage('maze'); return true;

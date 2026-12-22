@@ -45,7 +45,7 @@ function openRoster(tab,id){
   $('roster').querySelector('.view')?.scrollIntoView({block:'nearest'});
 }
 function renderMission(){
-  const stage=STAGES[stageKey],endless=isEndless(),full=picked.length===TEAM_SIZE;
+  const stage=STAGES[stageKey],endless=isEndless(),ready=picked.length>0;
   $('homeStages').innerHTML=Object.keys(STAGES).filter(k=>!STAGES[k].hidden).map(k=>
     `<button data-stage="${k}" aria-pressed="${k===stageKey}">${{normal:'一般',hard:'高難',endless:'怪異調查'}[k]||STAGES[k].name}</button>`).join('');
   $('homeStage').textContent=stageKey==='normal'?'一般關卡':stage.name;
@@ -65,7 +65,7 @@ function renderMission(){
     const id=picked[i];
     return `<button data-slot="${i}" aria-label="${id?CHARS[id].name:'編入第 '+(i+1)+' 位隊員'}">${id?artFace(id)+'<span>Lv.'+lvOf(id)+'</span>':'＋'}</button>`;
   }).join('');
-  $('homeGo').textContent=full?'開始出擊':`前往編隊　${picked.length} / ${TEAM_SIZE}`;
+  $('homeGo').textContent=ready?'開始出擊':'前往編隊';
 }
 $('homeStages').onclick=e=>{
   const k=e.target.dataset.stage;
@@ -82,7 +82,7 @@ $('nextHero').onclick=()=>rotateFeatured(1);
 $('heroInfo').onclick=()=>openRoster('skill',featuredId);
 $('homeTeam').onclick=()=>openRoster('skill');
 $('homeGrow').onclick=()=>openRoster('grow',featuredId);
-$('homeGo').onclick=()=>picked.length===TEAM_SIZE?startBattle():openRoster('skill');
+$('homeGo').onclick=()=>picked.length?startBattle():openRoster('skill');
 $('homeBack').onclick=()=>showTitle();
 $('homeRules').onclick=()=>$('rules').classList.add('show');
 $('ovHome').onclick=()=>{ $('overlay').classList.remove('show');showLobby(); };

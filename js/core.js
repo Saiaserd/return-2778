@@ -1,7 +1,7 @@
 'use strict';
 const HPK=0.1;   // 設計稿的「累積損失血量」門檻是以萬為單位；本作角色血量約 1000，門檻按 1/10 換算
 // ====================== 基本設定 ======================
-const TEAM_AP = 5, MAX_ACTIONS = 2, ULT_MAX = 4, TEAM_SIZE = 4;
+const TEAM_AP = 5, MAX_ACTIONS = 2, ULT_MAX = 4, TEAM_SIZE = 4;   // TEAM_SIZE＝隊伍上限，1 人以上就能出戰
 const rnd = (a,b)=>a+Math.random()*(b-a);
 const pick = arr => arr[Math.floor(Math.random()*arr.length)];
 const $ = id => document.getElementById(id);

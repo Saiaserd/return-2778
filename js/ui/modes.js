@@ -25,8 +25,8 @@ function renderCamp(){
     <div class="foes">${foeRow(N[1])}</div>
     <ul class="goals">${['通關','無人倒下',`${campTurns(campView,campNode)} 回合內通關`].map((t,k)=>`<li class="${s>k?'on':''}">★ ${t}</li>`).join('')}</ul>
     <p class="pay">星塵 <b>${campPay(campView,campNode).toLocaleString()}</b>${s?'':`　首通 <b>+${(campPay(campView,campNode)*2).toLocaleString()}</b>`}</p>
-    <button class="teamBtn" id="campTeam">${teamRow(picked)}<em>${picked.length===TEAM_SIZE?'調整隊伍':`編隊 ${picked.length} / ${TEAM_SIZE}`}</em></button>
-    <button class="goBig" id="campGo" ${open&&picked.length===TEAM_SIZE?'':'disabled'}>挑戰</button>`;
+    <button class="teamBtn" id="campTeam">${teamRow(picked)}<em>${picked.length?'調整隊伍':'前往編隊'}</em></button>
+    <button class="goBig" id="campGo" ${open&&picked.length?'':'disabled'}>挑戰</button>`;
   $('campTeam').onclick=()=>{ campSelect(campView,campNode); openRoster('skill'); };
   $('campGo').onclick=()=>{ campSelect(campView,campNode); startBattle(); };
 }
@@ -42,16 +42,16 @@ const blessCard=(k,i)=>{
 let mazePick='star';
 const mzBestOf=m=>m==='star'?mazeBest:(mazeBests[m]||0);
 function renderMaze(){
-  const B=$('mazeBody'), full=picked.length===TEAM_SIZE;
+  const B=$('mazeBody'), ready=picked.length>0;
   if(!maze){
     const C=MAZES[mazePick]; $('mazeBest').textContent=`${C.n}・最高 ${mzBestOf(mazePick)} / ${C.top} 層`;
     B.innerHTML=`<div class="mazeIntro"><h3>選擇迷宮</h3>
       <div class="mzList">${MAZE_ORDER.map(m=>{ const c=MAZES[m]; return `<button class="mzPick ${m===mazePick?'on':''}" data-m="${m}"><b>${c.n}</b><span class="mzStar">${'★'.repeat(c.stars)}${'☆'.repeat(5-c.stars)}</span><small>${c.top} 層・最高 ${mzBestOf(m)}</small></button>`; }).join('')}</div>
       <div class="mzInfo"><b>${C.n}</b><p>${C.desc}${C.ruleT?`<br><em>${C.ruleT}</em>`:''}${mazePick!=='star'?'<br>新迷宮有機制卡牌、詛咒與命運之門；獎勵 ×'+C.pay:''}</p></div>
       <p>每次勝利選一張卡牌，效果一路疊到最後；生命會帶進下一層，全隊倒下就結束。</p><div class="teamLine">${teamRow(picked)}</div>
-      <button class="goBig" id="mazeGo">${full?'開始冒險':`前往編隊 ${picked.length} / ${TEAM_SIZE}`}</button></div>`;
+      <button class="goBig" id="mazeGo">${ready?'開始冒險':'前往編隊'}</button></div>`;
     B.querySelectorAll('.mzPick').forEach(b=>b.onclick=()=>{ mazePick=b.dataset.m; renderMaze(); });
-    $('mazeGo').onclick=()=>{ if(!full) return openRoster('skill'); mazeNew(mazePick); renderMaze(); };
+    $('mazeGo').onclick=()=>{ if(!ready) return openRoster('skill'); mazeNew(mazePick); renderMaze(); };
     return;
   }
   const C=mzCfg(), top=C.top, boss=f=>maze.m==='star'?MZ_BOSS[f]:C.boss[f];

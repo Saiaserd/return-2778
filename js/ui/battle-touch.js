@@ -23,7 +23,9 @@
         else b.addEventListener('click',()=>buzz(10)); });
       g.append(pc,row); hand.append(g); });
     const btn=$('endTurn');
-    if(state.phase==='plan'){ const left=state.ap-plannedAP(); btn.innerHTML=btn.disabled?`再選<br>${left} 張`:'開始<br>行動'; if(innerHeight>innerWidth) btn.innerHTML=btn.innerHTML.replace('<br>',' '); }
+    // 人少時行動點用不完：只寫實際還能排的張數
+    if(state.phase==='plan'){ let left=state.ap-plannedAP();
+      if(!enChars().length){ const {pj}=projection(); left=Math.max(1,Math.min(left,aliveAllies().reduce((n,c)=>n+Math.max(0,maxActs(c)-pj.get(c).acts),0))); } btn.innerHTML=btn.disabled?`再選<br>${left} 張`:'開始<br>行動'; if(innerHeight>innerWidth) btn.innerHTML=btn.innerHTML.replace('<br>',' '); }
     // 橫拿：排程列放在上排的空位；空位不夠就往下一排
     const row=document.querySelector('#game .planrow'), l=document.querySelector('#game .chips').getBoundingClientRect().right+8, r=innerWidth-document.querySelector('#game .tools').getBoundingClientRect().left+8;
     row.style.setProperty('--pl',l+'px'); row.style.setProperty('--pr',r+'px'); row.classList.toggle('low',innerWidth-l-r<235);
