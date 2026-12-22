@@ -16,8 +16,24 @@ const SHAPES={
     '塑造三：免費的 倍率 235% → 300%、燃燒 8 → 12 層；來財與超出預算的貨幣 3 → 4 枚。',
     '塑造四：每層薪火的追擊傷害 +1.4% → +2%；水晶重亮低／中／高 10／30／50 → 20／40／60 層。',
     '塑造五：水晶流行雨倍率 350% → 450%，消耗薪火 60% → 40%；施放後的貨幣 5 → 8 枚。'
-  ]}
+  ]},
+  // 流變（flux）：開晶化時，同一級塑造改用這組效果
+  wenfu:{ name:'第一夜的酒', ver:'1.0', levels:[
+    '塑造一：品嚐上限 7 → 12 層，每層傷害 +5% → +8%（防禦仍是 +5%）。',
+    '塑造二：血紅水、水化箭倍率 185% → 280%。',
+    '塑造三：受到傷害時的回復 6% → 10%；生命低於 50% 時，技能與大招穿透再 +20%。',
+    '塑造四：品嚐滿層後，每失去一次生命獲得 1 點大招點（每回合最多 2 點）。',
+    '塑造五：大招倍率 415% → 650%；品嚐滿層時，大招爆傷 +50%。'
+  ], flux:{ name:'酒已成血', levels:[
+    `流變一：一杯之夢 I／II／III 階所需的燒血量減少 25%（${20000*HPK}／${50000*HPK}／${80000*HPK} → ${15000*HPK}／${37500*HPK}／${60000*HPK}）。`,
+    '流變二：血紅水、水化箭倍率 185% → 280%；一杯之夢 I／II／III 階時再 +20／40／60%。',
+    '流變三：受到傷害時的回復 15% → 20%；自動大招的生命門檻 30% → 15%。',
+    '流變四：品嚐回歸——每失去一次生命獲得一層品嚐，每層傷害 +4%，最多 12 層。',
+    '流變五：一杯之夢 I／II／III 階的大招倍率加成 +75／150／300% → +100／200／400%。'
+  ]}}
 };
+// 目前生效的那一組：有流變且開了晶化就用流變
+const shapeSet=id=>{ const s=SHAPES[id]; return s&&s.flux&&crystalOn.has(id)?{...s.flux,isFlux:true}:s; };
 function shapeLv(id){ return Math.max(0,Math.min((SHAPES[id]?.levels.length||0), Number(shapeOn[id])||0)); }
 const stoneShapeOf=id=>shapeLv(id);   // 每個有 SHAPES 的角色都適用（battle.js 帶入 c.shape）
 try{ const s=JSON.parse(localStorage.getItem('apwar.shape')||'{}'); if(s&&typeof s==='object') Object.keys(s).forEach(k=>{ if(SHAPES[k]) shapeOn[k]=Math.max(0,Math.min(SHAPES[k].levels.length, Number(s[k])||0)); }); }catch(e){}
@@ -78,20 +94,21 @@ const CRYSTALS={
     '晶化三：技能1 再獲得兩格靈光；閃電打中帶標記的敵人時為我方注入一點力場。我方攻擊力 +5%，力場一／二／三階時變成 10／15／20%。技能2 改寫：注入六格靈光，兩回合內我方每注入一次力場點數獲得一格靈光。',
     '晶化四：大招改為每回合不獲得靈光，而是預備雷電並消耗靈光放出閃電；期間每道閃電讓自身雷電傷害 +5%（最多 50%），且雷電吃得到技能／大招威力。力場一／二／三階時閃電穿透 12／24／36%。' ] },
 };
-const wfStage=()=>{ const t=state.burnTotal||0; return t>=80000*HPK?3:t>=50000*HPK?2:t>=20000*HPK?1:0; };
+const wfNeed=c=>[20000,50000,80000].map(n=>n*HPK*(wfF(c,1)?.75:1));   // 流變一：門檻 -25%
+const wfStage=c=>{ const t=state.burnTotal||0, n=wfNeed(c); return t>=n[2]?3:t>=n[1]?2:t>=n[0]?1:0; };
 function wenfuCrys(c){
   if(!c.crystal) return;
-  const st=wfStage(); if(st!==c.wfSt){ c.wfSt=st; if(st) log(`🍷 ${c.name}【一杯之夢】進入 ${['','I','II','III'][st]} 階`); }
+  const st=wfStage(c); if(st!==c.wfSt){ c.wfSt=st; if(st) log(`🍷 ${c.name}【一杯之夢】進入 ${['','I','II','III'][st]} 階`); }
   c.hpPct=[0,.5,.7,1][st]; recalcHp(c);
   c.flatAtk=Math.floor(c.maxHp/1000)*[0,25,50,75][st];
 }
 function wenfuAuto(c){
-  if(!c.crystal||c.autoUlt||!c.alive||c.ult<ULT_MAX||c.hp<=c.maxHp*.3||!E().length) return;
+  if(!c.crystal||c.autoUlt||!c.alive||c.ult<ULT_MAX||c.hp<=c.maxHp*(wfF(c,3)?.15:.3)||!E().length) return;
   c.autoUlt=true;
   react(async()=>{
     const acting=state.acting, key=c.castKey;
     try{
-      if(!c.alive||c.ult<ULT_MAX||c.hp<=c.maxHp*.3||!E().length) return;
+      if(!c.alive||c.ult<ULT_MAX||c.hp<=c.maxHp*(wfF(c,3)?.15:.3)||!E().length) return;
       log(`🍷 ${c.name}【孤獨之夢・晶化】扣除 10% 生命，自動釋放大招`);
       state.acting=c; c.castKey='wUlt'; render();
       await playUltCast(c,SKILLS.wUlt);

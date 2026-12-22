@@ -38,7 +38,7 @@ function detailHtml(id){
       ${skinOf(id)?`<p>${SKINS[skinOf(id)].desc}</p>`:''}</div>`:''}
     ${CRYSTALS[id]?`<div class="blk crys ${crystalOn.has(id)?'on':''}"><span class="k">${CRYSTALS[id].ver} 晶化之心</span><b>${CRYSTALS[id].name}</b>
       <button class="btn sm crysBtn" data-id="${id}">${crystalOn.has(id)?'已晶化・點擊關閉':'未晶化・點擊開啟'}</button><p>${CRYSTALS[id].lines.join('<br>')}</p></div>`:''}
-    ${SHAPES[id]?`<div class="blk shape ${shapeLv(id)?'on':''}"><span class="k">塑造</span><b>${SHAPES[id].name}</b>       <div class="gb shapes">${[0,1,2,3,4,5].map(n=>`<button class="btn sm shapeBtn ${shapeLv(id)===n?'on':''}" data-id="${id}" data-lv="${n}">${n===0?'未塑造':'塑造'+['一','二','三','四','五'][n-1]}</button>`).join('')}</div>       <p>${shapeLv(id)?SHAPES[id].levels.slice(0,shapeLv(id)).join('<br>'):'選擇塑造等級（可累進）。'}</p></div>`:''}
+    ${SHAPES[id]?`<div class="blk shape ${shapeLv(id)?'on':''}"><span class="k">${shapeSet(id).isFlux?'流變':'塑造'}</span><b>${shapeSet(id).name}</b>       <div class="gb shapes">${[0,1,2,3,4,5].map(n=>`<button class="btn sm shapeBtn ${shapeLv(id)===n?'on':''}" data-id="${id}" data-lv="${n}">${n===0?'未塑造':(shapeSet(id).isFlux?'流變':'塑造')+['一','二','三','四','五'][n-1]}</button>`).join('')}</div>       <p>${shapeLv(id)?shapeSet(id).levels.slice(0,shapeLv(id)).join('<br>'):'選擇塑造等級（可累進）。'}${SHAPES[id].flux?`<br><small>${shapeSet(id).isFlux?'已晶化，塑造變成流變；關閉晶化就變回塑造。':'開啟晶化後，同一級塑造會變成流變。'}</small>`:''}</p></div>`:''}
   </section></div>`;
 }
 // 養成區塊：等級與武器
