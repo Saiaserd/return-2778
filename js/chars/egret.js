@@ -51,8 +51,6 @@ Object.assign(SKILLS,{
     use(c){ const g=state.glow; addGlow(7,c); egDye(c.elem,state.glow-g); c.egAim=state.turn; addBuff(c,{key:'egS1',name:'照影',turns:9999,good:true,mods:{critRate:.25,critDmg:.5}}); dealDamage(c,T(),2.2); } },
   egS2:{ name:'鷺羽', attack:true, desc:()=>'注入 5 點餘暉，群體 攻擊×180% 物理傷害，敵人物理防禦 -35%，持續兩回合。',
     use(c){ addGlow(5,c); E().forEach(e=>{ dealDamage(c,e,1.8); if(e.alive) addBuff(e,{key:'egBreak',name:'鷺羽',turns:2,good:false,mods:{physDefDown:.35}}); }); } },
-  egUlt:{ name:'冬至照鷺', desc:()=>'立刻提前打出一次目前的餘暉與光羽（打完清空）。之後兩回合：聚成光羽的門檻 10 → 8（最多 5 道），每道光羽依其中屬性種類數，每種 +10% 傷害。',
-    use(c){ react(async()=>{ if(c.alive&&state.glow>0&&E().length) await glowFire();
-      // 本回合剩下的時間＋之後兩個完整回合
-      if(c.alive) addBuff(c,{key:'egWinter',name:'冬至照鷺',turns:3,good:true,dispellable:false}); }); } },
+  egUlt:{ name:'冬至照鷺', desc:()=>'接下來兩回合：聚成光羽的門檻 10 → 8（最多 5 道），每道光羽依其中屬性種類數，每種 +10% 傷害。',
+    use(c){ addBuff(c,{key:'egWinter',name:'冬至照鷺',turns:3,good:true,dispellable:false}); } },   // 本回合剩下的時間＋之後兩個完整回合
 });
