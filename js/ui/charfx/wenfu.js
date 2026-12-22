@@ -21,8 +21,9 @@ function setBird(url,frontal=false){
   new THREE.TextureLoader().load(url,t=>{
     const slice=(y,h)=>{
       const tex=t.clone();tex.repeat.set(1,h/1254);tex.offset.y=1-(y+h)/1254;
-      tex.encoding=THREE.sRGBEncoding;tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;tex.needsUpdate=true;return tex;
+      tex.encoding=THREE.sRGBEncoding;tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;tex.needsUpdate=true;T3.warm?.(tex);return tex;
     };
+    t.dispose();   // 只用切好的
     if(frontal)front=[slice(0,670),slice(680,574)];else textures=[slice(0,514),slice(550,704)];
   });
 }

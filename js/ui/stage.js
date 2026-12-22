@@ -16,11 +16,13 @@ function threeInit(){
   if(typeof THREE==='undefined'){ T3.failed=true; document.body.classList.add('no3d'); return; }
   const host=$('world');
   let renderer;
-  try{ renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'}); }
-  catch(e){ T3.failed=true; document.body.classList.add('no3d'); return; }
   const mobile=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||Math.min(innerWidth,innerHeight)<600;
-  renderer.setPixelRatio(Math.min(mobile?1.25:1.75,devicePixelRatio||1));
+  // 手機螢幕像素很密，解析度拉高就不需要反鋸齒，省下來的效能拿去換清晰度
+  try{ renderer=new THREE.WebGLRenderer({antialias:!(mobile&&devicePixelRatio>=2),alpha:false,powerPreference:'high-performance'}); }
+  catch(e){ T3.failed=true; document.body.classList.add('no3d'); return; }
+  renderer.setPixelRatio(Math.min(mobile?2:1.75,devicePixelRatio||1));
   renderer.outputEncoding=THREE.sRGBEncoding;
+  renderer.debug.checkShaderErrors=/^(localhost|127\.)/.test(location.hostname);   // 檢查錯誤會讓畫面停下來等編譯，只在開發時開
   const cv=renderer.domElement; cv.id='stage3d'; host.prepend(cv);
 
   const scene=new THREE.Scene();
@@ -65,11 +67,14 @@ function threeInit(){
     cam.aspect=w/Math.max(1,h); cam.updateProjectionMatrix(); bgFit(); };
   resize(); addEventListener('resize',resize); T3.resize=resize;
   let last=performance.now();
-  // 手機跑不動時自動降低 3D 解析度（介面文字不受影響）：連續兩段平均低於約 42 格就降一級，最低 0.7
-  let slow=0, sum=0, cnt=0;
-  const autoRes=ms=>{ if(ms>250){ sum=cnt=0; return; } sum+=ms; if(++cnt<45) return;
-    slow=sum/cnt>24?slow+1:0; sum=cnt=0; const pr=renderer.getPixelRatio();
-    if(slow>=2&&pr>.7){ slow=0; renderer.setPixelRatio(Math.max(.7,pr-.2)); resize(); } };
+  // 手機真的跑不動才降低 3D 解析度：2 → 1.75 → 1.5（再低人物就糊了），順了會升回去
+  // 看每 90 格的中位數，偶爾一次卡頓不算；角色還在載入、不在戰鬥時也不算
+  const PR=[2,1.75,1.5].map(v=>Math.min(v,devicePixelRatio||1)), ms=[]; let lv=0, slow=0, fast=0, ups=0;
+  const setLv=n=>{ lv=n; slow=fast=0; renderer.setPixelRatio(PR[lv]); resize(); };
+  const autoRes=d=>{ if(d>250||T3.mode!=='battle'||[...T3.actors.values()].some(a=>!a.rig&&!a.failed)){ ms.length=0; return; }
+    ms.push(d); if(ms.length<90) return; const mid=ms.sort((a,b)=>a-b)[45]; ms.length=0;
+    slow=mid>26?slow+1:0; fast=mid<18?fast+1:0;
+    if(slow>=3&&lv<PR.length-1) setLv(lv+1); else if(fast>=8&&lv>0&&ups<2){ ups++; setLv(lv-1); } };
   const loop=now=>{ requestAnimationFrame(loop); if(document.hidden||T3.mode==='title'||!CAMS[T3.mode]) return;
     if(mobile&&now-last<10) return;   // 120Hz 螢幕也只畫 60 格，省電、不發燙
     if(mobile) autoRes(now-last);

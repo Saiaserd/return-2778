@@ -440,11 +440,13 @@ function threeInit(){
   if(typeof THREE==='undefined'){ T3.failed=true; document.body.classList.add('no3d'); return; }
   const host=$('world');
   let renderer;
-  try{ renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'}); }
-  catch(e){ T3.failed=true; document.body.classList.add('no3d'); return; }
   const mobile=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||Math.min(innerWidth,innerHeight)<600;
-  renderer.setPixelRatio(Math.min(mobile?1.25:1.75,devicePixelRatio||1));
+  // 手機螢幕像素很密，解析度拉高就不需要反鋸齒，省下來的效能拿去換清晰度
+  try{ renderer=new THREE.WebGLRenderer({antialias:!(mobile&&devicePixelRatio>=2),alpha:false,powerPreference:'high-performance'}); }
+  catch(e){ T3.failed=true; document.body.classList.add('no3d'); return; }
+  renderer.setPixelRatio(Math.min(mobile?2:1.75,devicePixelRatio||1));
   renderer.outputEncoding=THREE.sRGBEncoding;
+  renderer.debug.checkShaderErrors=/^(localhost|127\.)/.test(location.hostname);   // 檢查錯誤會讓畫面停下來等編譯，只在開發時開
   const cv=renderer.domElement; cv.id='stage3d'; host.prepend(cv);
 
   const scene=new THREE.Scene();
@@ -489,11 +491,14 @@ function threeInit(){
     cam.aspect=w/Math.max(1,h); cam.updateProjectionMatrix(); bgFit(); };
   resize(); addEventListener('resize',resize); T3.resize=resize;
   let last=performance.now();
-  // 手機跑不動時自動降低 3D 解析度（介面文字不受影響）：連續兩段平均低於約 42 格就降一級，最低 0.7
-  let slow=0, sum=0, cnt=0;
-  const autoRes=ms=>{ if(ms>250){ sum=cnt=0; return; } sum+=ms; if(++cnt<45) return;
-    slow=sum/cnt>24?slow+1:0; sum=cnt=0; const pr=renderer.getPixelRatio();
-    if(slow>=2&&pr>.7){ slow=0; renderer.setPixelRatio(Math.max(.7,pr-.2)); resize(); } };
+  // 手機真的跑不動才降低 3D 解析度：2 → 1.75 → 1.5（再低人物就糊了），順了會升回去
+  // 看每 90 格的中位數，偶爾一次卡頓不算；角色還在載入、不在戰鬥時也不算
+  const PR=[2,1.75,1.5].map(v=>Math.min(v,devicePixelRatio||1)), ms=[]; let lv=0, slow=0, fast=0, ups=0;
+  const setLv=n=>{ lv=n; slow=fast=0; renderer.setPixelRatio(PR[lv]); resize(); };
+  const autoRes=d=>{ if(d>250||T3.mode!=='battle'||[...T3.actors.values()].some(a=>!a.rig&&!a.failed)){ ms.length=0; return; }
+    ms.push(d); if(ms.length<90) return; const mid=ms.sort((a,b)=>a-b)[45]; ms.length=0;
+    slow=mid>26?slow+1:0; fast=mid<18?fast+1:0;
+    if(slow>=3&&lv<PR.length-1) setLv(lv+1); else if(fast>=8&&lv>0&&ups<2){ ups++; setLv(lv-1); } };
   const loop=now=>{ requestAnimationFrame(loop); if(document.hidden||T3.mode==='title'||!CAMS[T3.mode]) return;
     if(mobile&&now-last<10) return;   // 120Hz 螢幕也只畫 60 格，省電、不發燙
     if(mobile) autoRes(now-last);
@@ -1088,6 +1093,58 @@ function cfMoon(kind='blood',life=2.6){
     if(kind==='ultcast'&&performance.now()-(u.cutAt||-1e9)>1500){ sfxInit(); f(u); } };
   T3.hooks.push(dt=>{ if(T3.mode!=='battle') return; T3.actors.forEach(a=>{ const f=cfxOf(a.unit); if(!f||!f.frame||!a.rig) return;
     if(!a.extra){ a.extra=new THREE.Group(); T3.scene.add(a.extra); } a.extra.position.set(a.group.position.x,0,a.group.position.z); f.frame(a,a.unit,dt); }); });
+})();
+
+;
+'use strict';
+// ====================== 特效預熱 ======================
+// 第一次放大招會卡，是因為大張特效圖要當場解碼、送進顯示卡，著色器也要當場編譯。
+// 這裡提早做完：特效圖一載好就排隊，一格只送一張；共用材質先編譯好。各角色的特效檔不用改。
+// 手機的進場載入畫面會等 T3.warming() 變成 0 才開場（battle-touch.js）。
+T3.warming=()=>0;
+if(typeof THREE!=='undefined') (function(){
+  const Q=[]; let pending=0, todo=null, keep=null;   // pending＝下載或解碼中的特效圖
+  const add=t=>{ Q.push(t); t.addEventListener('dispose',()=>{ const i=Q.indexOf(t); if(i>=0) Q.splice(i,1); }); };
+  T3.warming=()=>pending+Q.length+(todo?todo.length:0);
+  T3.warm=add;   // 特效檔自己複製出來的貼圖，可以手動排隊
+
+  // 特效圖包成 assets/bg/<名稱>.js，用 <script> 載入：下載期間也算還沒準備好
+  const append=document.head.appendChild;
+  document.head.appendChild=function(el){
+    if(el.tagName==='SCRIPT'&&/assets\/bg\//.test(el.src)){ pending++; ['load','error'].forEach(k=>el.addEventListener(k,()=>pending--,{once:true})); }
+    return append.call(this,el); };
+  // 特效檔都用 TextureLoader 載圖：先在背景解碼，再交給特效檔，最後排隊送進顯示卡
+  const load=THREE.TextureLoader.prototype.load;
+  THREE.TextureLoader.prototype.load=function(url,ok,prog,fail){ pending++;
+    return load.call(this,url,async t=>{ try{ await t.image.decode(); }catch(e){}
+      pending--; add(t); if(ok) ok(t); },prog,e=>{ pending--; if(fail) fail(e); }); };
+  // 立繪與造型特效走 rig.js 的 rigImg／rigTex
+  const _img=rigImg; rigImg=async src=>{ pending++; try{ const im=await _img(src); try{ await im.decode(); }catch(e){} return im; }finally{ pending--; } };
+  const _rt=rigTex; rigTex=img=>{ const t=_rt(img); add(t); return t; };
+  // 進場時切割、拼貼出來的圖也排隊（放招當下才做的會馬上用到，不會重複送）
+  const _tex=cfTex; cfTex=function(name,w,h,draw){ const had=CF_TEX[name], t=_tex(name,w,h,draw); if(!had) add(t); return t; };
+
+  // 共用材質的各種組合。材質要一直留著，釋放掉著色器就跟著沒了
+  function materials(){
+    const g=new THREE.PlaneGeometry(1,1), o={transparent:true,depthWrite:false}, sides=[THREE.FrontSide,THREE.DoubleSide], list=[], mesh=m=>list.push(new THREE.Mesh(g,m));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(12).fill(1),3));
+    const tex=e=>{ const t=new THREE.CanvasTexture(document.createElement('canvas')); t.encoding=e; return t; };
+    [null,tex(THREE.LinearEncoding),tex(THREE.sRGBEncoding)].forEach(map=>[true,false].forEach(fog=>{
+      sides.forEach(side=>[false,true].forEach(vertexColors=>mesh(new THREE.MeshBasicMaterial({...o,map,fog,side,vertexColors}))));
+      list.push(new THREE.Sprite(new THREE.SpriteMaterial({...o,map,fog})));
+      [false,true].forEach(vertexColors=>list.push(new THREE.Points(g,new THREE.PointsMaterial({...o,map,fog,vertexColors})))); }));
+    sides.forEach(side=>[false,true].forEach(vertexColors=>[false,true].forEach(flatShading=>mesh(new THREE.MeshStandardMaterial({side,vertexColors,flatShading})))));
+    list.push(new THREE.Line(g,new THREE.LineBasicMaterial(o)));
+    return list;
+  }
+  T3.hooks.push(()=>{
+    if(T3.mode!=='battle') return;
+    const R=T3.renderer;
+    if(!keep){ keep=new THREE.Group(); keep.visible=false; todo=materials(); }
+    if(typeof state!=='undefined'&&state.phase==='exec') return;   // 演出中不插隊
+    if(todo.length){ T3.scene.add(keep); keep.add(...todo.splice(0,6)); R.compile(T3.scene,T3.cam); T3.scene.remove(keep); }
+    if(Q.length){ const t=Q.shift(); if(t.image) R.initTexture(t); }
+  });
 })();
 
 ;
@@ -1990,8 +2047,9 @@ function setBird(url,frontal=false){
   new THREE.TextureLoader().load(url,t=>{
     const slice=(y,h)=>{
       const tex=t.clone();tex.repeat.set(1,h/1254);tex.offset.y=1-(y+h)/1254;
-      tex.encoding=THREE.sRGBEncoding;tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;tex.needsUpdate=true;return tex;
+      tex.encoding=THREE.sRGBEncoding;tex.minFilter=THREE.LinearFilter;tex.generateMipmaps=false;tex.needsUpdate=true;T3.warm?.(tex);return tex;
     };
+    t.dispose();   // 只用切好的
     if(frontal)front=[slice(0,670),slice(680,574)];else textures=[slice(0,514),slice(550,704)];
   });
 }
@@ -5425,7 +5483,9 @@ function load(){
    const img=a.bj.image,w=img.width/2,h=img.height/2;
    a.gems=Object.keys(BY_CRYS).map((_,i)=>cfTex('byJewel'+i,400,400,g=>
     g.drawImage(img,i%2*w,Math.floor(i/2)*h,w,h,0,0,400,400)));
+   a.bj.dispose();   // 只用切好的
    art=a;
+   cover();cover(true);[a.bw,a.blip,a.be].forEach(photo);   // 先拼好，放招時才不會卡
   }catch(e){console.warn('無價之姿素材載入失敗',e);}
  };
  document.head.appendChild(s);
@@ -6312,6 +6372,7 @@ function preload(){
    maps.plume=cfTex('tpPlume',360,356,g=>{
     g.clip(new Path2D('M8 319Q69 95 317 19Q315 264 8 319'));g.drawImage(bird,-1044,-85);
    });
+   maps.tpfire.dispose();   // 只用切好的
    art=maps;
   }catch(e){console.warn('鳳舞千燈素材載入失敗',e);}
  };
@@ -10349,17 +10410,21 @@ function preload(){
  loading=true;
  const s=document.createElement('script');
  s.src='assets/bg/stage-epics.js';
- s.onload=()=>{rigImg(EPIC_SCENES).then(img=>scenes=img);};
+ s.onload=()=>{rigImg(EPIC_SCENES).then(img=>{scenes=img;['ussi_luna','disco_arcade','hollow_ink'].forEach((k,i)=>skinOf(SKINS[k].char)===k&&backdropTex(i));});};
  document.head.appendChild(s);
 }
-function backdrop(i,life){
- if(!scenes)return;
- const map=cfTex('epicStage'+i,1254,412,g=>{
+// 圖一載好就先切，放招時才不會卡
+function backdropTex(i){
+ return cfTex('epicStage'+i,1254,412,g=>{
   g.drawImage(scenes,0,[2,420,838][i],1254,412,0,0,1254,412);
   const fade=g.createLinearGradient(0,335,0,412);
   fade.addColorStop(0,'#fff');fade.addColorStop(1,'#fff0');
   g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,1254,412);
  });
+}
+function backdrop(i,life){
+ if(!scenes)return;
+ const map=backdropTex(i);
  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({
   map,transparent:true,depthWrite:false,depthTest:false,fog:false}));
  cfFx(m,life,k=>{
@@ -12509,14 +12574,15 @@ const _auOver=gameOver; gameOver=function(win){ _auOver(win); sfx(win||isEndless
   });
 
   // ---------- 進場載入：角色都到齊才開場；選角時就先偷跑下載 ----------
-  let box=null, t0=0, done=true;
+  let box=null, t0=0, fx0=0, done=true;
   T3.hooks.push(()=>{
     if(T3.mode!=='battle'){ done=false; if(box){ box.remove(); box=null; } return; }
     if(done||!on()||!T3.actors.size) return;
-    const all=[...T3.actors.values()], ok=all.filter(a=>a.rig||a.failed).length;
-    if(ok<all.length&&!box){ t0=performance.now(); box=document.createElement('div'); box.id='bload'; box.innerHTML=`<div class="fs">${allies.map(a=>`<div>${artFace(a.id)}</div>`).join('')}</div><div class="ln"><i></i></div><span>角色準備中…</span>`; document.body.append(box); }
-    if(box) box.querySelector('i').style.width=Math.round(ok/all.length*100)+'%';
-    if(ok===all.length||(box&&performance.now()-t0>15000)){ done=true; const b=box; box=null; if(b){ b.classList.add('out'); setTimeout(()=>b.remove(),400); }
+    const all=[...T3.actors.values()], ok=all.filter(a=>a.rig||a.failed).length, fx=T3.warming();   // fx：還沒準備好的特效圖
+    if((ok<all.length||fx)&&!box){ t0=performance.now(); fx0=0; box=document.createElement('div'); box.id='bload'; box.innerHTML=`<div class="fs">${allies.map(a=>`<div>${artFace(a.id)}</div>`).join('')}</div><div class="ln"><i></i></div><span>角色準備中…</span>`; document.body.append(box); }
+    if(box) box.querySelector('i').style.width=Math.round(ok/all.length*(fx?85:100))+'%';
+    if(ok===all.length&&!fx0) fx0=performance.now();
+    if((ok===all.length&&(!fx||performance.now()-fx0>6000))||(box&&performance.now()-t0>15000)){ done=true; const b=box; box=null; if(b){ b.classList.add('out'); setTimeout(()=>b.remove(),400); }
       setTimeout(()=>preload(WAVES.flat()),1500); }   // 接著先載後面幾波的敵人
   });
   const got=new Set(), preload=ids=>ids.forEach(id=>{ const k=typeof artKey==='function'?artKey(id):id; if(got.has(k)) return; got.add(k); rigLoad(id).catch(()=>{}); });

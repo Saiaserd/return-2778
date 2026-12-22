@@ -8,17 +8,21 @@ function preload(){
  loading=true;
  const s=document.createElement('script');
  s.src='assets/bg/stage-epics.js';
- s.onload=()=>{rigImg(EPIC_SCENES).then(img=>scenes=img);};
+ s.onload=()=>{rigImg(EPIC_SCENES).then(img=>{scenes=img;['ussi_luna','disco_arcade','hollow_ink'].forEach((k,i)=>skinOf(SKINS[k].char)===k&&backdropTex(i));});};
  document.head.appendChild(s);
 }
-function backdrop(i,life){
- if(!scenes)return;
- const map=cfTex('epicStage'+i,1254,412,g=>{
+// 圖一載好就先切，放招時才不會卡
+function backdropTex(i){
+ return cfTex('epicStage'+i,1254,412,g=>{
   g.drawImage(scenes,0,[2,420,838][i],1254,412,0,0,1254,412);
   const fade=g.createLinearGradient(0,335,0,412);
   fade.addColorStop(0,'#fff');fade.addColorStop(1,'#fff0');
   g.globalCompositeOperation='destination-in';g.fillStyle=fade;g.fillRect(0,0,1254,412);
  });
+}
+function backdrop(i,life){
+ if(!scenes)return;
+ const map=backdropTex(i);
  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({
   map,transparent:true,depthWrite:false,depthTest:false,fog:false}));
  cfFx(m,life,k=>{

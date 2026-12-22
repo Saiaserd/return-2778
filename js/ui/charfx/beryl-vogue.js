@@ -20,7 +20,9 @@ function load(){
    const img=a.bj.image,w=img.width/2,h=img.height/2;
    a.gems=Object.keys(BY_CRYS).map((_,i)=>cfTex('byJewel'+i,400,400,g=>
     g.drawImage(img,i%2*w,Math.floor(i/2)*h,w,h,0,0,400,400)));
+   a.bj.dispose();   // 只用切好的
    art=a;
+   cover();cover(true);[a.bw,a.blip,a.be].forEach(photo);   // 先拼好，放招時才不會卡
   }catch(e){console.warn('無價之姿素材載入失敗',e);}
  };
  document.head.appendChild(s);

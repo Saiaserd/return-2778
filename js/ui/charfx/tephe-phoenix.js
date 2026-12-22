@@ -33,6 +33,7 @@ function preload(){
    maps.plume=cfTex('tpPlume',360,356,g=>{
     g.clip(new Path2D('M8 319Q69 95 317 19Q315 264 8 319'));g.drawImage(bird,-1044,-85);
    });
+   maps.tpfire.dispose();   // 只用切好的
    art=maps;
   }catch(e){console.warn('鳳舞千燈素材載入失敗',e);}
  };
