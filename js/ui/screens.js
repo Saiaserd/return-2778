@@ -34,7 +34,7 @@ function detailHtml(id){
     ${d.passives.map((p,i)=>`<div class="blk"><span class="k">${d.passives.length>1?'天賦'+(i+1):'被動'}</span><b>${p[0]}</b><p>${p[1]}</p></div>`).join('')}
     ${d.skills.map((k,i)=>sk(k,'技能 '+(i+1))).join('')}${sk(d.ult,'大招')}
     ${skinsOf(id).length?`<div class="blk skin"><span class="k">造型</span><b>${skinOf(id)?SKINS[skinOf(id)].name:'原始造型'}</b>
-      <div class="gb skins"><button class="btn sm ${skinOf(id)?'':'on'}" data-skin="">原始造型</button>${skinsOf(id).map(k=>`<button class="btn sm ${skinOf(id)===k?'on':''}" data-skin="${k}">${SKINS[k].name}</button>`).join('')}</div>
+      <div class="gb skins"><button class="btn sm ${skinOf(id)?'':'on'}" data-skin="">原始造型</button>${skinsOf(id).map(k=>`<button class="btn sm ${skinOf(id)===k?'on':''}" data-skin="${k}">${SKINS[k].rarity?`<small>${SKINS[k].rarity}</small>`:''}${SKINS[k].name}</button>`).join('')}</div>
       ${skinOf(id)?`<p>${SKINS[skinOf(id)].desc}</p>`:''}</div>`:''}
     ${CRYSTALS[id]?`<div class="blk crys ${crystalOn.has(id)?'on':''}"><span class="k">${CRYSTALS[id].ver} 晶化之心</span><b>${CRYSTALS[id].name}</b>
       <button class="btn sm crysBtn" data-id="${id}">${crystalOn.has(id)?'已晶化・點擊關閉':'未晶化・點擊開啟'}</button><p>${CRYSTALS[id].lines.join('<br>')}</p></div>`:''}

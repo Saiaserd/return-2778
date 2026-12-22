@@ -66,6 +66,7 @@ function byPicker(c){
   let sel=(c.crys||byPick).slice(), m=$('byModal');
   if(!m){ m=document.createElement('div'); m.className='modal bymodal'; m.id='byModal'; document.body.appendChild(m); }
   m.classList.toggle('by-christmas',skinOf('beryl')==='beryl_christmas');
+  m.classList.toggle('by-vogue',skinOf('beryl')==='beryl_vogue');
   const gem=k=>`<i class="bygem" data-gem="${k}" aria-hidden="true"></i>`;
   m.innerHTML=`<div class="box bybox" role="dialog" aria-modal="true" aria-labelledby="byTitle" aria-describedby="byHint">
     <header class="byhead"><small>貝利爾　◇　BERYL</small><h2 id="byTitle">水晶之心</h2>

@@ -122,7 +122,10 @@ function dealDamage(src,tgt,mult,opt={}){
   floatText(tgt,(crit?'💥':'')+(dmg-moved),(crit?'crit ':'')+(opt.dot?'dot':opt.chase?'chase':opt.counter?'counter':opt.extra?'extra':''));
   const tag=[opt.chase&&'追擊',opt.counter&&'反擊',opt.extra&&'附加',opt.label].filter(Boolean).join('・');
   log(`${src.name} → ${tgt.name}：${dmg}${crit?'（爆擊）':''}${tag?' ['+tag+']':''}`, crit?'crit':(src.isAlly||src.isGlow?'':'en'));
-  if(moved) takeOnBerlina(ber,moved);
+  if(moved){
+    takeOnBerlina(ber,moved);
+    if(typeof CHARFX!=='undefined') CHARFX.berlina?.transfer?.(ber,tgt);
+  }
   let killed=false;
   if(src.isAlly&&!tgt.isAlly){ src.stats.dealt=(src.stats.dealt||0)+(dmg-moved); }
   else if(src.isGlow&&!tgt.isAlly){ state.glowDealt=(state.glowDealt||0)+dmg; }   // 餘暉另外統計

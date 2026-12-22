@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-const {at,point,team,cue,mesh,path,hoop,beam,glow,motion,register}=Choreo;
+const {at,point,team,cue,mesh,path,hoop,beam,glow,motion,register,pulse}=Choreo;
 // 柏琳娜：稜鏡將一束白光分成七色，在目標身上重新聚焦。
 const spectrum=['#ff5869','#ffad52','#ffed83','#71ffb2','#55dcff','#7398ff','#d697ff'];
 motion('bl:weigh',.77,[[.24,{head:.12,spine:.05}],[.51,{head:-.06,glow:.45,armLR:.025}]]);

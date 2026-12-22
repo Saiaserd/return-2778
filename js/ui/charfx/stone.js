@@ -779,7 +779,7 @@ function stoneStanceFX(a,u,dt,gold){
 T3.hooks.push(()=>{
   if(T3.mode==='battle')return;
   for(const a of T3.actors.values()){
-    if(a.key!=='stone'||!a.anim)continue;
+    if(a.key!=='stone'||!a.anim||SKINS[a.rk]?.rarity)continue;
     if(!a.jewel){
       a.jewel=stJewel(a.rig);a.rig.mesh.add(a.jewel.group);
     }
@@ -810,7 +810,7 @@ function stoneDomain(a,u,dt,gold){ const now=performance.now(), on=u.alive&&(gol
   D.t+=dt; if(on&&D.rise>.9&&D.t>.18){ D.t=0; sfxParticles(2,'#ffc04a',.13,2.2,()=>({p:[rnd2(-7,7),.1,rnd2(-3.5,2)],v:[rnd2(-.1,.1),rnd2(.5,1.1),0]}),{}); } }
 // 石之基礎・附加：領域裡的金色裂縫在目標腳下爆開
 (function(){ const _raw=rawDamage; rawDamage=function(src,tgt,amt,label){ const r=_raw(src,tgt,amt,label);
-  if((label==='大地工程・附加'||label==='石之基礎・附加')&&amt>0&&vfxOn()){ fxCount++; requestAnimationFrame(()=>{ sfxInit(); const g=stagePoint(tgt,0), p=stagePoint(tgt,.45); if(!g) return; if(cfOnce('stFinal')){ stagePlay(src,'stone:slam'); threeShake(.7); } for(let i=0;i<7;i++){ const a=i/7*6.28; cfCrack(g,{x:g.x+Math.cos(a)*1.9,z:g.z+Math.sin(a)*1.1},ST_GOLD,.9,.1); } cfFlash(p,'#ff9a10',3,.4); cfBurst(g,'#ffc04a',36,5,.24); stoneDebris(g.x,.3,g.z,8,4); fxRing(g,ST_GOLD,4.5,.6); stagePlay(tgt,'crit'); }); } return r; }; })();
+  if((label==='大地工程・附加'||label==='石之基礎・附加')&&amt>0&&vfxOn()){ fxCount++; requestAnimationFrame(()=>{ sfxInit(); if(CHARFX.stone.finish?.(src,tgt)) return; const g=stagePoint(tgt,0), p=stagePoint(tgt,.45); if(!g) return; if(cfOnce('stFinal')){ stagePlay(src,'stone:slam'); threeShake(.7); } for(let i=0;i<7;i++){ const a=i/7*6.28; cfCrack(g,{x:g.x+Math.cos(a)*1.9,z:g.z+Math.sin(a)*1.1},ST_GOLD,.9,.1); } cfFlash(p,'#ff9a10',3,.4); cfBurst(g,'#ffc04a',36,5,.24); stoneDebris(g.x,.3,g.z,8,4); fxRing(g,ST_GOLD,4.5,.6); stagePlay(tgt,'crit'); }); } return r; }; })();
 
 // ====================== 造型：戲幕小丑（SKINS.stone_clown） ======================
 // 同一套動作與時機，只換貼圖與配色：大理石柱→黑白菱格柱、石塊→撲克牌、彩窗→馬戲轉盤、巨城→馬戲大帳篷，命中時噴撲克牌與紅緞帶。

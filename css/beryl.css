@@ -32,6 +32,13 @@
 }
 
 /* 水晶之心 */
+.detail .gb.skins [data-skin="beryl_vogue"]{border-color:#f3d399;background-image:linear-gradient(115deg,#030406aa,#166c5899)}
+.detail .gb.skins [data-skin="beryl_vogue"] small{color:#ffdb94}
+.bymodal.by-vogue .box.bybox{background:linear-gradient(115deg,#101013,#06251e);border-radius:2px}
+.by-vogue .bygem{background-image:url(../assets/lobby/beryl_vogue_gems.webp)}
+.by-vogue .byhead{background:linear-gradient(90deg,transparent 30%,#101011 54%),url(../assets/lobby/beryl_vogue.webp) 0 3% / 56% auto no-repeat,#906e46}
+.by-vogue .byhead small{font-family:Georgia,serif;letter-spacing:.24em;color:#eac88c}
+.by-vogue .bycr{border-radius:2px}
 .bymodal{background:#010c15c9;backdrop-filter:blur(6px)}
 .bymodal .box.bybox{
   --pad:clamp(14px,3vw,26px);width:min(784px,94vw);padding:0;max-height:94dvh;
