@@ -5,8 +5,8 @@
 const COCO_COPY=3;
 const cocoOn=()=>allies.find(a=>a.id==='coconette'&&a.alive);
 const cocoMates=()=>fireChars().filter(a=>a.alive);
-// 餘溫：每 10 層薪火（最多算 100 層）全隊傷害 +0.5／1／2%（場上 1／2／3 名以上薪火角色）
-const cocoRate=()=>[0,.005,.01,.02][Math.min(3,cocoMates().length)];
+// 餘溫：每 10 層薪火（最多算 100 層）全隊傷害 +0.5／1／5%（場上 1／2／3 名以上薪火角色）
+const cocoRate=()=>[0,.005,.01,.05][Math.min(3,cocoMates().length)];
 const cocoHeat=()=>cocoOn()?Math.floor(Math.min(100,state.fire||0)/10)*cocoRate():0;
 // 固定量的薪火：貝利爾在場時走他的累積（會推進水晶掌控），否則直接加進共用薪火
 function cocoFire(c,n,why){
@@ -30,9 +30,9 @@ function cocoFire(c,n,why){
 CHARS.coconette={ name:'可可妮特', ver:'3.5下半', star:5, elem:'火', gender:'女性', tags:'薪火/輔助/增益', color:'#c2703d',
   hp:1000, atk:115, def:55, cr:.15, cd:.5,
   passives:[
-    ['餘溫','解鎖薪火（全隊共用，隊上每多一名薪火角色上限 +20）。每回合開始獲得 5 層薪火；給敵人疊燃燒也會獲得薪火。<br>每 10 層薪火（最多算 100 層）使我方全體傷害提高：場上有 1／2／3 名以上薪火角色時，每 10 層 +0.5／1／2%（最多 +5／10／20%）。'],
-    ['續杯','敵人燃燒上限 +5；場上有三名以上薪火角色時改為 +10。<br>我方行動結束時，本回合沒有放大招的薪火角色（包含自己）大招點 +1。'] ],
-  init:c=>{ c.ccReady=false; c.print=null; },
+    ['餘溫','解鎖薪火（全隊共用，隊上每多一名薪火角色上限 +20）。每回合開始獲得 5 層薪火；給敵人疊燃燒也會獲得薪火。<br>每 10 層薪火（最多算 100 層）使我方全體傷害提高：場上有 1／2／3 名以上薪火角色時，每 10 層 +0.5／1／5%（最多 +5／10／50%）。'],
+    ['續杯','敵人燃燒上限 +5；場上有三名以上薪火角色時改為 +10。<br>我方行動結束時，本回合沒有放大招的薪火角色（包含自己）大招點 +1。<br>入場時自身大招點 +2；隊友每打出一張複製品，自身大招點 +1（三張都用完就能再接下一次大招）。'] ],
+  init:c=>{ c.ult=2; c.ccNext=false; c.ccReady=false; c.print=null; },
   res:c=>`薪火 ${state.fire||0}/${fireCap()}・全隊傷害 +${(cocoHeat()*100).toFixed(1).replace('.0','')}%${c.print?`・複製品【${SKILLS[c.print.key].name}】剩 ${c.print.n}`:c.ccReady?'・可選擇複製技能':''}`,
   turnStart(c){ cocoFire(c,5,'餘溫'); if(c.ccNext){ c.ccNext=false; c.ccReady=true; } },
   onCast(self,c,sk,isUlt){ if(isUlt) c.ccUltTurn=state.turn; },
@@ -50,9 +50,9 @@ Object.assign(SKILLS,{
   ccS1:{ name:'燙口可可', attack:true, desc:()=>`先給敵人 4 層燃燒，再造成單體 攻擊×170% 魔法傷害。之後追加一次固定傷害：該敵人本回合受到的我方技能傷害 ×10%，每 20 層薪火再 +1%（最多 15%）。隊友先打、她後打，傷害更高。`,
     use(c){ const t=T(); if(!t) return; addBurn(t,4,c); dealDamage(c,t,1.7,{type:'magic'});
       const n=t.ccTurn===state.turn?t.ccTook*cocoEcho():0; if(t.alive&&n>=1) dealDamage(c,t,1,{base:n,flat:true,trueDmg:true,noCrit:true,extra:true,label:'回甘'}); } },
-  ccS2:{ name:'分你一口', desc:()=>`自己與全體薪火隊友獲得三回合「始動之焰」：每次攻擊命中敵人時，多附加 1 層燃燒。並獲得 10 層薪火。`,
-    use(c){ cocoMates().forEach(a=>addBuff(a,{key:'ccWing',name:'始動之焰',turns:3,good:true})); cocoFire(c,10,'分你一口'); } },
-  ccUlt:{ name:'三份甜點', freeUlt:true, desc:()=>`不消耗行動點。下回合開始時，選擇我方任一角色的一個技能，獲得三張複製品：施放時不耗行動點、不占技能次數，也不給大招點。沒用完的在回合結束消失。每回合限一次的技能和能量技能不能複製。`,
+  ccS2:{ name:'分你一口', desc:()=>`自己與全體薪火隊友獲得三回合「始動之焰」：每次攻擊命中敵人時，多附加 1 層燃燒，且爆擊傷害 +35%。並獲得 10 層薪火。`,
+    use(c){ cocoMates().forEach(a=>addBuff(a,{key:'ccWing',name:'始動之焰',turns:3,good:true,mods:{critDmg:.35}})); cocoFire(c,10,'分你一口'); } },
+  ccUlt:{ name:'三份甜點', freeUlt:true, desc:()=>`不消耗行動點。下回合開始時，選擇我方任一角色的一個技能，獲得三張複製品：施放時不耗行動點、不占技能次數，也不給大招點。每打出一張，可可妮特大招點 +1。沒用完的在回合結束消失。每回合限一次的技能和能量技能不能複製。`,
     use(c){ c.ccNext=true; floatText(c,'下回合複製 ×3','info'); } },
 });
 
@@ -61,6 +61,7 @@ const cocoCan=k=>{ const s=SKILLS[k]; return s&&!s.energy&&!s.noAct&&!s.oncePerT
 const cocoLeft=c=>c&&c.print&&c.print.a.alive?c.print.n-state.plan.filter(p=>p.free==='copy').length:0;
 function cocoUse(a){   // battle.js doAction 施放複製品時呼叫
   const c=allies.find(x=>x.id==='coconette'); if(!c||!c.print) return; c.print.n--;
+  if(c.alive){ addUlt(c,1); floatText(c,'大招點 +1','info'); }   // 大招自循環
   if(c.alive&&typeof vfxOn==='function'&&vfxOn()) CHARFX.coconette?.copy?.(c,a,{left:c.print.n});
 }
 function cocoChoose(c,a,key){ if(!c.ccReady||!a.alive||!cocoCan(key)) return;
