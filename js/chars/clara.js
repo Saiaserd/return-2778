@@ -13,7 +13,7 @@ async function clEncore(c){
   const u=clMate(c); if(!u||!c.clCard||state.phase!=='plan'||!E().length) return;
   c.clCard=0; state.phase='exec'; state.acting=u; const key=u.castKey, ult=u.ult; u.castKey=u.ultKey; render();
   const sk=SKILLS[u.ultKey];
-  log(`🔔 ${c.name}【安可曲】${u.name} 立刻釋放大招【${sk.name}】，不消耗大招點`);
+  log(`🔔 ${c.name}【安可曲】${u.name} 立刻釋放大招【${sk.name}】，不消耗大招點`); if(typeof CHARFX!=='undefined') CHARFX.clara?.encore?.(c,u);
   try{
     await playUltCast(u,sk);
     if(u.id==='arthur') u.arFree=true;
@@ -49,16 +49,16 @@ CHARS.clara={ name:'克拉拉', ver:'3.6下半', star:5, elem:'水', gender:'女
     front:`<path d="M84 62 q8 0 8 10 l2 6 h-20 l2 -6 q0 -10 8 -10z" fill="#d9b46a" stroke="#7a5a1e"/><circle cx="84" cy="81" r="2" fill="#7a5a1e"/>`} };
 
 Object.assign(SKILLS,{
-  clS1:{ name:'定音', attack:true, desc:()=>'單體 攻擊×200% 魔法傷害，目標受到的大招傷害 +15%，持續兩回合。指定一名隊友大招點 +1（沒指定時給攻擊最高的隊友）。',
-    use(c){ const t=T(); if(t){ dealDamage(c,t,2,{type:'magic'}); if(t.alive) addBuff(t,{key:'clNote',name:'定音',turns:2,good:false,mods:{ultTaken:.15}}); }
+  clS1:{ name:'定音', attack:true, desc:()=>'單體 攻擊×200% 物理傷害，目標受到的大招傷害 +15%，持續兩回合。指定一名隊友大招點 +1（沒指定時給攻擊最高的隊友）。',
+    use(c){ const t=T(); if(t){ dealDamage(c,t,2); if(t.alive) addBuff(t,{key:'clNote',name:'定音',turns:2,good:false,mods:{ultTaken:.15}}); }
       const o=aliveAllies().filter(a=>a!==c&&!CHARS[a.id].coreUlt), p=state.allyPick, u=p&&p!==c&&o.includes(p)?p:o.filter(a=>a.ult<ultCap(a)).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
       addUlt(u,1); floatText(u,'大招點 +1','info'); } },
   clS2:{ name:'編曲', desc:()=>'我方大招爆擊傷害 +25%，持續兩回合。敵人只有一名時獲得五層獨奏，否則獲得五層合奏。',
     use(c){ teamBuff({key:'clScore',name:'編曲',turns:2,good:true,mods:{ultCd:.25}}); clAdd(c,E().length===1,5); } },
-  clUlt:{ name:'命運鐘樓', attack:true, drain:true, desc:c=>`消耗所有大招點：全體 攻擊×450% 魔法傷害，超過四點的部分每點倍率 +60%，滿八點時這份加成翻倍。再消耗所有樂譜：每層獨奏對目標追加 攻擊×45%，每層合奏對全體追加 攻擊×25%。${c?`（目前獨奏 ${c.clSolo}、合奏 ${c.clEns}）`:''}`,
-    use(c){ const x=c.ult, t=T(), s=c.clSolo, e=c.clEns, o={type:'magic',ult:true}; c.ult=0; c.clSolo=c.clEns=0;
-      E().forEach(u=>dealDamage(c,u,4.5+.6*x*(x>=4?2:1),{...o,label:x?`大招・${x+4} 點`:'大招'}));
-      if(e) E().forEach(u=>dealDamage(c,u,.25*e,{...o,label:`合奏×${e}`}));
-      const m=t&&t.alive?t:T(); if(s&&m) dealDamage(c,m,.45*s,{...o,label:`獨奏×${s}`});
+  clUlt:{ name:'命運鐘樓', attack:true, drain:true, desc:c=>`消耗所有大招點：全體 攻擊×700% 物理傷害，超過四點的部分每點倍率 +60%，滿八點時這份加成翻倍。再消耗所有樂譜：每層獨奏對目標追加 攻擊×65%，每層合奏對全體追加 攻擊×35%。${c?`（目前獨奏 ${c.clSolo}、合奏 ${c.clEns}）`:''}`,
+    use(c){ const x=c.ult, t=T(), s=c.clSolo, e=c.clEns, o={ult:true}; c.ult=0; c.clSolo=c.clEns=0;
+      E().forEach(u=>dealDamage(c,u,7+.6*x*(x>=4?2:1),{...o,label:x?`大招・${x+4} 點`:'大招'}));
+      if(e) E().forEach(u=>dealDamage(c,u,.35*e,{...o,label:`合奏×${e}`}));
+      const m=t&&t.alive?t:T(); if(s&&m) dealDamage(c,m,.65*s,{...o,label:`獨奏×${s}`});
       c.clTale=Math.min(40,c.clTale+s+e); if(s+e>=10) c.clTail=true; } },
 });

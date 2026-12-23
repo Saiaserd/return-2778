@@ -11,7 +11,7 @@ function kzShadow(c,i){ const cap=kzTier(c)>=2?2:1; if(c.kzS[i]>=cap) return; c.
 function kzSync(c){ const n=coreOf(c); if(n>c.kzSeen){ const a=kzTier(c); c.kzN+=n-c.kzSeen; const b=kzTier(c); if(b>a){ floatText(c,`夜步 ${'ⅠⅡⅢ'[b-1]}`,'info'); log(`🌑 ${c.name}【夜步】累積 ${c.kzN} 顆核石，解鎖第 ${b} 階`); } } c.kzSeen=n; }
 function kzStrike(c,why){
   const [a,b]=kzCount(c); if(!a&&!b||!E().length) return;
-  log(`🌑 ${c.name}【雙影】${why}：刃影 ${a}、霧影 ${b}`); c.kzS=[0,0,0,0];
+  log(`🌑 ${c.name}【雙影】${why}：刃影 ${a}、霧影 ${b}`); c.kzS=[0,0,0,0]; if(typeof CHARFX!=='undefined') CHARFX.cain?.shadows?.(c,{blade:a,mist:b,finish:!!(a&&b),target:T(),foes:E().slice()});
   const o={noCrit:kzTier(c)<1,dmgBonus:c.kzUp||0}, was=c.casting; c.casting='skill';
   for(let i=0;i<b&&E().length;i++) E().forEach(e=>{ dealDamage(c,e,.9,{...o,label:'霧影'}); kzMist(e); });
   for(let i=0;i<a&&E().length;i++) dealDamage(c,T(),1.8,{...o,label:'刃影'});

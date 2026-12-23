@@ -146,7 +146,7 @@ async function glowFire(){
         if(bal&&r.dmg) E().filter(o=>o!==t&&hasBuff(o,'balance')).forEach(o=>rawDamage(eg,o,r.dmg*.65,'餘暉均衡')); });
       eg.feathers=(eg.feathers||0)+1; shots+=EG_SHOTS; left-=need;
       const ag=agOn();
-      if(ag&&++ag.agFe%4===0&&E().length){ log(`🏮 ${ag.name}【引羽】追加一道殘羽`);
+      if(ag&&++ag.agFe%4===0&&E().length){ log(`🏮 ${ag.name}【引羽】追加一道殘羽`); if(typeof vfxOn==='function'&&vfxOn()) CHARFX.agnes?.remnant?.(ag,eg,E().slice());
         E().forEach(t=>{ const path=hasBuff(t,'agPath'); dealDamage(eg,t,4.25,{base,glow:true,pen:pen+(path?.3:0),critDmgBonus:path?.4:0,dmgBonus:bonus,label:'殘羽'}); }); }
       render(); await wait(450);
     }
