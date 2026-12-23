@@ -712,7 +712,7 @@ const CRYSTALS={
   lindsay:{ name:'瘋狂狂歡', ver:'3.6', lines:[
     '晶化一：天賦1 新增——林賽每次攻擊帶有中毒的敵人，疊加一層「纏繞」（最多 10 層，不會消失）。回合結束時每層纏繞額外結算 5% 中毒，並消耗結算掉的中毒。',
     '晶化二：天賦2 新增——纏繞結算不再消耗中毒；林賽賦予敵人中毒時獲得「百病纏身」，我方中毒結算 +15%，持續一回合。我方回合結束時自動釋放一次技能1，並獲得一點大招點。',
-    '晶化三：天賦1 新增——每回合開始時，立刻觸發最多 6 層纏繞。',
+    '晶化三：技能1 新增——施放時立刻觸發目標身上最多 6 層纏繞（自動釋放的技能1 也算）。',
     '晶化四：大招結算中毒時，額外再觸發一次全部纏繞。' ] },
   crow:{ name:'如雷轟鳴', ver:'2.8', lines:[
     '晶化一：靈光格增加成 16 格；力場二／三階時，每回合結束消耗的靈光變成二／三格（放出二／三道閃電）。',
@@ -1742,8 +1742,7 @@ CHARS.lindsay={ name:'林賽', ver:'2.1下半', star:5, elem:'木', gender:'—'
     ['趁虛而入','林賽賦予敵人中毒時，自身爆傷 +35%，持續一回合。'] ],
   res:c=>`敵方中毒 ${E().map(e=>poisonN(e)).join('／')}`,
   dmgMod:(c,t,opt)=>{ if(t.isAlly||(opt.type||'phys')!=='phys') return 0; const n=poisonN(t); return n>=6?.35:n>=4?.2:n>=2?.1:0; },
-  turnStart(c){ E().forEach(e=>{ addPoison(e,1,1,c,true); if(e.lsMark){ e.lsMark=false; addPoison(e,1,2,c,true); } });
-    if(c.crystal) E().forEach(e=>lsTangle(e,6)); },
+  turnStart(c){ E().forEach(e=>{ addPoison(e,1,1,c,true); if(e.lsMark){ e.lsMark=false; addPoison(e,1,2,c,true); } }); },
   async endTurn(c){ if(!c.crystal||!E().length) return;
     log(`🌿 ${c.name}【瘋狂狂歡】自動釋放 ${SKILLS.lsS1.name}`); banner(`${c.name}・${SKILLS.lsS1.name}`,CHARS.lindsay.color,false);
     c.castKey='lsS1'; vfxCast(c); anim(c,'lunge'); await wait(300);
@@ -1754,7 +1753,7 @@ CHARS.lindsay={ name:'林賽', ver:'2.1下半', star:5, elem:'木', gender:'—'
 
 Object.assign(SKILLS,{
   lsS1:{ name:'大地踩踏', attack:true, desc:()=>`單體 攻擊×200% 物理傷害；敵人中毒超過 3／6 層時倍率 +25／50%。賦予一層中毒（持續兩回合）。`,
-    use(c){ const t=T(), n=poisonN(t); lsHit(c,t,2.0+(n>6?.5:n>3?.25:0)); addPoison(t,1,2,c); } },
+    use(c){ const t=T(), n=poisonN(t); lsHit(c,t,2.0+(n>6?.5:n>3?.25:0)); addPoison(t,1,2,c); if(t.alive) lsTangle(t,6); } },
   lsS2:{ name:'歡樂聚焦', attack:true, ultGain:1, desc:()=>`對兩名敵人 攻擊×180% 物理傷害；中毒超過 3／6 層時倍率 +15／30%。賦予一層中毒（持續兩回合），並額外獲得一點大招點。`,
     use(c){ twoTargets().forEach(t=>{ const n=poisonN(t); lsHit(c,t,1.8+(n>6?.3:n>3?.15:0)); addPoison(t,1,2,c); }); addUlt(c,1); } },
   lsUlt:{ name:'不准離開', attack:true, desc:()=>`全體 攻擊×400% 物理傷害；中毒超過 3／6 層時倍率 +50／100%。之後結算敵方中毒層數（立即造成中毒傷害並清空；方赫的領域內不會清空），下一回合給被結算的敵人一層中毒（持續兩回合）。`,
