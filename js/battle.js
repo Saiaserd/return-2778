@@ -77,7 +77,7 @@ async function doAction(p){
   const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||p.free==='copy'||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
   if(!ok){ log(`（${c.name}【${sk.name}】無法施放，跳過）`); return; }
   if(p.target&&p.target.alive) state.target=enemies.indexOf(p.target);
-  state.acting=c; c.castKey=key; render();
+  state.acting=c; c.castKey=key; state.actSeq=(state.actSeq||0)+1; render();
   if(isUlt) await playUltCast(c,sk);
   else {
     banner(`${sk.noAct?'全隊':c.name}・${sk.name}`,CHARS[c.id].color,false);
