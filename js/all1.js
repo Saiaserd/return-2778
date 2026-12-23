@@ -3433,9 +3433,10 @@ CHARS.clara={ name:'克拉拉', ver:'3.6下半', star:5, elem:'水', gender:'女
   hp:1000, atk:120, def:52, cr:.15, cd:.6, ultMax:8,
   passives:[
     ['自動演奏','大招點上限變為 8，入場獲得三點大招點與一張「安可曲」。隊友放單體大招時獲得獨奏、放其他大招時獲得合奏：每次固定四層（免費的大招也算），各最多 20 層。隊友每放一次大招，自身大招點 +1（每回合最多四點）。<br>安可曲（特殊卡，最多持有一張）：不耗行動點，讓大招點最高的隊友立刻放一次大招，不消耗他的大招點。這次獲得的樂譜加倍，自身大招點再 +1。'],
-    ['尾聲','一次大招消耗十層以上樂譜時，下回合開始獲得一張安可曲。每消耗一層，自身大招傷害 +1%，最多 +40%（整場）。'] ],
+    ['尾聲','一次大招消耗十層以上樂譜時，下回合開始獲得一張安可曲。每消耗一層，自身大招傷害 +1%，最多 +40%（整場）。<br>入場時，自身攻擊力 +35%（永久）。'] ],
   init:c=>{ Object.assign(c,{clSolo:0,clEns:0,clCard:1,clTail:false,clTale:0,clTurn:-1,clGot:0,clEnc:false}); c.ult=3; },
   res:c=>`獨奏 ${c.clSolo}/20・合奏 ${c.clEns}/20・大招傷害 +${c.clTale}%${c.clCard?'・安可曲':c.clTail?'・下回合安可曲':''}`,
+  battleStart(c){ addBuff(c,{key:'clEnter',name:'尾聲・入場',turns:9999,good:true,dispellable:false,mods:{atkPct:.35}}); log(`🔔 ${c.name}【尾聲】入場，自身攻擊力 +35%`); },
   dmgMod:(c,t,opt)=>opt.ult?c.clTale*.01:0,
   turnStart(c){ if(c.clTail){ c.clTail=false; c.clCard=1; floatText(c,'安可曲','info'); log(`🔔 ${c.name}【尾聲】獲得一張安可曲`); } },
   onCast(self,user,sk,isUlt,passive){

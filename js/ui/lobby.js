@@ -5,6 +5,9 @@ let featuredId;
 const LOBBY_HD=new Set(['balloon','arthur','marugu','baimo','bard','belle','berlina','beryl','crow','disco','dobalina','duming','fangh','fanny','flower','fur','gauss','haina','hollow','horace','jasmine','karl','limobai','lindsay','lody','lolita','mandy','marin','mary','melanie','mibai','michiko','mick','mitalan','mors','morse','moss','napo','pearl','samik','sarah','semira','sos','stone','tephe','ussi','wenfu']);
 LOBBY_HD.add('coconette');
 LOBBY_HD.add('yushuxin');
+LOBBY_HD.add('clara');
+LOBBY_HD.add('cain');
+LOBBY_HD.add('agnes');
 function showLobby(){
   showScreen('lobby');
   leaveMode();
