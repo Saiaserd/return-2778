@@ -5,7 +5,6 @@
 const COCO_COPY=3;
 const cocoOn=()=>allies.find(a=>a.id==='coconette'&&a.alive);
 const cocoMates=()=>fireChars().filter(a=>a.alive);
-const cocoPick=()=>cocoMates().find(a=>a.id!=='coconette')||cocoOn();
 // 餘溫：每 10 層薪火（最多算 100 層）全隊傷害 +0.5／1／2%（場上 1／2／3 名以上薪火角色）
 const cocoRate=()=>[0,.005,.01,.02][Math.min(3,cocoMates().length)];
 const cocoHeat=()=>cocoOn()?Math.floor(Math.min(100,state.fire||0)/10)*cocoRate():0;
