@@ -18,7 +18,7 @@ function fireLink(){
 const fireHud=()=>fireChars().length?`<div class="fireBox" title="全隊共用的薪火"><span class="fi">🔥</span><b>${state.fire||0}</b><small>/${fireCap()}</small><em>薪火</em></div>`:'';
 function battleStart(){
   state.rewarded=false; state.reward=null;
-  Object.assign(state,{field:{pts:0,lock:0},fieldCapBonus:0,crowUlt:0,deadBlood:0,dbUlt:0,dbHpPct:0,glow:0,glowDye:{},glowDealt:0,dmSoul:0,glowLock:null,glowCapBonus:0,castCount:{atk:0,deb:0},lostTotal:0,lostTurn:0,burnTotal:0,teamHpPct:0,teamCd:0,sarahCr:0,sarahShield:false,debuffSeq:0});
+  Object.assign(state,{field:{pts:0,lock:0,t2:0},fieldCapBonus:0,crowUlt:0,deadBlood:0,dbUlt:0,dbHpPct:0,glow:0,glowDye:{},glowDealt:0,dmSoul:0,glowLock:null,glowCapBonus:0,castCount:{atk:0,deb:0},lostTotal:0,lostTurn:0,burnTotal:0,teamHpPct:0,teamCd:0,sarahCr:0,sarahShield:false,debuffSeq:0});
   allies.forEach(a=>{ a.baseMaxHp=a.maxHp; a.afterlight=0; });
   fireLink();
   state.teamUlt={mors:0,marin:0}; state.teamPhys=0; state.teamUltPen=0; state.furDomain=0; state.fangDomain=0;
@@ -177,6 +177,7 @@ function semiraFire(c,key,n,storedIndex){
 const pearlPen=c=>Math.min(.25,Math.floor((c.burn||0)/5)*.05);
 // ---------- 回合結束（敵方行動之後） ----------
 async function roundEnd(){
+  const fieldHad=state.field.lock>0?3:state.field.t2>0?2:0;
   burnTick(); poisonTick();
   const b=findAlly('berlina'); if(b&&(b.taken>0||b.prism>0)){ if(b.crystal){ log(`柏琳娜【移情・晶化】回復 承受傷害×6%＋反射條×4%`); heal(b,b,(b.taken||0)*.06+(b.prism||0)*.04); } else { log(`柏琳娜【移情】回復本回合承受傷害的 5%`); heal(b,b,b.taken*.05); } }
   allies.forEach(a=>{ if(a.id==='berlina') a.taken=0; });
@@ -185,6 +186,6 @@ async function roundEnd(){
   allies.forEach(a=>{ if(a.id==='disco'&&a.nightT>0&&--a.nightT===0) a.night=0; });
   aliveAllies().forEach(a=>{ const f=CHARS[a.id].roundEnd; if(f) f(a); });
   aliveAllies().forEach(a=>{ if(wpHas(a,'end')) react(()=>{ if(E().length) wpRun(a,'end'); }); });
-  if(state.field.lock>0&&--state.field.lock===0){ state.field.pts=0; log('🌀 力場倒數結束，點數歸零'); fieldEvt('onFieldReset'); }
+  fieldTick(fieldHad);
   render(); await wait(300); await flush();
 }

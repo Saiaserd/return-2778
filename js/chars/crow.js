@@ -17,13 +17,13 @@ function crowBolt(c){
   }
   const r=dealDamage(c,t,.6,opt);
   if(t.alive&&(t.load||0)<40){ t.load=(t.load||0)+1; if(c.crystal) crowLoad(c); }
-  if(c.crystal&&hasBuff(t,'crowMark')) addField(1);                // 晶化三：閃電打中標記敵人注入一點力場
+  if(c.crystal&&hasBuff(t,'crowMark')) addField(2);                // 晶化三：閃電打中標記敵人注入兩點力場
   if(c.crystal&&c.thunderOn&&r.dmg){ c.boltDmg=Math.min(.5,(c.boltDmg||0)+.05); }
   return true;
 }
-// 晶化二：每次成功降低敵人防禦，我方力場上限 +1（最多 +12）、我方大招傷害 +3%（最多 36%）
+// 晶化二：每次成功降低敵人防禦，我方力場上限 +3（最多 +36）、我方大招傷害 +3%（最多 36%）
 function crowLoad(c){
-  if((state.fieldCapBonus||0)<12){ state.fieldCapBonus=(state.fieldCapBonus||0)+1; }
+  if((state.fieldCapBonus||0)<36){ state.fieldCapBonus=(state.fieldCapBonus||0)+3; }
   state.crowUlt=Math.min(.36,(state.crowUlt||0)+.03);
 }
 // 晶化：每回合結束消耗的靈光（=閃電數），力場二／三階時變成 2／3 格
@@ -56,7 +56,7 @@ CHARS.crow={ name:'烏鴉', ver:'1.4常駐', star:4, elem:'暗', gender:'男性'
     <path d="M12 50 L20 64 L15 64 L23 80" stroke="#facc15" stroke-width="1.8" fill="none"/>`} };
 
 Object.assign(SKILLS,{
-  crS1:{ name:'轟鳴', attack:true, desc:c=>`單體 攻擊×175% 物理傷害，獲得一格靈光，並給敵人添加優先標記（閃電優先攻擊）。${c&&c.crystal?'【晶化】再獲得兩格靈光；閃電打中標記敵人時為我方注入一點力場。':''}`,
+  crS1:{ name:'轟鳴', attack:true, desc:c=>`單體 攻擊×175% 物理傷害，獲得一格靈光，並給敵人添加優先標記（閃電優先攻擊）。${c&&c.crystal?'【晶化】再獲得兩格靈光；閃電打中標記敵人時為我方注入兩點力場。':''}`,
     use(c){ const t=T(); dealDamage(c,t,1.75); crowLight(c,c.crystal?3:1);
       E().forEach(e=>e.buffs=e.buffs.filter(b=>b.key!=='crowMark')); addBuff(t,{key:'crowMark',name:'鴉標',turns:99,good:false,dispellable:false}); } },
   crS2:{ name:'超載', desc:c=>c&&c.crystal?'【晶化改寫】自身注入六格靈光，並在兩回合內：我方每注入一次力場點數，獲得一格靈光。'

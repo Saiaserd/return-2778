@@ -246,7 +246,7 @@ function fireLink(){
 const fireHud=()=>fireChars().length?`<div class="fireBox" title="全隊共用的薪火"><span class="fi">🔥</span><b>${state.fire||0}</b><small>/${fireCap()}</small><em>薪火</em></div>`:'';
 function battleStart(){
   state.rewarded=false; state.reward=null;
-  Object.assign(state,{field:{pts:0,lock:0},fieldCapBonus:0,crowUlt:0,deadBlood:0,dbUlt:0,dbHpPct:0,glow:0,glowDye:{},glowDealt:0,dmSoul:0,glowLock:null,glowCapBonus:0,castCount:{atk:0,deb:0},lostTotal:0,lostTurn:0,burnTotal:0,teamHpPct:0,teamCd:0,sarahCr:0,sarahShield:false,debuffSeq:0});
+  Object.assign(state,{field:{pts:0,lock:0,t2:0},fieldCapBonus:0,crowUlt:0,deadBlood:0,dbUlt:0,dbHpPct:0,glow:0,glowDye:{},glowDealt:0,dmSoul:0,glowLock:null,glowCapBonus:0,castCount:{atk:0,deb:0},lostTotal:0,lostTurn:0,burnTotal:0,teamHpPct:0,teamCd:0,sarahCr:0,sarahShield:false,debuffSeq:0});
   allies.forEach(a=>{ a.baseMaxHp=a.maxHp; a.afterlight=0; });
   fireLink();
   state.teamUlt={mors:0,marin:0}; state.teamPhys=0; state.teamUltPen=0; state.furDomain=0; state.fangDomain=0;
@@ -405,6 +405,7 @@ function semiraFire(c,key,n,storedIndex){
 const pearlPen=c=>Math.min(.25,Math.floor((c.burn||0)/5)*.05);
 // ---------- 回合結束（敵方行動之後） ----------
 async function roundEnd(){
+  const fieldHad=state.field.lock>0?3:state.field.t2>0?2:0;
   burnTick(); poisonTick();
   const b=findAlly('berlina'); if(b&&(b.taken>0||b.prism>0)){ if(b.crystal){ log(`柏琳娜【移情・晶化】回復 承受傷害×6%＋反射條×4%`); heal(b,b,(b.taken||0)*.06+(b.prism||0)*.04); } else { log(`柏琳娜【移情】回復本回合承受傷害的 5%`); heal(b,b,b.taken*.05); } }
   allies.forEach(a=>{ if(a.id==='berlina') a.taken=0; });
@@ -413,7 +414,7 @@ async function roundEnd(){
   allies.forEach(a=>{ if(a.id==='disco'&&a.nightT>0&&--a.nightT===0) a.night=0; });
   aliveAllies().forEach(a=>{ const f=CHARS[a.id].roundEnd; if(f) f(a); });
   aliveAllies().forEach(a=>{ if(wpHas(a,'end')) react(()=>{ if(E().length) wpRun(a,'end'); }); });
-  if(state.field.lock>0&&--state.field.lock===0){ state.field.pts=0; log('🌀 力場倒數結束，點數歸零'); fieldEvt('onFieldReset'); }
+  fieldTick(fieldHad);
   render(); await wait(300); await flush();
 }
 
@@ -459,28 +460,41 @@ function flowerCheck(e){
 function noteDebuff(e){ state.debuffSeq=(state.debuffSeq||0)+1; hook('onDebuff',e); }
 // ---------- 力場（曼蒂） ----------
 function fieldStage(){
-  const f=state.field, st=fieldStep(); let s=f.lock>0?3:f.pts>=st*3?3:f.pts>=st*2?2:f.pts>=st?1:0;
+  const f=state.field; let s=f.lock>0?3:f.t2>0?2:fieldPtStage();
   if(findAlly('mandy')) s=Math.max(1,s);
   return s;
 }
-// 渡冥歌【輓歌】：每階所需點數 -4（設計稿 72 點制的 -8，依本作 36 點制換算），上限不變
-const fieldStep=()=>findAlly('duming')?8:12;
+// 渡冥歌【輓歌】：每階所需點數 -10，上限不變
+// 門檻 30／65／100；渡冥歌在場時每階 -10（20／55／90）
+const FIELD_BASE=30;
+const fieldNeed=()=>findAlly('duming')?[20,55,90]:[30,65,100];
+const fieldPtStage=()=>fieldNeed().filter(n=>state.field.pts>=n).length;
+const fieldTxt=()=>`力場 ${state.field.pts}/${fieldCap()}・${['—','I','II','III'][fieldStage()]} 階${state.field.lock>0?`・三階倒數 ${state.field.lock}`:state.field.t2>0?`・二階倒數 ${state.field.t2}`:''}`;
 // 渡冥歌【渡河】電波魂：我方爆率 +2%、爆傷 +1%／層
 const dmSoul=()=>findAlly('duming')?(state.dmSoul||0):0;
 const dmUltOver=u=>findAlly('duming')?Math.min(.2,Math.max(0,rawCr(u)-1)):0;
 const fieldEvt=(k,...a)=>aliveAllies().forEach(x=>{ const h=CHARS[x.id][k]; if(h) h(x,...a); });
-// 力場上限：基本 36，晶化烏鴉每次降低敵人防禦 +1（最多 +12）；到達上限才鎖定
-const fieldCap=()=>36+(state.fieldCapBonus||0);
+// 力場上限：基本 100，晶化烏鴉每次降低敵人防禦 +3（最多 +36）
+const fieldCap=()=>100+(state.fieldCapBonus||0);
 function addField(n){
   const f=state.field; if(n<=0) return;
-  const cap=fieldCap(), over=f.lock>0?n:Math.max(0,f.pts+n-cap);
+  const cap=fieldCap(), over=Math.max(0,f.pts+n-cap);
   if(over) fieldEvt('onFieldOverflow',over);
-  if(f.lock>0) return;
   const st0=fieldStage();
   f.pts=Math.min(cap,f.pts+n);
   aliveAllies().forEach(a=>{ const h=CHARS[a.id].onField; if(h) h(a,n); });
-  if(f.pts>=cap){ f.lock=3; log(`🌀 力場達到上限 ${cap} 點，進入三階並鎖定（三回合倒數）`); fieldEvt('onFieldLock'); }
+  const ps=fieldPtStage();
+  if(!(f.lock>0)&&ps>=3){ f.t2=0; f.lock=2; log('🌀 力場進入三階，持續兩回合'); fieldEvt('onFieldLock'); }
+  else if(!(f.lock>0)&&!(f.t2>0)&&ps===2){ f.t2=3; log('🌀 力場進入二階：三回合內沒有升到三階會退回一階'); }
   const st1=fieldStage(); if(st1>st0) fieldEvt('onStageUp',st1);
+}
+// 回合結束的倒數；had＝這回合結束前就在倒數的階數（回合結束時才升階的，從下回合開始倒數）
+function fieldTick(had){
+  const f=state.field;
+  if(had===3&&f.lock>0) f.lock--; else if(had===2&&f.t2>0) f.t2--; else return;
+  if(f.lock>0||f.t2>0) return;
+  f.lock=0; f.t2=0; f.pts=FIELD_BASE;
+  log(`🌀 力場${had===3?'三階結束':'沒有升到三階'}，退回一階並保留 ${FIELD_BASE} 點`); fieldEvt('onFieldReset');
 }
 // ---------- 爆率／爆傷的全隊加成 ----------
 function teamCr(u){
@@ -573,7 +587,7 @@ async function glowFire(){
 // ---------- 角色專用 ----------
 function mandyHit(c,t,label){
   if(!t||!t.alive) t=T(); if(!t) return;
-  dealDamage(c,t,1.75,{type:'magic',dmgBonus:[0,.2,.4,.6][fieldStage()],label:label||''}); addField(5);
+  dealDamage(c,t,1.75,{type:'magic',dmgBonus:[0,.2,.4,.6][fieldStage()],label:label||''}); addField(10);
 }
 const limoNeed=c=>hasBuff(c,'limoRealm')&&c.realm==='green'?3:4;
 const limoPen=c=>c.tian*.03;
@@ -685,8 +699,8 @@ const CRYSTALS={
     '晶化四：大招改寫——立刻消耗一半薪火，造成 消耗薪火（最多 70）×35% 攻擊力的全體物理傷害，之後全體敵人 +10 層燃燒。' ] },
   crow:{ name:'如雷轟鳴', ver:'2.8', lines:[
     '晶化一：靈光格增加成 16 格；力場二／三階時，每回合結束消耗的靈光變成二／三格（放出二／三道閃電）。',
-    '晶化二：每次成功降低敵人防禦（疊負荷），我方力場點數上限 +1（最多 +12），並提高我方大招傷害 3%（最多 36%）。',
-    '晶化三：技能1 再獲得兩格靈光；閃電打中帶標記的敵人時為我方注入一點力場。我方攻擊力 +5%，力場一／二／三階時變成 10／15／20%。技能2 改寫：注入六格靈光，兩回合內我方每注入一次力場點數獲得一格靈光。',
+    '晶化二：每次成功降低敵人防禦（疊負荷），我方力場點數上限 +3（最多 +36），並提高我方大招傷害 3%（最多 36%）。',
+    '晶化三：技能1 再獲得兩格靈光；閃電打中帶標記的敵人時為我方注入兩點力場。我方攻擊力 +5%，力場一／二／三階時變成 10／15／20%。技能2 改寫：注入六格靈光，兩回合內我方每注入一次力場點數獲得一格靈光。',
     '晶化四：大招改為每回合不獲得靈光，而是預備雷電並消耗靈光放出閃電；期間每道閃電讓自身雷電傷害 +5%（最多 50%），且雷電吃得到技能／大招威力。力場一／二／三階時閃電穿透 12／24／36%。' ] },
 };
 const wfNeed=c=>[20000,50000,80000].map(n=>n*HPK*(wfF(c,1)?.75:1));   // 流變一：門檻 -25%
@@ -1178,13 +1192,13 @@ function crowBolt(c){
   }
   const r=dealDamage(c,t,.6,opt);
   if(t.alive&&(t.load||0)<40){ t.load=(t.load||0)+1; if(c.crystal) crowLoad(c); }
-  if(c.crystal&&hasBuff(t,'crowMark')) addField(1);                // 晶化三：閃電打中標記敵人注入一點力場
+  if(c.crystal&&hasBuff(t,'crowMark')) addField(2);                // 晶化三：閃電打中標記敵人注入兩點力場
   if(c.crystal&&c.thunderOn&&r.dmg){ c.boltDmg=Math.min(.5,(c.boltDmg||0)+.05); }
   return true;
 }
-// 晶化二：每次成功降低敵人防禦，我方力場上限 +1（最多 +12）、我方大招傷害 +3%（最多 36%）
+// 晶化二：每次成功降低敵人防禦，我方力場上限 +3（最多 +36）、我方大招傷害 +3%（最多 36%）
 function crowLoad(c){
-  if((state.fieldCapBonus||0)<12){ state.fieldCapBonus=(state.fieldCapBonus||0)+1; }
+  if((state.fieldCapBonus||0)<36){ state.fieldCapBonus=(state.fieldCapBonus||0)+3; }
   state.crowUlt=Math.min(.36,(state.crowUlt||0)+.03);
 }
 // 晶化：每回合結束消耗的靈光（=閃電數），力場二／三階時變成 2／3 格
@@ -1217,7 +1231,7 @@ CHARS.crow={ name:'烏鴉', ver:'1.4常駐', star:4, elem:'暗', gender:'男性'
     <path d="M12 50 L20 64 L15 64 L23 80" stroke="#facc15" stroke-width="1.8" fill="none"/>`} };
 
 Object.assign(SKILLS,{
-  crS1:{ name:'轟鳴', attack:true, desc:c=>`單體 攻擊×175% 物理傷害，獲得一格靈光，並給敵人添加優先標記（閃電優先攻擊）。${c&&c.crystal?'【晶化】再獲得兩格靈光；閃電打中標記敵人時為我方注入一點力場。':''}`,
+  crS1:{ name:'轟鳴', attack:true, desc:c=>`單體 攻擊×175% 物理傷害，獲得一格靈光，並給敵人添加優先標記（閃電優先攻擊）。${c&&c.crystal?'【晶化】再獲得兩格靈光；閃電打中標記敵人時為我方注入兩點力場。':''}`,
     use(c){ const t=T(); dealDamage(c,t,1.75); crowLight(c,c.crystal?3:1);
       E().forEach(e=>e.buffs=e.buffs.filter(b=>b.key!=='crowMark')); addBuff(t,{key:'crowMark',name:'鴉標',turns:99,good:false,dispellable:false}); } },
   crS2:{ name:'超載', desc:c=>c&&c.crystal?'【晶化改寫】自身注入六格靈光，並在兩回合內：我方每注入一次力場點數，獲得一格靈光。'
@@ -1858,30 +1872,31 @@ Object.assign(SKILLS,{
 CHARS.mandy={ name:'曼蒂', ver:'2.3下半', star:5, elem:'木', gender:'女性', tags:'力場/輔助', color:'#34d399',
   hp:1000, atk:110, def:60, cr:.15, cd:.55,
   passives:[
-    ['賦能','入場時力場直接進入一階，每次重置也從一階開始（但力場點數仍從 0 計算）。入場獲得兩點大招點數。<br>力場：我方共用，12／24／36 點進入一／二／三階；到 36 點鎖定三階並倒數三回合，結束後點數歸零。'],
+    ['賦能','入場時力場直接擁有 30 點並進入一階，且在場時至少維持一階。入場獲得兩點大招點數。<br>力場：我方共用，30／65／100 點進入一／二／三階。進入二階後倒數三回合，期間沒升到三階就退回一階；三階持續兩回合，結束後退回一階。退回一階時保留 30 點。'],
     ['影域','敵人生命低於 70／40／10% 時，自動施放一次技能1撫摸感知（每個門檻各一次）。'] ],
   init:c=>{ c.ult=2; },
-  res:c=>`力場 ${state.field.pts}/${fieldCap()}・${fieldStage()}階${state.field.lock?`・鎖定倒數 ${state.field.lock}`:''}・全隊爆傷 +${pct(state.teamCd||0)}`,
+  battleStart(){ state.field.pts=Math.max(state.field.pts,FIELD_BASE); },
+  res:c=>`${fieldTxt()}・全隊爆傷 +${pct(state.teamCd||0)}`,
   onDamage(self,src,tgt,info){
     if(!tgt.alive||!self.alive) return;
     const r=tgt.hp/tgt.maxHp; tgt.shadow=tgt.shadow||0;
     const th=[.7,.4,.1]; if(tgt.shadow<3&&r<th[tgt.shadow]){ while(tgt.shadow<3&&r<th[tgt.shadow]) tgt.shadow++;
       log(`🌑 ${self.name}【影域】${tgt.name} 生命跌破門檻，自動施放 撫摸感知`); anim(self,'lunge'); mandyHit(self,tgt,'影域・撫摸感知'); }
   },
-  roundEnd(c){ if(hasBuff(c,'thousand')){ addField(5); state.teamCd=Math.min(.25,(state.teamCd||0)+.05); log('千兆：力場 +5，全隊爆傷永久 +5%'); } },
+  roundEnd(c){ if(hasBuff(c,'thousand')){ addField(10); state.teamCd=Math.min(.25,(state.teamCd||0)+.05); log('千兆：力場 +10，全隊爆傷永久 +5%'); } },
   skills:['mdS1','mdS2'], ult:'mdUlt',
   look:{hair:['#a7f3d0','#065f46'],eye:'#047857',outfit:'#ecfdf5',trim:'#10b981',accent:'#f87171',
     front:`<circle cx="84" cy="70" r="13" fill="none" stroke="#34d399" stroke-dasharray="3 2"/><circle cx="84" cy="70" r="7" fill="none" stroke="#6ee7b7"/><circle cx="84" cy="70" r="2" fill="#f87171"/>`} };
 
 Object.assign(SKILLS,{
-  mdS1:{ name:'撫摸感知', attack:true, desc:()=>`單體 攻擊×175% 魔法傷害，力場一／二／三階時傷害 +20／40／60%，並注入 5 點力場。`,
+  mdS1:{ name:'撫摸感知', attack:true, desc:()=>`單體 攻擊×175% 魔法傷害，力場一／二／三階時傷害 +20／40／60%，並注入 10 點力場。`,
     use(c){ mandyHit(c,T()); } },
-  mdS2:{ name:'千兆', desc:()=>`進入三回合狀態：每回合結束為我方注入 5 點力場，每注入一點永久提高我方爆傷 1%（最多 25%）；期間我方溢出的爆率轉為爆傷。`,
+  mdS2:{ name:'千兆', desc:()=>`進入三回合狀態：每回合結束為我方注入 10 點力場，並永久提高我方爆傷 5%（最多 25%）；期間我方溢出的爆率轉為爆傷。`,
     use(c){ addBuff(c,{key:'thousand',name:'千兆',turns:3,good:true}); teamBuff({key:'overflow',name:'溢出',turns:3,good:true}); } },
-  mdUlt:{ name:'紅花', freeUlt:true, desc:()=>`不消耗行動點。三階倒數中則延長一回合；把目前的力場點數轉成我方全體爆率（1 點＝1%），溢出的爆率轉爆傷。`,
+  mdUlt:{ name:'紅花', freeUlt:true, desc:()=>`不消耗行動點。三階倒數中則延長一回合；把目前的力場點數轉成我方全體爆率（1 點＝0.36%），溢出的爆率轉爆傷。`,
     use(c){ const f=state.field; if(f.lock>0){ f.lock++; log('紅花：力場三階倒數延長一回合'); }
-      teamBuff({key:'redFlower',name:'紅花',turns:999,good:true,mods:{critRate:f.pts*.01}}); allies.forEach(a=>{ const b=a.buffs.find(x=>x.key==='redFlower'); if(b) b.mods={critRate:f.pts*.01}; });
-      teamBuff({key:'overflow',name:'溢出',turns:999,good:true}); log(`紅花：我方爆率 +${f.pts}%`); } },
+      teamBuff({key:'redFlower',name:'紅花',turns:999,good:true,mods:{critRate:f.pts*.0036}}); allies.forEach(a=>{ const b=a.buffs.find(x=>x.key==='redFlower'); if(b) b.mods={critRate:f.pts*.0036}; });
+      teamBuff({key:'overflow',name:'溢出',turns:999,good:true}); log(`紅花：我方爆率 +${pct(f.pts*.0036)}`); } },
 });
 
 ;
@@ -2330,11 +2345,11 @@ Object.assign(SKILLS,{
 ;
 'use strict';
 // 渡冥歌（2.9上半）暗系 男性・力場／輔助／增益
-// 輓歌：力場每階所需點數 -4（設計稿 72 點制的 -8；本作 36 點制換算），三階提早到 24 點，但上限 36 不變；每升一階我方獲得波紋曲（攻擊 +15%，兩回合，重複取得延長，最多五回合）
-// 渡河：力場每溢出一點轉一層電波魂（最多 50 層）：我方爆率 +2%、爆傷 +1%／層；溢出的爆率 1:1 轉大招傷害（最多 20%）
-// 冥界：我方兩回合暗助（大招不耗行動點）；自身疊 6 點反斗，力場歸零時直接 +6 點並移除反斗；注入 4 點力場
-// 黑手：全體 攻擊×185% 魔法，力場 1／2／3 階倍率 +10／20／40%，電波魂 1:1 轉技能傷害；注入 4 點力場
-// 渡鴉散聚離帶苦：三回合內不獲得大招點；每回合開始自動打出冥界＋黑手；力場倒數額外 +1 回合
+// 輓歌：力場每階所需點數 -10（20／55／90），上限 100 不變；每升一階我方獲得波紋曲（攻擊 +15%，兩回合，重複取得延長，最多五回合）
+// 渡河：力場每溢出兩點轉一層電波魂（最多 50 層）：我方爆率 +2%、爆傷 +1%／層；溢出的爆率 1:1 轉大招傷害（最多 20%）
+// 冥界：我方兩回合暗助（大招不耗行動點）；自身疊 12 點反斗，力場退回一階時直接 +12 點並移除反斗；注入 8 點力場
+// 黑手：全體 攻擊×185% 魔法，力場 1／2／3 階倍率 +10／20／40%，電波魂 1:1 轉技能傷害；注入 8 點力場
+// 渡鴉散聚離帶苦：三回合內不獲得大招點；每回合開始自動打出冥界＋黑手；力場三階倒數額外 +1 回合
 const dmRipple=()=>aliveAllies().forEach(a=>{
   const b=a.buffs.find(x=>x.key==='dmRipple');
   if(b) b.turns=Math.min(5,b.turns+2); else addBuff(a,{key:'dmRipple',name:'波紋曲',turns:2,good:true,mods:{atkPct:.15}});
@@ -2343,17 +2358,18 @@ const dmRipple=()=>aliveAllies().forEach(a=>{
 CHARS.duming={ name:'渡冥歌', ver:'2.9上半', star:5, elem:'暗', gender:'男性', tags:'力場/輔助/增益', color:'#6d28d9',
   hp:1050, atk:112, def:60, cr:.15, cd:.55,
   passives:[
-    ['輓歌','力場每個階段所需點數 -4（設計稿為 -8，依本作 36 點制換算：8／16／24 點進入一／二／三階），但上限 36 點不變。力場每成功升一階，我方獲得波紋曲：攻擊 +15%，持續兩回合，重複取得延長兩回合（最多五回合）。'],
-    ['渡河','力場每溢出一點轉為一層電波魂（最多 50 層），每層我方爆率 +2%、爆傷 +1%。溢出的爆率以 1% 換 1% 轉成我方大招傷害（最多 20%）。'] ],
-  init:c=>{ c.fandou=0; c.lockBonus=false; },
-  res:c=>`力場 ${state.field.pts}/${fieldCap()}・${['—','I','II','III'][fieldStage()]} 階${state.field.lock?`・鎖定 ${state.field.lock}`:''}・電波魂 ${state.dmSoul||0}/50${c.fandou?`・反斗 ${c.fandou}`:''}${hasBuff(c,'dmDark')?'・暗助':''}${hasBuff(c,'dmUlt')?'・渡鴉':''}`,
+    ['輓歌','力場每個階段所需點數 -10（20／55／90 點進入一／二／三階），但上限 100 點不變。力場每成功升一階，我方獲得波紋曲：攻擊 +15%，持續兩回合，重複取得延長兩回合（最多五回合）。'],
+    ['渡河','力場每溢出兩點轉為一層電波魂（最多 50 層），每層我方爆率 +2%、爆傷 +1%。溢出的爆率以 1% 換 1% 轉成我方大招傷害（最多 20%）。'] ],
+  init:c=>{ c.fandou=0; c.dmRest=0; c.lockBonus=false; },
+  res:c=>`${fieldTxt()}・電波魂 ${state.dmSoul||0}/50${c.fandou?`・反斗 ${c.fandou}`:''}${hasBuff(c,'dmDark')?'・暗助':''}${hasBuff(c,'dmUlt')?'・渡鴉':''}`,
   onStageUp(c,st){ dmRipple(); floatText(c,'波紋曲','info'); log(`🎼 ${c.name}【輓歌】力場升到 ${['','I','II','III'][st]} 階：我方獲得波紋曲（攻擊 +15%）`); },
   onFieldOverflow(c,n){
-    const before=state.dmSoul||0; state.dmSoul=Math.min(50,before+n);
+    const sum=n+(c.dmRest||0); c.dmRest=sum%2;
+    const before=state.dmSoul||0; state.dmSoul=Math.min(50,before+(sum>>1));
     if(state.dmSoul>before){ floatText(c,`電波魂 +${state.dmSoul-before}`,'info'); log(`📻 ${c.name}【渡河】力場溢出 ${n} 點：電波魂 ${state.dmSoul} 層`); }
   },
   onFieldLock(c){ if(c.lockBonus){ c.lockBonus=false; state.field.lock++; log(`🐦‍⬛ ${c.name}【渡鴉散聚離帶苦】力場倒數 +1 回合`); } },
-  onFieldReset(c){ if(c.fandou>0){ c.fandou=0; log(`🌀 ${c.name}【冥界・反斗】力場歸零，直接 +6 點`); addField(6); } },
+  onFieldReset(c){ if(c.fandou>0){ c.fandou=0; log(`🌀 ${c.name}【冥界・反斗】力場退回一階，直接 +12 點`); addField(12); } },
   turnStart(c){
     if(!hasBuff(c,'dmUlt')||!E().length) return;
     log(`🐦‍⬛ ${c.name}【渡鴉散聚離帶苦】回合開始自動打出 冥界＋黑手`); vfxCast(c,'dmS1');
@@ -2367,12 +2383,12 @@ CHARS.duming={ name:'渡冥歌', ver:'2.9上半', star:5, elem:'暗', gender:'�
     <path d="M8 74 q4 -6 8 0 q4 6 8 0" stroke="#a78bfa" stroke-width="1.1" fill="none"/><path d="M8 82 q4 -6 8 0 q4 6 8 0" stroke="#6d28d9" stroke-width="1.1" fill="none"/>`} };
 
 Object.assign(SKILLS,{
-  dmS1:{ name:'冥界', desc:()=>`我方進入兩回合「暗助」：大招不再消耗行動點。自身疊加 6 點反斗：力場重新歸零時直接 +6 點並移除反斗。注入四點力場。`,
-    use(c){ addBuff(c,{key:'dmDark',name:'暗助',turns:2,good:true}); c.fandou=6; floatText(c,'暗助・反斗 6','info'); addField(4); } },
-  dmS2:{ name:'黑手', attack:true, desc:()=>`全體 攻擊×185% 魔法傷害；力場一／二／三階時倍率 +10／20／40%；電波魂每層 +1% 技能傷害。注入四點力場。`,
+  dmS1:{ name:'冥界', desc:()=>`我方進入兩回合「暗助」：大招不再消耗行動點。自身疊加 12 點反斗：力場退回一階時直接 +12 點並移除反斗。注入八點力場。`,
+    use(c){ addBuff(c,{key:'dmDark',name:'暗助',turns:2,good:true}); c.fandou=12; floatText(c,'暗助・反斗 12','info'); addField(8); } },
+  dmS2:{ name:'黑手', attack:true, desc:()=>`全體 攻擊×185% 魔法傷害；力場一／二／三階時倍率 +10／20／40%；電波魂每層 +1% 技能傷害。注入八點力場。`,
     use(c){ const m=1.85*(1+[0,.1,.2,.4][fieldStage()]), b=(state.dmSoul||0)*.01;
-      E().forEach(e=>dealDamage(c,e,m,{type:'magic',dmgBonus:b})); addField(4); } },
-  dmUlt:{ name:'渡鴉散聚離帶苦', desc:()=>`持續三回合：期間不再獲得大招點數；每回合開始自動打出 冥界＋黑手（不耗行動點、不給大招點）；力場倒數額外 +1 回合。`,
+      E().forEach(e=>dealDamage(c,e,m,{type:'magic',dmgBonus:b})); addField(8); } },
+  dmUlt:{ name:'渡鴉散聚離帶苦', desc:()=>`持續三回合：期間不再獲得大招點數；每回合開始自動打出 冥界＋黑手（不耗行動點、不給大招點）；力場三階倒數額外 +1 回合。`,
     use(c){ addBuff(c,{key:'dmUlt',name:'渡鴉',turns:4,good:true,dispellable:false});
       if(state.field.lock>0){ state.field.lock++; log(`🐦‍⬛ ${c.name} 力場倒數 +1 回合`); } else c.lockBonus=true;
       banner('渡冥歌・渡鴉散聚離帶苦',CHARS.duming.color,true); } },
@@ -2388,13 +2404,13 @@ const hollowCrit=u=>u.id==='hollow'&&fieldStage()>=2?.35:0;
 CHARS.hollow={ name:'鏤空心', ver:'2.8嘉年華限定', star:5, elem:'木', gender:'男性', tags:'力場/主C/魔法', color:'#4ade80',
   hp:1000, atk:125, def:55, cr:.15, cd:.6,
   passives:[
-    ['腦細胞分裂','入場我方全體處在「氣場」領域（不與其他領域衝突）：技能傷害 +15%。<br>力場 12 點・腦細胞 I 階：技能1 多打一次並無視防禦；技能2 額外獲得 7 點力場。<br>力場 24 點・腦細胞 II 階：技能無視敵人的增益（例如防禦提高）；自身爆率、爆傷各 +35%，並自帶爆率溢出轉換（超過 100% 的爆率轉為爆傷）。<br>力場 36 點・腦細胞 III 階：自身技能傷害 +25%、大招傷害 +25%。'],
-    ['超現實主義','每 1 點力場提供自身 1% 技能威力。力場疊到 36 點時進入三回合倒數並鎖定點數，結束後力場重新啟動。<br>敵人生命首次低於 80%／50%／20%／倒下時，各自動施放一次技能1（每名敵人每段一次，不算行動、不給大招點）。'] ],
-  res:c=>`力場 ${state.field.pts}/${fieldCap()}・腦細胞 ${['—','I','II','III'][fieldStage()]} 階${state.field.lock?`・鎖定 ${state.field.lock}`:''}${hollowInvade(c)?'・入侵':''}`,
+    ['腦細胞分裂','入場我方全體處在「氣場」領域（不與其他領域衝突）：技能傷害 +15%。<br>力場 30 點・腦細胞 I 階：技能1 多打一次並無視防禦；技能2 額外獲得 14 點力場。<br>力場 65 點・腦細胞 II 階：技能無視敵人的增益（例如防禦提高）；自身爆率、爆傷各 +35%，並自帶爆率溢出轉換（超過 100% 的爆率轉為爆傷）。<br>力場 100 點・腦細胞 III 階：自身技能傷害 +25%、大招傷害 +25%。'],
+    ['超現實主義','每 1 點力場提供自身 0.36% 技能威力。力場進入二階後倒數三回合，期間沒升到三階就退回一階；三階持續兩回合。退回一階時保留 30 點。<br>敵人生命首次低於 80%／50%／20%／倒下時，各自動施放一次技能1（每名敵人每段一次，不算行動、不給大招點）。'] ],
+  res:c=>`${fieldTxt()}${hollowInvade(c)?'・入侵':''}`,
   dmgMod(c,t,opt){
     const skill=c.casting==='skill'&&!opt.chase&&!opt.extra&&!opt.counter&&!opt.dot;
     let b=0;
-    if(skill){ b+=state.field.pts*.01; if(fieldStage()>=3) b+=.25; if(hollowInvade(c)) b+=mod(c,'ultDmg')+teamUltDmg(); }
+    if(skill){ b+=state.field.pts*.0036; if(fieldStage()>=3) b+=.25; if(hollowInvade(c)) b+=mod(c,'ultDmg')+teamUltDmg(); }
     if(opt.ult&&fieldStage()>=3) b+=.25;
     if(hollowInvade(c)) b+=.2;                       // 全屬性克制
     return b;
@@ -2426,18 +2442,18 @@ function hollowHit(c,e,mult,label,lowHp){
 
 Object.assign(SKILLS,{
   hoS1:{ name:'記憶的堅持', attack:true,
-    desc:()=>`全體 攻擊×155% 魔法傷害，消耗 3 點力場（鎖定中或自動施放時不消耗）；敵人生命低於 80%／50%／20% 時技能傷害 +10／25／50%。腦細胞 I 階起每名敵人打兩次且無視防禦。`,
+    desc:()=>`全體 攻擊×155% 魔法傷害，消耗 6 點力場（三階中或自動施放時不消耗）；敵人生命低於 80%／50%／20% 時技能傷害 +10／25／50%。腦細胞 I 階起每名敵人打兩次且無視防禦。`,
     use(c,auto){ const n=fieldStage()>=1?2:1;
       E().forEach(e=>{ for(let i=0;i<n&&e.alive;i++) hollowHit(c,e,1.55,n>1?`第 ${i+1} 擊`:'',true); });
-      const f=state.field; if(!auto&&f.lock<=0&&f.pts>0){ const k=Math.min(3,f.pts); f.pts-=k; floatText(c,`力場 -${k}`,'info'); } } },
+      const f=state.field; if(!auto&&f.lock<=0&&f.pts>0){ const k=Math.min(6,f.pts); f.pts-=k; floatText(c,`力場 -${k}`,'info'); } } },
   hoS2:{ name:'形象的叛逆', attack:true, oncePerTurn:true,
-    desc:()=>`全體 攻擊×165% 魔法傷害。只打到一名敵人時獲得 7 點力場；兩名以上時每名敵人 4 點（最多 10 點）。腦細胞 I 階起再額外 +7 點。每回合限一次。`,
+    desc:()=>`全體 攻擊×165% 魔法傷害。只打到一名敵人時獲得 14 點力場；兩名以上時每名敵人 8 點（最多 20 點）。腦細胞 I 階起再額外 +14 點。每回合限一次。`,
     use(c){ const es=E(), n=es.length; es.forEach(e=>hollowHit(c,e,1.65));
-      let g=n===1?7:Math.min(10,n*4); if(fieldStage()>=1) g+=7;
+      let g=n===1?14:Math.min(20,n*8); if(fieldStage()>=1) g+=14;
       addField(g); floatText(c,`力場 +${g}`,'info'); } },
   hoUlt:{ name:'入侵腦細胞', attack:true,
-    desc:()=>`獲得 12 點力場，並進入三回合「入侵」：自身攻擊視為全屬性克制（傷害 +20%），技能傷害也吃得到大招增傷。放完大招後自動施放一次技能1（不耗行動點、不給大招點）。`,
-    use(c){ addField(12); addBuff(c,{key:'invade',name:'入侵',turns:3,good:true}); log(`🧠 ${c.name}【入侵腦細胞】力場 +12，進入入侵狀態`);
+    desc:()=>`獲得 24 點力場，並進入三回合「入侵」：自身攻擊視為全屬性克制（傷害 +20%），技能傷害也吃得到大招增傷。放完大招後自動施放一次技能1（不耗行動點、不給大招點）。`,
+    use(c){ addField(24); addBuff(c,{key:'invade',name:'入侵',turns:3,good:true}); log(`🧠 ${c.name}【入侵腦細胞】力場 +24，進入入侵狀態`);
       hollowAuto(c,'大招後'); } },
 });
 

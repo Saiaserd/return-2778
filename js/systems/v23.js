@@ -39,28 +39,41 @@ function flowerCheck(e){
 function noteDebuff(e){ state.debuffSeq=(state.debuffSeq||0)+1; hook('onDebuff',e); }
 // ---------- 力場（曼蒂） ----------
 function fieldStage(){
-  const f=state.field, st=fieldStep(); let s=f.lock>0?3:f.pts>=st*3?3:f.pts>=st*2?2:f.pts>=st?1:0;
+  const f=state.field; let s=f.lock>0?3:f.t2>0?2:fieldPtStage();
   if(findAlly('mandy')) s=Math.max(1,s);
   return s;
 }
-// 渡冥歌【輓歌】：每階所需點數 -4（設計稿 72 點制的 -8，依本作 36 點制換算），上限不變
-const fieldStep=()=>findAlly('duming')?8:12;
+// 渡冥歌【輓歌】：每階所需點數 -10，上限不變
+// 門檻 30／65／100；渡冥歌在場時每階 -10（20／55／90）
+const FIELD_BASE=30;
+const fieldNeed=()=>findAlly('duming')?[20,55,90]:[30,65,100];
+const fieldPtStage=()=>fieldNeed().filter(n=>state.field.pts>=n).length;
+const fieldTxt=()=>`力場 ${state.field.pts}/${fieldCap()}・${['—','I','II','III'][fieldStage()]} 階${state.field.lock>0?`・三階倒數 ${state.field.lock}`:state.field.t2>0?`・二階倒數 ${state.field.t2}`:''}`;
 // 渡冥歌【渡河】電波魂：我方爆率 +2%、爆傷 +1%／層
 const dmSoul=()=>findAlly('duming')?(state.dmSoul||0):0;
 const dmUltOver=u=>findAlly('duming')?Math.min(.2,Math.max(0,rawCr(u)-1)):0;
 const fieldEvt=(k,...a)=>aliveAllies().forEach(x=>{ const h=CHARS[x.id][k]; if(h) h(x,...a); });
-// 力場上限：基本 36，晶化烏鴉每次降低敵人防禦 +1（最多 +12）；到達上限才鎖定
-const fieldCap=()=>36+(state.fieldCapBonus||0);
+// 力場上限：基本 100，晶化烏鴉每次降低敵人防禦 +3（最多 +36）
+const fieldCap=()=>100+(state.fieldCapBonus||0);
 function addField(n){
   const f=state.field; if(n<=0) return;
-  const cap=fieldCap(), over=f.lock>0?n:Math.max(0,f.pts+n-cap);
+  const cap=fieldCap(), over=Math.max(0,f.pts+n-cap);
   if(over) fieldEvt('onFieldOverflow',over);
-  if(f.lock>0) return;
   const st0=fieldStage();
   f.pts=Math.min(cap,f.pts+n);
   aliveAllies().forEach(a=>{ const h=CHARS[a.id].onField; if(h) h(a,n); });
-  if(f.pts>=cap){ f.lock=3; log(`🌀 力場達到上限 ${cap} 點，進入三階並鎖定（三回合倒數）`); fieldEvt('onFieldLock'); }
+  const ps=fieldPtStage();
+  if(!(f.lock>0)&&ps>=3){ f.t2=0; f.lock=2; log('🌀 力場進入三階，持續兩回合'); fieldEvt('onFieldLock'); }
+  else if(!(f.lock>0)&&!(f.t2>0)&&ps===2){ f.t2=3; log('🌀 力場進入二階：三回合內沒有升到三階會退回一階'); }
   const st1=fieldStage(); if(st1>st0) fieldEvt('onStageUp',st1);
+}
+// 回合結束的倒數；had＝這回合結束前就在倒數的階數（回合結束時才升階的，從下回合開始倒數）
+function fieldTick(had){
+  const f=state.field;
+  if(had===3&&f.lock>0) f.lock--; else if(had===2&&f.t2>0) f.t2--; else return;
+  if(f.lock>0||f.t2>0) return;
+  f.lock=0; f.t2=0; f.pts=FIELD_BASE;
+  log(`🌀 力場${had===3?'三階結束':'沒有升到三階'}，退回一階並保留 ${FIELD_BASE} 點`); fieldEvt('onFieldReset');
 }
 // ---------- 爆率／爆傷的全隊加成 ----------
 function teamCr(u){
@@ -153,7 +166,7 @@ async function glowFire(){
 // ---------- 角色專用 ----------
 function mandyHit(c,t,label){
   if(!t||!t.alive) t=T(); if(!t) return;
-  dealDamage(c,t,1.75,{type:'magic',dmgBonus:[0,.2,.4,.6][fieldStage()],label:label||''}); addField(5);
+  dealDamage(c,t,1.75,{type:'magic',dmgBonus:[0,.2,.4,.6][fieldStage()],label:label||''}); addField(10);
 }
 const limoNeed=c=>hasBuff(c,'limoRealm')&&c.realm==='green'?3:4;
 const limoPen=c=>c.tian*.03;
