@@ -61,6 +61,8 @@ const WEAPONS={
     turn(c,p){ if(c.id!=='maxin'||(c.scale||0)<15) return; c.mxBonus=1; wpSay(c,'苦苦片 +1'); }},
   egret:{n:'冬至長翎',m:'atk',s:'dmgPct',r:'critDmg',fx:'拾光',t:p=>`每回合開始為我方注入 ${wpInt(2*p)} 點餘暉；隊伍裡沒有餘暉時，改成自己傷害 +${wpPct(.12*p)}（一回合）。`,
     turn(c,p){ if(glowOn()){ const n=wpInt(2*p); wpSay(c,`餘暉 +${n}`); addGlow(n,c); } else addBuff(c,{key:'wpEgret',name:'拾光',turns:1,good:true,mods:{dmgPct:.12*p}}); }},
+  coconette:{n:'保溫可可壺',m:'hp',s:'skillDmg',r:'dmgPct',fx:'保溫',t:p=>`每回合開始為我方獲得 ${wpInt(4*p)} 層薪火；隊伍裡沒有薪火角色時，改成自己技能傷害 +${wpPct(.12*p)}（一回合）。`,
+    turn(c,p){ const f=fireChars().find(a=>a.alive); if(f){ wpSay(c,'薪火'); cocoFire(f,wpInt(4*p),'保溫可可壺'); } else addBuff(c,{key:'wpCoco',name:'保溫',turns:1,good:true,mods:{skillDmg:.12*p}}); }},
   cotton:{n:'織夢紡錘',m:'hp',s:'dmgPct',r:'critDmg',fx:'織網',t:p=>`每回合開始，我方護盾最少的隊友獲得 攻擊×${wpPct(.6*p)} 的護盾。`,
     turn(c,p){ const t=aliveAllies().sort((a,b)=>(a.shield||0)-(b.shield||0))[0]; if(!t) return; wpSay(c,t.name); giveShield(t,stat(c,'atk')*.6*p); }},
   lucis:{n:'女武神之槍',m:'atk',s:'critDmg',r:'pen',fx:'榮光',t:p=>`我方每消耗 3 點能量，自己攻擊力 +${wpPct(.02*p)}，最多 15 層（整場）。`,

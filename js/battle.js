@@ -99,7 +99,7 @@ async function doAction(p){
     c.tempMult=tmul;
   }
   if(sk.oncePerTurn) c.onceUsed=state.turn+':'+key;
-  state.allyPick=p.ally&&p.ally.alive?p.ally:null;   // 玩家點選的隊友（增益對象）
+  state.allyPick=state.allyLast=p.ally&&p.ally.alive?p.ally:null;   // 玩家點選的隊友（增益對象）
   sk.use(c); state.allyPick=null; c.tempMult=0; c.casting=null; c.castPen=0;
   if(!isUlt){ adjUsed(c,lv);
     c.castType=c.id==='limobai'?(key==='lmS1'?'atk':'deb'):((state.debuffSeq||0)>d0?'deb':sk.attack?'atk':null);
