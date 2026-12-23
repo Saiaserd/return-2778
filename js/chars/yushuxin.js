@@ -11,6 +11,7 @@ function yxCure(t,n,k,why){
   const c=yxIn(); if(!c||!t.alive) return;
   t.yxGrass-=n; t.yxHealed=true; log(`🌿 ${t.name}【百草】${why}（剩 ${t.yxGrass} 層）`);
   heal(c,t,c.maxHp*.4*n*k);
+  if(typeof CHARFX!=='undefined') CHARFX.yushuxin?.cure?.(t,{save:k<1});
 }
 // 失去生命後低於 40%（v23.js hpLost）；血量歸零的情況交給 yxSave
 function yxLow(t){ if(t.yxGrass>0&&t.hp>0&&t.hp<t.maxHp*.4) yxCure(t,1,1,'生命低於 40%'); }
