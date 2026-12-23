@@ -43,12 +43,14 @@ function adjUsed(c,lv,noSelf){
 }
 const discoNight=c=>c.night>30?.35:c.night>20?.25:c.night>10?.15:0;
 // ---------- 燃燒（泰普荷／珍珠） ----------
+const burnCap=()=>30+(typeof cocoOn==='function'&&cocoOn()?(cocoMates().length>=3?10:5):0);   // 可可妮特在場時燃燒上限提高
 function addBurn(e,n,src){
   if(!e||!e.alive||n<=0) return;
-  const was=e.burn||0; e.burn=Math.min(30,was+n); if(src) e.burnSrc=src; floatText(e,`🔥+${n}`,'info'); noteDebuff(e);
+  const was=e.burn||0; e.burn=Math.min(burnCap(),was+n); if(src) e.burnSrc=src; floatText(e,`🔥+${n}`,'info'); noteDebuff(e);
   const by=findAlly('beryl');
   if(by&&typeof berylBurn==='function') berylBurn(e,n);   // 燃燒→全隊薪火（燃燒疊滿 30 層也照樣給）
-  const tp=findAlly('tephe');
+  const tp=findAlly('tephe'), cc=findAlly('coconette');
+  if(cc&&!by&&!(tp&&tp.crystal)) cocoFire(cc,n);   // 沒有貝利爾、晶化泰普荷時由可可妮特轉換
   if(!tp) return;
   if(tp.crystal&&!by) tpGain(tp,n);   // 沒有貝利爾時由晶化泰普荷轉換（同一層燃燒只轉一次）
   const lv=e.burn>=30?3:e.burn>=20?2:e.burn>=10?1:0;

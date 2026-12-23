@@ -34,9 +34,9 @@ function projection(){
   for(const [i,p] of state.plan.entries()){
     const s=pj.get(p.c);
     if(p.kind==='ult'&&bad<0&&s.ult<ultCost(p.c)) bad=i;   // 大招點不夠了（序列被往後推）
-    if(p.free==='first') s.free=true; else if(p.free==='next') s.freeNext=false; else if(!p.free) ap--;
+    if(p.free==='first') s.free=true; else if(p.free==='next') s.freeNext=false; else if(!p.free) ap--;   // copy：可可妮特的複製品，不耗行動、不給大招點
     if(p.kind==='ult'){ if(!SKILLS[p.c.ultKey].keepUlt) s.ult-=ultCost(p.c); s.ulted=true; if(p.c.ultKey==='soUlt') s.heat=true; if(p.c.ultKey==='miUlt') s.emp=true; }
-    else { const sk=SKILLS[p.key]; if(!sk.energy&&!sk.noAct) s.acts++; if(!sk.noUlt) s.ult=Math.min(ultCap(p.c),s.ult+1+(sk.ultGain||0)); if(sk.proj) sk.proj(s,p); if(p.key==='miS2'&&!s.emp) s.sleep=true; if(p.key==='mbS1') s.freeNext=true; }
+    else { const sk=SKILLS[p.key]; const cp=p.free==='copy'; if(!sk.energy&&!sk.noAct&&!cp) s.acts++; if(!sk.noUlt&&!cp) s.ult=Math.min(ultCap(p.c),s.ult+1+(sk.ultGain||0)); if(sk.proj) sk.proj(s,p); if(p.key==='miS2'&&!s.emp) s.sleep=true; if(p.key==='mbS1') s.freeNext=true; }
     if(i===lastE) seq();
   }
   return {pj,ap,ma,hits,bad,en:en.e};
@@ -63,7 +63,7 @@ function addPlan(c,kind,key){
 function removePlan(i){
   if(state.phase!=='plan') return;
   const rest=state.plan.filter((_,k)=>k!==i); state.plan=[];
-  rest.forEach(p=>{ if(canPlan(p.c,p.kind,p.key)) state.plan.push(p); });   // 移除後重新檢查後面的排程
+  rest.forEach(p=>{ if(p.free==='copy'||canPlan(p.c,p.kind,p.key)) state.plan.push(p); });   // 移除後重新檢查後面的排程
   fixPlan();
   render();
 }
@@ -73,8 +73,8 @@ async function doAction(p){
   const c=p.c;
   if(!c.alive||!E().length) return;
   const isUlt=p.kind==='ult', key=isUlt?c.ultKey:p.key, sk=SKILLS[key];
-  const free=(p.free==='first'&&!c.freeUsed)||(p.free==='next'&&c.freeNext)||(p.free==='ult')||(p.free==='energy');
-  const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
+  const free=(p.free==='first'&&!c.freeUsed)||(p.free==='next'&&c.freeNext)||(p.free==='ult')||(p.free==='energy')||(p.free==='copy');
+  const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||p.free==='copy'||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
   if(!ok){ log(`（${c.name}【${sk.name}】無法施放，跳過）`); return; }
   if(p.target&&p.target.alive) state.target=enemies.indexOf(p.target);
   state.acting=c; c.castKey=key; render();
@@ -85,6 +85,7 @@ async function doAction(p){
     anim(c,sk.attack?'lunge':'cast');
     await wait(300);
   }
+  if(p.free==='copy') cocoUse(c);
   if(!free) state.ap--; else if(p.free==='first') c.freeUsed=true; else if(p.free==='next') c.freeNext=false;
   if(c.afterlight>0){ addGlow(c.afterlight,c); log(`${c.name} 的 ${c.afterlight} 點餘光轉為餘暉`); c.afterlight=0; }
   const d0=state.debuffSeq||0;
@@ -92,14 +93,14 @@ async function doAction(p){
   let lv=1;
   if(isUlt){ track('ult',1); if(!sk.keepUlt) c.ult-=ultCost(c); c.casting='ult'; log(`★ ${c.name} 施放大招【${sk.name}】`); }
   else {
-    if(!sk.energy&&!sk.noAct) c.actions++; if(!sk.noUlt) addUlt(c,1); lv=adjLevel(c,key); c.curAdj=lv; c.casting='skill';
+    if(!sk.energy&&!sk.noAct&&p.free!=='copy') c.actions++; if(!sk.noUlt&&p.free!=='copy') addUlt(c,1); lv=adjLevel(c,key); c.curAdj=lv; c.casting='skill';
     let tmul=adjMult(lv);
-    log(`▶ ${sk.noAct?'全隊':c.name} 施放【${sk.name}】${sk.energy?`（能量 ${sk.energy}）`:free?'（免費）':''}${lv>1?`（調節${lv===2?'二':'三'}：倍率 ×${tmul}）`:''}`);
+    log(`▶ ${sk.noAct?'全隊':c.name} 施放【${sk.name}】${sk.energy?`（能量 ${sk.energy}）`:p.free==='copy'?'（複製品）':free?'（免費）':''}${lv>1?`（調節${lv===2?'二':'三'}：倍率 ×${tmul}）`:''}`);
     if(sk.attack&&c.upB>0){ c.upB--; tmul*=1.2; bulletUsed(c); log('（升級子彈：倍率 +20%）'); }
     c.tempMult=tmul;
   }
   if(sk.oncePerTurn) c.onceUsed=state.turn+':'+key;
-  state.allyPick=state.allyLast=p.ally&&p.ally.alive?p.ally:null;   // 玩家點選的隊友（增益對象）
+  state.allyPick=p.ally&&p.ally.alive?p.ally:null;   // 玩家點選的隊友（增益對象）
   sk.use(c); state.allyPick=null; c.tempMult=0; c.casting=null; c.castPen=0;
   if(!isUlt){ adjUsed(c,lv);
     c.castType=c.id==='limobai'?(key==='lmS1'?'atk':'deb'):((state.debuffSeq||0)>d0?'deb':sk.attack?'atk':null);

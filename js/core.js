@@ -99,7 +99,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(d.dmgMod) bonus+=d.dmgMod(src,tgt,opt);
   }
   if(typeof mazeDmg==='function') bonus+=mazeDmg(src,tgt,opt);   // 迷宮的卡牌／詛咒
-  dmg*=Math.max(.1,1+bonus);
+  if(!opt.flat) dmg*=Math.max(.1,1+bonus);   // flat：固定數值，不吃增傷
   if(!opt.trueDmg&&!opt.ignoreDef){
     let pen=(opt.pen||0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
     let def=stat(tgt,'def')*(1-Math.min(.9,pen));

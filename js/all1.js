@@ -99,7 +99,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(d.dmgMod) bonus+=d.dmgMod(src,tgt,opt);
   }
   if(typeof mazeDmg==='function') bonus+=mazeDmg(src,tgt,opt);   // 迷宮的卡牌／詛咒
-  dmg*=Math.max(.1,1+bonus);
+  if(!opt.flat) dmg*=Math.max(.1,1+bonus);   // flat：固定數值，不吃增傷
   if(!opt.trueDmg&&!opt.ignoreDef){
     let pen=(opt.pen||0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
     let def=stat(tgt,'def')*(1-Math.min(.9,pen));
@@ -271,12 +271,14 @@ function adjUsed(c,lv,noSelf){
 }
 const discoNight=c=>c.night>30?.35:c.night>20?.25:c.night>10?.15:0;
 // ---------- 燃燒（泰普荷／珍珠） ----------
+const burnCap=()=>30+(typeof cocoOn==='function'&&cocoOn()?(cocoMates().length>=3?10:5):0);   // 可可妮特在場時燃燒上限提高
 function addBurn(e,n,src){
   if(!e||!e.alive||n<=0) return;
-  const was=e.burn||0; e.burn=Math.min(30,was+n); if(src) e.burnSrc=src; floatText(e,`🔥+${n}`,'info'); noteDebuff(e);
+  const was=e.burn||0; e.burn=Math.min(burnCap(),was+n); if(src) e.burnSrc=src; floatText(e,`🔥+${n}`,'info'); noteDebuff(e);
   const by=findAlly('beryl');
   if(by&&typeof berylBurn==='function') berylBurn(e,n);   // 燃燒→全隊薪火（燃燒疊滿 30 層也照樣給）
-  const tp=findAlly('tephe');
+  const tp=findAlly('tephe'), cc=findAlly('coconette');
+  if(cc&&!by&&!(tp&&tp.crystal)) cocoFire(cc,n);   // 沒有貝利爾、晶化泰普荷時由可可妮特轉換
   if(!tp) return;
   if(tp.crystal&&!by) tpGain(tp,n);   // 沒有貝利爾時由晶化泰普荷轉換（同一層燃燒只轉一次）
   const lv=e.burn>=30?3:e.burn>=20?2:e.burn>=10?1:0;
@@ -3223,58 +3225,90 @@ Object.assign(SKILLS,{
 ;
 'use strict';
 // 可可妮特（3.5下半）火系 女性・薪火／輔助／增益
-// 使用者的設計：薪火輔助，大招可以複製技能三次。其餘技能與數值是 Claude 擬的草案。
-// 複製：放完大招後，隊友接下來三次「自己排的技能」各自動再放一次；
-//       複製的技能傷害 60%，不耗行動點、不給大招點、不會再被複製，也不觸發「施放後」的連鎖
-const COCO_COPY=3, COCO_MULT=.6;
+// 使用者的設計：薪火輔助，大招可以複製技能三次；其餘參考《重返未來：1999》洛倫茲蝴蝶改寫，數值由 Claude 依本作換算。
+// 大招 → 下回合開始選一名角色的一個技能，得到三張複製品（排進行動序列，不耗行動點與行動次數、不給大招點，沒用完回合結束消失）
+const COCO_COPY=3;
 const cocoOn=()=>allies.find(a=>a.id==='coconette'&&a.alive);
-const cocoHeat=()=>cocoOn()?Math.min(.2,Math.floor((state.fire||0)/10)*.02):0;
+const cocoMates=()=>fireChars().filter(a=>a.alive);
+const cocoPick=()=>cocoMates().find(a=>a.id!=='coconette')||cocoOn();
+// 餘溫：每 10 層薪火（最多算 100 層）全隊傷害 +0.5／1／2%（場上 1／2／3 名以上薪火角色）
+const cocoRate=()=>[0,.005,.01,.02][Math.min(3,cocoMates().length)];
+const cocoHeat=()=>cocoOn()?Math.floor(Math.min(100,state.fire||0)/10)*cocoRate():0;
 // 固定量的薪火：貝利爾在場時走他的累積（會推進水晶掌控），否則直接加進共用薪火
 function cocoFire(c,n,why){
   const b=findAlly('beryl'); if(b){ byGain(b,n,why,true); return; }
   const add=Math.min(n,Math.max(0,fireCap()-(state.fire||0))); state.fire=(state.fire||0)+add;
   const tp=findAlly('tephe'); if(tp&&tp.crystal){ tp.fireOver=Math.min(40,tp.fireOver+n-add); tpSync(tp); }
-  floatText(c,`薪火 +${add}`,'info'); log(`🔥 ${c.name}【${why}】薪火 +${add}（${state.fire}/${fireCap()}）`);
+  if(add) floatText(c,`薪火 +${add}`,'info'); if(why) log(`🔥 ${c.name}【${why}】薪火 +${add}（${state.fire}/${fireCap()}）`);
 }
-// 餘溫：全隊技能傷害隨薪火提高，傷害當下計算
+// 餘溫增傷、始動之焰附加燃燒、記錄每名敵人本回合受到的技能傷害
 (function(){ const base=dealDamage;
   dealDamage=function(src,tgt,mult,opt={}){
-    if(src&&tgt&&src.isAlly&&!tgt.isAlly&&src.casting==='skill'&&!opt.chase&&!opt.extra&&!opt.counter&&!opt.dot){ const k=cocoHeat(); if(k) opt={...opt,dmgBonus:(opt.dmgBonus||0)+k}; }
-    return base(src,tgt,mult,opt);
+    const c=cocoOn(); if(!c||!src||!tgt||!src.isAlly||tgt.isAlly) return base(src,tgt,mult,opt);
+    const k=cocoHeat(); if(k) opt={...opt,dmgBonus:(opt.dmgBonus||0)+k};
+    const r=base(src,tgt,mult,opt);
+    if(src.casting==='skill'&&!opt.chase&&!opt.extra&&!opt.counter&&!opt.dot){ if(tgt.ccTurn!==state.turn){ tgt.ccTurn=state.turn; tgt.ccTook=0; } tgt.ccTook+=r.dmg; }
+    if(r.dmg&&tgt.alive&&!opt.dot&&!opt.extra&&hasBuff(src,'ccWing')) addBurn(tgt,1,src);
+    return r;
   };
 })();
-const cocoPick=c=>state.allyPick||aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
 
 CHARS.coconette={ name:'可可妮特', ver:'3.5下半', star:5, elem:'火', gender:'女性', tags:'薪火/輔助/增益', color:'#c2703d',
-  hp:1080, atk:105, def:62, cr:.1, cd:.5,
+  hp:1000, atk:115, def:55, cr:.15, cd:.5,
   passives:[
-    ['可可火種','解鎖薪火（全隊共用，隊上每多一名薪火角色上限 +20）。每回合開始獲得 8 層薪火。'],
-    ['餘溫','全隊共用薪火每 10 層，我方全體技能傷害 +2%（最多 +20%）。'] ],
-  init:c=>{ c.copy=0; },
-  res:c=>`薪火 ${state.fire||0}/${fireCap()}・全隊技能傷害 +${pct(cocoHeat())}${c.copy?`・複製剩 ${c.copy} 次`:''}`,
-  turnStart(c){ cocoFire(c,8,'可可火種'); },
-  onCast(self,c,sk,isUlt,free){
-    if(!self.copy||isUlt||free||!c.alive||!E().length||sk.energy||sk.noAct) return;
-    if(c===self&&aliveAllies().length>1) return;             // 她自己的技能不占次數；只剩她一人時才複製自己
-    self.copy--;
-    log(`🍫 ${self.name}【複製】${c.name} 的【${sk.name}】再放一次（剩 ${self.copy} 次）`); banner(`可可妮特・複製 ${sk.name}`,CHARS.coconette.color);
-    anim(c,sk.attack?'lunge':'cast');
-    const prev=[c.casting,c.tempMult,state.allyPick];
-    c.casting='skill'; c.tempMult=COCO_MULT*adjMult(c.curAdj||1); state.allyPick=state.allyLast&&state.allyLast.alive?state.allyLast:null;
-    try{ sk.use(c); } finally { [c.casting,c.tempMult,state.allyPick]=prev; }
+    ['餘溫','解鎖薪火（全隊共用，隊上每多一名薪火角色上限 +20）。每回合開始獲得 5 層薪火；給敵人疊燃燒也會獲得薪火。<br>每 10 層薪火（最多算 100 層）使我方全體傷害提高：場上有 1／2／3 名以上薪火角色時，每 10 層 +0.5／1／2%（最多 +5／10／20%）。'],
+    ['續杯','敵人燃燒上限 +5；場上有三名以上薪火角色時改為 +10。<br>我方行動結束時，本回合沒有放大招的薪火角色（包含自己）大招點 +1。'] ],
+  init:c=>{ c.ccReady=false; c.print=null; },
+  res:c=>`薪火 ${state.fire||0}/${fireCap()}・全隊傷害 +${(cocoHeat()*100).toFixed(1).replace('.0','')}%${c.print?`・複製品【${SKILLS[c.print.key].name}】剩 ${c.print.n}`:c.ccReady?'・可選擇複製技能':''}`,
+  turnStart(c){ cocoFire(c,5,'餘溫'); if(c.ccNext){ c.ccNext=false; c.ccReady=true; } },
+  onCast(self,c,sk,isUlt){ if(isUlt) c.ccUltTurn=state.turn; },
+  endTurn(c){
+    if(c.print){ if(c.print.n>0) log(`🍫 ${c.name} 沒用完的複製品消失了`); c.print=null; }
+    cocoMates().forEach(a=>{ if(a.ccUltTurn!==state.turn){ addUlt(a,1); floatText(a,'大招點 +1','info'); } });
+    log(`☕ ${c.name}【續杯】沒放大招的薪火角色大招點 +1`);
   },
   skills:['ccS1','ccS2'], ult:'ccUlt',
   look:{hair:['#8b5a3c','#3b1d12'],eye:'#f59e0b',outfit:'#4a2618',trim:'#e8b88a',accent:'#f97316',
     front:`<path d="M76 66 h16 v9 q0 6 -8 6 q-8 0 -8 -6z" fill="#fff7ed" stroke="#8b5a3c" stroke-width=".8"/><path d="M92 68 q6 0 5 5 q-1 4 -6 3" fill="none" stroke="#fff7ed" stroke-width="1.6"/><ellipse cx="84" cy="66.5" rx="8" ry="2" fill="#5b2e1a"/><path d="M81 62 q-3 -4 0 -7 M87 62 q3 -4 0 -7" fill="none" stroke="#fb923c" stroke-width="1.2"/>`} };
 
+const cocoEcho=()=>.1+Math.floor(Math.min(100,state.fire||0)/20)*.01;
 Object.assign(SKILLS,{
-  ccS1:{ name:'燙口可可', attack:true, desc:()=>`單體 攻擊×170% 魔法傷害，給敵人 4 層燃燒，並獲得 6 層薪火。`,
-    use(c){ const t=T(); dealDamage(c,t,1.7,{type:'magic'}); addBurn(t,4,c); cocoFire(c,6,'燙口可可'); } },
-  ccS2:{ name:'分你一口', desc:()=>`指定一名隊友（點隊友頭像選擇；沒選就給攻擊力最高者）技能傷害 +25%、爆傷 +20%，持續兩回合，並獲得 10 層薪火。`,
-    use(c){ const a=cocoPick(c); addBuff(a,{key:'ccSip',name:'一口可可',turns:2,good:true,mods:{skillDmg:.25,critDmg:.2}}); cocoFire(c,10,'分你一口'); } },
-  ccUlt:{ name:'三份甜點', desc:()=>`獲得 20 層薪火。隊友接下來三次排程施放的技能，各自動再放一次：複製的技能傷害為原本的 60%，不耗行動點、不給大招點，也不會再被複製。次數不會過期，重複施放時補回三次。能量技能不能複製。`,
-    use(c){ cocoFire(c,20,'三份甜點'); c.copy=COCO_COPY; floatText(c,'複製 ×3','info'); } },
+  ccS1:{ name:'燙口可可', attack:true, desc:()=>`先給敵人 4 層燃燒，再造成單體 攻擊×170% 魔法傷害。之後追加一次固定傷害：該敵人本回合受到的我方技能傷害 ×10%，每 20 層薪火再 +1%（最多 15%）。隊友先打、她後打，傷害更高。`,
+    use(c){ const t=T(); if(!t) return; addBurn(t,4,c); dealDamage(c,t,1.7,{type:'magic'});
+      const n=t.ccTurn===state.turn?t.ccTook*cocoEcho():0; if(t.alive&&n>=1) dealDamage(c,t,1,{base:n,flat:true,trueDmg:true,noCrit:true,extra:true,label:'回甘'}); } },
+  ccS2:{ name:'分你一口', desc:()=>`自己與全體薪火隊友獲得三回合「始動之焰」：每次攻擊命中敵人時，多附加 1 層燃燒。並獲得 10 層薪火。`,
+    use(c){ cocoMates().forEach(a=>addBuff(a,{key:'ccWing',name:'始動之焰',turns:3,good:true})); cocoFire(c,10,'分你一口'); } },
+  ccUlt:{ name:'三份甜點', freeUlt:true, desc:()=>`不消耗行動點。下回合開始時，選擇我方任一角色的一個技能，獲得三張複製品：施放時不耗行動點、不占技能次數，也不給大招點。沒用完的在回合結束消失。每回合限一次的技能和能量技能不能複製。`,
+    use(c){ c.ccNext=true; floatText(c,'下回合複製 ×3','info'); } },
 });
+
+// ---------- 複製品：選擇與排程 ----------
+const cocoCan=k=>{ const s=SKILLS[k]; return s&&!s.energy&&!s.noAct&&!s.oncePerTurn&&!s.planOk&&s.cardIdx==null; };
+const cocoLeft=c=>c&&c.print&&c.print.a.alive?c.print.n-state.plan.filter(p=>p.free==='copy').length:0;
+function cocoUse(a){   // battle.js doAction 施放複製品時呼叫
+  const c=allies.find(x=>x.id==='coconette'); if(!c||!c.print) return; c.print.n--;
+  if(c.alive&&typeof vfxOn==='function'&&vfxOn()) CHARFX.coconette?.copy?.(c,a,{left:c.print.n});
+}
+function cocoChoose(c,a,key){ if(!c.ccReady||!a.alive||!cocoCan(key)) return;
+  c.ccReady=false; c.print={a,key,n:COCO_COPY}; log(`🍫 ${c.name}【三份甜點】複製 ${a.name} 的【${SKILLS[key].name}】×${COCO_COPY}`); render(); }
+function cocoPicker(c){
+  let m=$('ccModal'); if(!m){ m=document.createElement('div'); m.className='modal'; m.id='ccModal'; document.body.appendChild(m); }
+  const list=aliveAllies().flatMap(a=>a.skills.filter(cocoCan).map(k=>({a,k})));
+  m.innerHTML=`<div class="box ccbox" role="dialog" aria-modal="true" aria-label="選擇要複製的技能"><h2>三份甜點</h2><p>選一個技能，這回合獲得三張免費的複製品</p>
+    <div class="cclist">${list.map((x,i)=>`<button data-i="${i}" style="--c:${CHARS[x.a.id].color}"><b>${SKILLS[x.k].name}</b><small>${x.a.name}</small></button>`).join('')}</div>
+    <button class="ccno">先不選</button></div>`;
+  const close=()=>m.classList.remove('show');
+  m.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ const x=list[+b.dataset.i]; close(); cocoChoose(c,x.a,x.k); });
+  m.querySelector('.ccno').onclick=close; m.classList.add('show');
+}
+if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
+  ok:()=>{ const c=findAlly('coconette'); return c&&c.ccReady&&state.phase==='plan'; },
+  html:()=>`<button class="card spcard cc-card" title="選一個技能，獲得三張複製品"><span class="spgem"></span><b>三份甜點</b><small>選擇要複製的技能</small><em>特殊</em></button>`,
+  use:()=>{ const c=findAlly('coconette'); if(c&&c.ccReady&&state.phase==='plan') cocoPicker(c); } },{
+  ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
+  html:()=>{ const c=findAlly('coconette'), p=c.print; return `<button class="card spcard cc-card" title="複製品：排進行動，不耗行動點"><span class="spgem"></span><b>${SKILLS[p.key].name}</b><small>${p.a.name}・剩 ${cocoLeft(c)}</small><em>複製</em></button>`; },
+  use:()=>{ const c=findAlly('coconette'); if(state.phase!=='plan'||cocoLeft(c)<=0) return; const at=state.allyTarget;
+    state.plan.push({c:c.print.a,kind:'skill',key:c.print.key,target:T(),ally:at&&at.alive&&allies.includes(at)?at:null,free:'copy'}); fixPlan(); render(); } });
 
 ;
 'use strict';
@@ -3952,9 +3986,9 @@ function projection(){
   for(const [i,p] of state.plan.entries()){
     const s=pj.get(p.c);
     if(p.kind==='ult'&&bad<0&&s.ult<ultCost(p.c)) bad=i;   // 大招點不夠了（序列被往後推）
-    if(p.free==='first') s.free=true; else if(p.free==='next') s.freeNext=false; else if(!p.free) ap--;
+    if(p.free==='first') s.free=true; else if(p.free==='next') s.freeNext=false; else if(!p.free) ap--;   // copy：可可妮特的複製品，不耗行動、不給大招點
     if(p.kind==='ult'){ if(!SKILLS[p.c.ultKey].keepUlt) s.ult-=ultCost(p.c); s.ulted=true; if(p.c.ultKey==='soUlt') s.heat=true; if(p.c.ultKey==='miUlt') s.emp=true; }
-    else { const sk=SKILLS[p.key]; if(!sk.energy&&!sk.noAct) s.acts++; if(!sk.noUlt) s.ult=Math.min(ultCap(p.c),s.ult+1+(sk.ultGain||0)); if(sk.proj) sk.proj(s,p); if(p.key==='miS2'&&!s.emp) s.sleep=true; if(p.key==='mbS1') s.freeNext=true; }
+    else { const sk=SKILLS[p.key]; const cp=p.free==='copy'; if(!sk.energy&&!sk.noAct&&!cp) s.acts++; if(!sk.noUlt&&!cp) s.ult=Math.min(ultCap(p.c),s.ult+1+(sk.ultGain||0)); if(sk.proj) sk.proj(s,p); if(p.key==='miS2'&&!s.emp) s.sleep=true; if(p.key==='mbS1') s.freeNext=true; }
     if(i===lastE) seq();
   }
   return {pj,ap,ma,hits,bad,en:en.e};
@@ -3981,7 +4015,7 @@ function addPlan(c,kind,key){
 function removePlan(i){
   if(state.phase!=='plan') return;
   const rest=state.plan.filter((_,k)=>k!==i); state.plan=[];
-  rest.forEach(p=>{ if(canPlan(p.c,p.kind,p.key)) state.plan.push(p); });   // 移除後重新檢查後面的排程
+  rest.forEach(p=>{ if(p.free==='copy'||canPlan(p.c,p.kind,p.key)) state.plan.push(p); });   // 移除後重新檢查後面的排程
   fixPlan();
   render();
 }
@@ -3991,8 +4025,8 @@ async function doAction(p){
   const c=p.c;
   if(!c.alive||!E().length) return;
   const isUlt=p.kind==='ult', key=isUlt?c.ultKey:p.key, sk=SKILLS[key];
-  const free=(p.free==='first'&&!c.freeUsed)||(p.free==='next'&&c.freeNext)||(p.free==='ult')||(p.free==='energy');
-  const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
+  const free=(p.free==='first'&&!c.freeUsed)||(p.free==='next'&&c.freeNext)||(p.free==='ult')||(p.free==='energy')||(p.free==='copy');
+  const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||p.free==='copy'||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
   if(!ok){ log(`（${c.name}【${sk.name}】無法施放，跳過）`); return; }
   if(p.target&&p.target.alive) state.target=enemies.indexOf(p.target);
   state.acting=c; c.castKey=key; render();
@@ -4003,6 +4037,7 @@ async function doAction(p){
     anim(c,sk.attack?'lunge':'cast');
     await wait(300);
   }
+  if(p.free==='copy') cocoUse(c);
   if(!free) state.ap--; else if(p.free==='first') c.freeUsed=true; else if(p.free==='next') c.freeNext=false;
   if(c.afterlight>0){ addGlow(c.afterlight,c); log(`${c.name} 的 ${c.afterlight} 點餘光轉為餘暉`); c.afterlight=0; }
   const d0=state.debuffSeq||0;
@@ -4010,14 +4045,14 @@ async function doAction(p){
   let lv=1;
   if(isUlt){ track('ult',1); if(!sk.keepUlt) c.ult-=ultCost(c); c.casting='ult'; log(`★ ${c.name} 施放大招【${sk.name}】`); }
   else {
-    if(!sk.energy&&!sk.noAct) c.actions++; if(!sk.noUlt) addUlt(c,1); lv=adjLevel(c,key); c.curAdj=lv; c.casting='skill';
+    if(!sk.energy&&!sk.noAct&&p.free!=='copy') c.actions++; if(!sk.noUlt&&p.free!=='copy') addUlt(c,1); lv=adjLevel(c,key); c.curAdj=lv; c.casting='skill';
     let tmul=adjMult(lv);
-    log(`▶ ${sk.noAct?'全隊':c.name} 施放【${sk.name}】${sk.energy?`（能量 ${sk.energy}）`:free?'（免費）':''}${lv>1?`（調節${lv===2?'二':'三'}：倍率 ×${tmul}）`:''}`);
+    log(`▶ ${sk.noAct?'全隊':c.name} 施放【${sk.name}】${sk.energy?`（能量 ${sk.energy}）`:p.free==='copy'?'（複製品）':free?'（免費）':''}${lv>1?`（調節${lv===2?'二':'三'}：倍率 ×${tmul}）`:''}`);
     if(sk.attack&&c.upB>0){ c.upB--; tmul*=1.2; bulletUsed(c); log('（升級子彈：倍率 +20%）'); }
     c.tempMult=tmul;
   }
   if(sk.oncePerTurn) c.onceUsed=state.turn+':'+key;
-  state.allyPick=state.allyLast=p.ally&&p.ally.alive?p.ally:null;   // 玩家點選的隊友（增益對象）
+  state.allyPick=p.ally&&p.ally.alive?p.ally:null;   // 玩家點選的隊友（增益對象）
   sk.use(c); state.allyPick=null; c.tempMult=0; c.casting=null; c.castPen=0;
   if(!isUlt){ adjUsed(c,lv);
     c.castType=c.id==='limobai'?(key==='lmS1'?'atk':'deb'):((state.debuffSeq||0)>d0?'deb':sk.attack?'atk':null);
