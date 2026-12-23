@@ -1,22 +1,24 @@
 'use strict';
 // 羅麗塔（2.5上半）
-const LO_STEP=400, LO_MAX=16;   // 每 400 點血量一層鬼魂，最多持有 16 層
+const LO_STEP=400, LO_MAX=16, LO_TURN=6;   // 每 400 點血量一層鬼魂，最多持有 16 層，每回合最多獲得 6 層
+function loGain(c){ if(c.ghost>=LO_MAX||c.ghostTurn>=LO_TURN) return; c.ghost++; c.ghostTurn++; floatText(c,'鬼魂 +1','info'); }   // 超過的部分不保留
 CHARS.lolita={ name:'羅麗塔', ver:'2.5上半', star:5, elem:'土', gender:'女性', tags:'生存/燒血/增益', color:'#c4b5fd',
   hp:1150, atk:100, def:70, cr:.1, cd:.5,
   passives:[
-    ['鬼玩人',`開局獲得三層鬼魂。我方全體每失去共 ${LO_STEP} 點血量獲得一層鬼魂；敵方累積造成 ${LO_STEP} 點傷害也獲得一層，最多持有 ${LO_MAX} 層。新回合開始時持續消耗鬼魂，直到全隊生命補滿或鬼魂用完；每層鬼魂為全隊恢復 羅麗塔生命值×10%。`],
+    ['鬼玩人',`開局獲得三層鬼魂。我方全體每失去共 ${LO_STEP} 點血量獲得一層鬼魂；敵方累積造成 ${LO_STEP} 點傷害也獲得一層。每回合最多獲得 ${LO_TURN} 層，最多持有 ${LO_MAX} 層。新回合開始時持續消耗鬼魂，直到全隊生命補滿或鬼魂用完；每層鬼魂為全隊恢復 羅麗塔生命值×10%。`],
     ['陰陽平衡','我方全體生命上限 +10%，入場時我方全體損失當前 20% 生命。每消耗一層鬼魂，我方最大生命 +5%（最多 +50%）。只要還有鬼魂，我方角色生命歸零時不會倒下，立刻消耗鬼魂補血，直到該角色補滿或鬼魂用完。'] ],
-  init:c=>{ c.ghost=3; c.lossAcc=0; c.enemyAcc=0; c.exorAcc=0; c.ghostUsed=0; },
+  init:c=>{ c.ghost=3; c.ghostTurn=0; c.lossAcc=0; c.enemyAcc=0; c.exorAcc=0; c.ghostUsed=0; },
   battleStart(c){ state.teamHpPct=.1; recalcAllHp(); log(`👻 ${c.name}【陰陽平衡】全隊生命上限 +10%，入場損失 20% 生命`); allies.forEach(a=>burnHp(a,.2)); },
   res:c=>`鬼魂 ${c.ghost}/${LO_MAX}・全隊生命 +${pct(state.teamHpPct||0)}${hasBuff(c,'exorcise')?'・除魔':''}`,
   onTeamHpLoss(self,who,n,byEnemy){
     const step=2000*HPK;   // 除魔的大招點
-    self.lossAcc+=n; while(self.lossAcc>=LO_STEP){ self.lossAcc-=LO_STEP; self.ghost=Math.min(LO_MAX,self.ghost+1); floatText(self,'鬼魂 +1','info'); }
-    if(byEnemy){ self.enemyAcc+=n; while(self.enemyAcc>=LO_STEP){ self.enemyAcc-=LO_STEP; self.ghost=Math.min(LO_MAX,self.ghost+1); floatText(self,'鬼魂 +1','info'); } }
+    self.lossAcc+=n; while(self.lossAcc>=LO_STEP){ self.lossAcc-=LO_STEP; loGain(self); }
+    if(byEnemy){ self.enemyAcc+=n; while(self.enemyAcc>=LO_STEP){ self.enemyAcc-=LO_STEP; loGain(self); } }
     if(hasBuff(self,'exorcise')){ self.exorAcc+=n; while(self.exorAcc>=step){ self.exorAcc-=step; addUlt(self,1); floatText(self,'大招點 +1','info'); } }
     if(hasBuff(who,'lolJoy')) who.lolCd=(who.lolCd||0)+n/(100*HPK)*.005;
   },
   turnStart(c){
+    c.ghostTurn=0;
     const n=loGhostHeal(c,aliveAllies()); if(n) log(`👻 ${c.name}【鬼玩人】消耗 ${n} 層鬼魂，為全隊補血`);
   },
   skills:['loliS1','loliS2'], ult:'loliUlt',
