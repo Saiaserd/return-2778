@@ -1973,7 +1973,7 @@ Object.assign(SKILLS,{
 ;
 'use strict';
 // 羅麗塔（2.5上半）
-const LO_STEP=1000, LO_MAX=12;   // 每 1000 點血量一層鬼魂，最多持有 12 層
+const LO_STEP=400, LO_MAX=16;   // 每 400 點血量一層鬼魂，最多持有 16 層
 CHARS.lolita={ name:'羅麗塔', ver:'2.5上半', star:5, elem:'土', gender:'女性', tags:'生存/燒血/增益', color:'#c4b5fd',
   hp:1150, atk:100, def:70, cr:.1, cd:.5,
   passives:[
