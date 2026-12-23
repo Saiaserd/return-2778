@@ -18,7 +18,7 @@ function horaceDice(){
 }
 const horaceSide=(ho,c)=>{ const i=allies.indexOf(ho), j=allies.indexOf(c); return j<i?'front':j>i?'back':null; };
 
-CHARS.horace={ name:'堀萊斯', ver:'2.8下半', star:5, elem:'—', gender:'男性', tags:'餘暉/輔助', color:'#fcd34d',
+CHARS.horace={ name:'堀萊斯', ver:'2.8下半', star:5, elem:'光', gender:'男性', tags:'餘暉/輔助', color:'#fcd34d',
   hp:1050, atk:110, def:60, cr:.15, cd:.6,
   passives:[
     ['不會隨機的骰子','我方餘暉疊到 6／13／20 層時，我方全體攻擊 +10／22／40%（當回合）。餘暉每打到第 3 的倍數發時穿透 +50%。<br>堀萊斯在場時也會開啟餘暉：我方共用的獨立輸出，我方回合結束時每一點打一次 全隊平均攻擊×95%。'],

@@ -91,7 +91,7 @@ const mickLv=()=>{ const t=state.lostTotal||0; return t>=50000*HPK?3:t>=30000*HP
 function hpLost(c,n,byEnemy,active){
   if(n<=0) return;
   c.lostThisTurn=(c.lostThisTurn||0)+n;   // 和自己的最大生命比，用實際數字
-  wpRun(c,'lost',n);
+  wpRun(c,'lost',n); yxLow(c);   // 雨書欣【百草】低於 40% 立刻治療
   n/=c.hpGrow||1;                         // 累積失血的門檻是照 1 級血量訂的，練等後換算回去，觸發速度才不變
   state.lostTotal=(state.lostTotal||0)+n; state.lostTurn=(state.lostTurn||0)+n;
   if(active) state.burnTotal=(state.burnTotal||0)+n;
@@ -183,4 +183,4 @@ function mibaiAtmo(c,n,quiet){
 const kindle=c=>(c.kindle||0)+E().reduce((s,e)=>s+(e.burn||0),0);
 // 救援精神：攻擊時救護之心 N 層 → N 層曙光，每層全隊爆擊率 +7%（上限 49%，整場有效）
 function sarahHeart(c){ const n=c.heart; if(!n) return; c.heart=0; state.sarahCr=Math.min(.49,(state.sarahCr||0)+.07*n); log(`${c.name}【救援精神】消耗 ${n} 層救護之心 → ${n} 層曙光：全隊爆擊率 +${Math.round(state.sarahCr*100)}%`); }
-const maxActs=c=>{ const m=findAlly('mibai'); let b=m&&m.atmo>=30?3:MAX_ACTIONS; if(c&&c.id==='stone'&&c.rushOn) b=Math.max(b,3); return c&&hasBuff(c,'soHeat')?Math.max(b,3):b; };   // 米白氛圍≥30 全隊 3 次；索斯熱烈自身 3 次
+const maxActs=c=>{ const m=findAlly('mibai'); let b=m&&m.atmo>=30?3:MAX_ACTIONS; if(c&&c.id==='stone'&&c.rushOn||yxDetox()) b=Math.max(b,3); return c&&hasBuff(c,'soHeat')?Math.max(b,3):b; };   // 米白氛圍≥30 全隊 3 次；索斯熱烈自身 3；雨書欣解毒全隊 3 次

@@ -88,6 +88,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(skillHit) bonus+=mod(src,'skillDmg');
     if(opt.counter) bonus+=mod(src,'counterDmg')+marinResolve();
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
+    if(opt.trueDmg&&tgt.yxWeed) bonus+=.05*tgt.yxWeed;   // 雨書欣【毒草】
     if(opt.chase) bonus+=mod(src,'chaseDmg')+tmod('chaseTaken');   // chaseTaken：貝兒【重擔】
     if(opt.ult||opt.ultLike) bonus+=mod(src,'ultDmg')+teamUltDmg()+dmUltOver(src);   // ultLike：索斯技能視作大招
     if(!opt.dot&&src.vision>0) bonus+=.25;
@@ -130,7 +131,7 @@ function dealDamage(src,tgt,mult,opt={}){
   if(src.isAlly&&!tgt.isAlly){ src.stats.dealt=(src.stats.dealt||0)+(dmg-moved); }
   else if(src.isGlow&&!tgt.isAlly){ state.glowDealt=(state.glowDealt||0)+dmg; }   // 餘暉另外統計
   else if(!src.isAlly&&tgt.isAlly){ tgt.stats.taken=(tgt.stats.taken||0)+dmg; }
-  if(tgt.hp<=0&&!(tgt.isAlly&&loGhostSave(tgt))){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; killed=true; log(`✖ ${tgt.name} 倒下了`); vfxDeath(tgt); if(tgt.isAlly&&(allyDown(tgt)||(typeof mazeRevive==='function'&&mazeRevive(tgt)))) killed=false; if(!tgt.isAlly&&typeof berylDeath==='function') berylDeath(tgt); }
+  if(tgt.hp<=0&&!(tgt.isAlly&&(yxSave(tgt)||loGhostSave(tgt)))){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; killed=true; log(`✖ ${tgt.name} 倒下了`); vfxDeath(tgt); if(tgt.isAlly&&(allyDown(tgt)||(typeof mazeRevive==='function'&&mazeRevive(tgt)))) killed=false; if(!tgt.isAlly&&typeof berylDeath==='function') berylDeath(tgt); }
   if(src.isAlly&&!tgt.isAlly&&!opt.dot&&tgt.alive){
     if(tgt.extract>0){ tgt.extract--; addUlt(src,1); floatText(src,'萃取 大招 +1','info'); }
     if(src.halo>0){ src.halo--; addBurn(tgt,1,src); }
@@ -308,14 +309,23 @@ function addPoison(e,n,turns,src,quiet){
   if(!e||!e.alive||n<=0) return;
   e.poison.push({n,t:turns}); if(!quiet) floatText(e,`☠+${n}`,'info'); noteDebuff(e);
   if(src&&src.id==='lindsay') addBuff(src,{key:'lsCd',name:'趁虛',turns:1,good:true,mods:{critDmg:.35}});
+  if(src&&src.id==='lindsay'&&src.crystal) addBuff(src,{key:'lsSick',name:'百病纏身',turns:1,good:true});
 }
-const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||aliveAllies()[0];
-function poisonHit(e,label){
-  const n=poisonN(e), s=poisonSrc(); if(!n||!s||!e.alive) return;
-  dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),dmgBonus:state.fangDomain>0?.15:0,label:label||`中毒×${n}`});
+const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||aliveAllies()[0];
+// frac：只結算一部分中毒（纏繞、毒草）
+function poisonHit(e,label,frac=1){
+  const n=poisonN(e)*frac, s=poisonSrc(); if(!n||!s||!e.alive) return;
+  dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd'),
+    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0),label:label||`中毒×${n}`});
+}
+// 立刻結算並清空中毒；方赫的領域內中毒被鎖定，只結算、不清空
+function poisonSettle(e){
+  if(!poisonN(e)) return false;
+  poisonHit(e,'中毒結算'); if(!(state.fangDomain>0)) e.poison=[];
+  return true;
 }
 function poisonTick(){
-  E().forEach(e=>poisonHit(e));
+  E().forEach(e=>{ poisonHit(e); lsTangle(e,10); if(e.yxWeed) poisonHit(e,`毒草×${e.yxWeed}`,.05*e.yxWeed); });
   if(state.fangDomain>0) return;                 // 方赫領域：中毒持續回合被鎖定
   enemies.forEach(e=>{ e.poison.forEach(p=>p.t--); e.poison=e.poison.filter(p=>p.t>0); });
 }
@@ -349,7 +359,7 @@ function allyDR(t){
 function takeOnBerlina(b,amt){
   let r=amt; if(b.shield>0){ const s=Math.min(b.shield,r); b.shield-=s; r-=s; }
   const hb=b.hp; b.hp=Math.max(0,b.hp-r); b.taken=(b.taken||0)+amt; blRec(b,amt); hpLost(b,hb-b.hp,true,false); floatText(b,'⇢'+amt,'counter'); log(`🫂 柏琳娜【移情】代為承受 ${amt}`);
-  if(b.hp<=0&&!loGhostSave(b)){ b.alive=false; b.buffs=[]; b.shield=0; log(`✖ ${b.name} 倒下了`); allyDown(b); }
+  if(b.hp<=0&&!yxSave(b)&&!loGhostSave(b)){ b.alive=false; b.buffs=[]; b.shield=0; log(`✖ ${b.name} 倒下了`); allyDown(b); }
 }
 function furCr(u,k){
   if(!state.furOn||!u.isAlly||!u.shield) return 0;
@@ -514,7 +524,7 @@ const mickLv=()=>{ const t=state.lostTotal||0; return t>=50000*HPK?3:t>=30000*HP
 function hpLost(c,n,byEnemy,active){
   if(n<=0) return;
   c.lostThisTurn=(c.lostThisTurn||0)+n;   // 和自己的最大生命比，用實際數字
-  wpRun(c,'lost',n);
+  wpRun(c,'lost',n); yxLow(c);   // 雨書欣【百草】低於 40% 立刻治療
   n/=c.hpGrow||1;                         // 累積失血的門檻是照 1 級血量訂的，練等後換算回去，觸發速度才不變
   state.lostTotal=(state.lostTotal||0)+n; state.lostTurn=(state.lostTurn||0)+n;
   if(active) state.burnTotal=(state.burnTotal||0)+n;
@@ -606,7 +616,7 @@ function mibaiAtmo(c,n,quiet){
 const kindle=c=>(c.kindle||0)+E().reduce((s,e)=>s+(e.burn||0),0);
 // 救援精神：攻擊時救護之心 N 層 → N 層曙光，每層全隊爆擊率 +7%（上限 49%，整場有效）
 function sarahHeart(c){ const n=c.heart; if(!n) return; c.heart=0; state.sarahCr=Math.min(.49,(state.sarahCr||0)+.07*n); log(`${c.name}【救援精神】消耗 ${n} 層救護之心 → ${n} 層曙光：全隊爆擊率 +${Math.round(state.sarahCr*100)}%`); }
-const maxActs=c=>{ const m=findAlly('mibai'); let b=m&&m.atmo>=30?3:MAX_ACTIONS; if(c&&c.id==='stone'&&c.rushOn) b=Math.max(b,3); return c&&hasBuff(c,'soHeat')?Math.max(b,3):b; };   // 米白氛圍≥30 全隊 3 次；索斯熱烈自身 3 次
+const maxActs=c=>{ const m=findAlly('mibai'); let b=m&&m.atmo>=30?3:MAX_ACTIONS; if(c&&c.id==='stone'&&c.rushOn||yxDetox()) b=Math.max(b,3); return c&&hasBuff(c,'soHeat')?Math.max(b,3):b; };   // 米白氛圍≥30 全隊 3 次；索斯熱烈自身 3；雨書欣解毒全隊 3 次
 
 ;
 'use strict';
@@ -699,6 +709,11 @@ const CRYSTALS={
     '晶化二：天賦2 改寫——泰普荷的薪火大於 30／50／70 時，我方全體攻擊 +15／25／35%，泰普荷自身再 +100／200／400 攻擊力。超過上限的薪火最多額外儲存 40 層，釋放大招後一口氣返回。',
     '晶化三：技能1 改為群體攻擊，給予 5 層燃燒（火熱時 10 層），打到的敵人物理防禦 -25%（兩回合）。技能2 再讓自身薪火效率 +10%（永久），超火焰期間我方爆率 +20%、爆傷 +35%。',
     '晶化四：大招改寫——立刻消耗一半薪火，造成 消耗薪火（最多 70）×35% 攻擊力的全體物理傷害，之後全體敵人 +10 層燃燒。' ] },
+  lindsay:{ name:'瘋狂狂歡', ver:'3.6', lines:[
+    '晶化一：天賦1 新增——林賽每次攻擊帶有中毒的敵人，疊加一層「纏繞」（最多 10 層，不會消失）。回合結束時每層纏繞額外結算 5% 中毒，並消耗結算掉的中毒。',
+    '晶化二：天賦2 新增——纏繞結算不再消耗中毒；林賽賦予敵人中毒時獲得「百病纏身」，我方中毒結算 +15%，持續一回合。我方回合結束時自動釋放一次技能1，並獲得一點大招點。',
+    '晶化三：天賦1 新增——每回合開始時，立刻觸發最多 6 層纏繞。',
+    '晶化四：大招結算中毒時，額外再觸發一次全部纏繞。' ] },
   crow:{ name:'如雷轟鳴', ver:'2.8', lines:[
     '晶化一：靈光格增加成 16 格；力場二／三階時，每回合結束消耗的靈光變成二／三格（放出二／三道閃電）。',
     '晶化二：每次成功降低敵人防禦（疊負荷），我方力場點數上限 +3（最多 +36），並提高我方大招傷害 3%（最多 36%）。',
@@ -1709,26 +1724,40 @@ Object.assign(SKILLS,{
 ;
 'use strict';
 // 林賽（2.1下半）
-CHARS.lindsay={ name:'林賽', ver:'2.1下半', star:5, elem:'—', gender:'—', tags:'中毒/群體/輸出', color:'#84cc16',
+// 晶化【瘋狂狂歡】：纏繞 e.lsTangle（最多 10 層，層數不會消失），每層結算 5% 中毒
+const LS_TANGLE=10;
+const lsCrys=()=>{ const c=findAlly('lindsay'); return c&&c.crystal?c:null; };
+const lsSick=()=>{ const c=findAlly('lindsay'); return !!c&&hasBuff(c,'lsSick'); };   // 百病纏身：中毒結算 +15%（v16.js poisonHit）
+// 觸發纏繞：晶化二起不消耗中毒，所以晶化後一律只結算（晶化是一次全開）
+function lsTangle(e,max){ const n=Math.min(max,e.lsTangle||0); if(n&&lsCrys()&&poisonN(e)) poisonHit(e,`纏繞×${n}`,.05*n); }
+// 林賽的攻擊：打到中毒的敵人疊一層纏繞
+function lsHit(c,t,mult,opt){ const p=poisonN(t)>0; dealDamage(c,t,mult,opt);
+  if(p&&c.crystal&&t.alive&&(t.lsTangle||0)<LS_TANGLE){ t.lsTangle=(t.lsTangle||0)+1; floatText(t,`纏繞 ${t.lsTangle}`,'info'); } }
+CHARS.lindsay={ name:'林賽', ver:'2.1下半', star:5, elem:'木', gender:'—', tags:'中毒/群體/輸出', color:'#84cc16',
   hp:1000, atk:125, def:55, cr:.15, cd:.6,
   passives:[
     ['蔓延','每回合開始給全體敵人一層中毒（持續一回合）。攻擊帶有 2／4／6 層以上中毒的敵人時，自身物理傷害 +10／20／35%。'],
     ['趁虛而入','林賽賦予敵人中毒時，自身爆傷 +35%，持續一回合。'] ],
   res:c=>`敵方中毒 ${E().map(e=>poisonN(e)).join('／')}`,
   dmgMod:(c,t,opt)=>{ if(t.isAlly||(opt.type||'phys')!=='phys') return 0; const n=poisonN(t); return n>=6?.35:n>=4?.2:n>=2?.1:0; },
-  turnStart(c){ E().forEach(e=>{ addPoison(e,1,1,c,true); if(e.lsMark){ e.lsMark=false; addPoison(e,1,2,c,true); } }); },
+  turnStart(c){ E().forEach(e=>{ addPoison(e,1,1,c,true); if(e.lsMark){ e.lsMark=false; addPoison(e,1,2,c,true); } });
+    if(c.crystal) E().forEach(e=>lsTangle(e,6)); },
+  async endTurn(c){ if(!c.crystal||!E().length) return;
+    log(`🌿 ${c.name}【瘋狂狂歡】自動釋放 ${SKILLS.lsS1.name}`); banner(`${c.name}・${SKILLS.lsS1.name}`,CHARS.lindsay.color,false);
+    c.castKey='lsS1'; vfxCast(c); anim(c,'lunge'); await wait(300);
+    c.casting='skill'; SKILLS.lsS1.use(c); c.casting=null; addUlt(c,1); render(); await wait(480); },
   skills:['lsS1','lsS2'], ult:'lsUlt',
   look:{hair:['#d9f99d','#365314'],eye:'#4d7c0f',outfit:'#1a2e05',trim:'#84cc16',accent:'#a3e635',short:true,
     front:`<path d="M86 60 q8 12 0 18 q-8 -6 0 -18z" fill="#a3e635" stroke="#365314"/><path d="M14 92 q6 -10 12 0" stroke="#84cc16" stroke-width="3" fill="none"/>`} };
 
 Object.assign(SKILLS,{
   lsS1:{ name:'大地踩踏', attack:true, desc:()=>`單體 攻擊×200% 物理傷害；敵人中毒超過 3／6 層時倍率 +25／50%。賦予一層中毒（持續兩回合）。`,
-    use(c){ const t=T(), n=poisonN(t); dealDamage(c,t,2.0+(n>6?.5:n>3?.25:0)); addPoison(t,1,2,c); } },
+    use(c){ const t=T(), n=poisonN(t); lsHit(c,t,2.0+(n>6?.5:n>3?.25:0)); addPoison(t,1,2,c); } },
   lsS2:{ name:'歡樂聚焦', attack:true, ultGain:1, desc:()=>`對兩名敵人 攻擊×180% 物理傷害；中毒超過 3／6 層時倍率 +15／30%。賦予一層中毒（持續兩回合），並額外獲得一點大招點。`,
-    use(c){ twoTargets().forEach(t=>{ const n=poisonN(t); dealDamage(c,t,1.8+(n>6?.3:n>3?.15:0)); addPoison(t,1,2,c); }); addUlt(c,1); } },
-  lsUlt:{ name:'不准離開', attack:true, desc:()=>`全體 攻擊×400% 物理傷害；中毒超過 3／6 層時倍率 +50／100%。之後結算敵方中毒層數（立即造成中毒傷害並清空），下一回合給被結算的敵人一層中毒（持續兩回合）。`,
-    use(c){ E().forEach(e=>{ const n=poisonN(e); dealDamage(c,e,4.0+(n>6?1:n>3?.5:0),{ult:true,label:'大招'}); });
-      E().forEach(e=>{ if(poisonN(e)){ poisonHit(e,'中毒結算'); e.poison=[]; e.lsMark=true; } }); } },
+    use(c){ twoTargets().forEach(t=>{ const n=poisonN(t); lsHit(c,t,1.8+(n>6?.3:n>3?.15:0)); addPoison(t,1,2,c); }); addUlt(c,1); } },
+  lsUlt:{ name:'不准離開', attack:true, desc:()=>`全體 攻擊×400% 物理傷害；中毒超過 3／6 層時倍率 +50／100%。之後結算敵方中毒層數（立即造成中毒傷害並清空；方赫的領域內不會清空），下一回合給被結算的敵人一層中毒（持續兩回合）。`,
+    use(c){ E().forEach(e=>{ const n=poisonN(e); lsHit(c,e,4.0+(n>6?1:n>3?.5:0),{ult:true,label:'大招'}); });
+      E().forEach(e=>{ if(!poisonN(e)) return; lsTangle(e,LS_TANGLE); if(poisonSettle(e)) e.lsMark=true; }); } },
 });
 
 ;
@@ -2316,7 +2345,7 @@ function horaceDice(){
 }
 const horaceSide=(ho,c)=>{ const i=allies.indexOf(ho), j=allies.indexOf(c); return j<i?'front':j>i?'back':null; };
 
-CHARS.horace={ name:'堀萊斯', ver:'2.8下半', star:5, elem:'—', gender:'男性', tags:'餘暉/輔助', color:'#fcd34d',
+CHARS.horace={ name:'堀萊斯', ver:'2.8下半', star:5, elem:'光', gender:'男性', tags:'餘暉/輔助', color:'#fcd34d',
   hp:1050, atk:110, def:60, cr:.15, cd:.6,
   passives:[
     ['不會隨機的骰子','我方餘暉疊到 6／13／20 層時，我方全體攻擊 +10／22／40%（當回合）。餘暉每打到第 3 的倍數發時穿透 +50%。<br>堀萊斯在場時也會開啟餘暉：我方共用的獨立輸出，我方回合結束時每一點打一次 全隊平均攻擊×95%。'],
@@ -2645,7 +2674,7 @@ fnCardNames('mxC','moss');
 
 ;
 'use strict';
-// 茉莉花（3.1下半）位移副 C。屬性、性別未定，先填無屬性
+// 茉莉花（3.1下半）位移副 C。性別未定
 // 站位、核石與閃電石在 js/systems/shift.js（state.bolts：各位置的核石中有幾顆是閃電石）
 const JS_TIER=[[12,.4],[8,.25],[4,.15]];
 const jsTier=c=>(JS_TIER.find(([n])=>c.jsTotal>=n)||[0,0])[1];
@@ -2653,7 +2682,7 @@ function jsPower(c){ const k=jsTier(c); if(!k) return;
   aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='jsPhys'); if(b) b.mods={physDmg:k}; else addBuff(a,{key:'jsPhys',name:'換位',turns:9999,good:true,dispellable:false,mods:{physDmg:k}}); });
   if(k>c.jsLv){ c.jsLv=k; log(`⚡ ${c.name} 我方累積位移 ${c.jsTotal} 次：全隊物理傷害 +${pct(k)}`); } }
 
-CHARS.jasmine={ name:'茉莉花', ver:'3.1下半', star:5, elem:'—', gender:'未定', tags:'位移/副輸出', color:'#f2e58a',
+CHARS.jasmine={ name:'茉莉花', ver:'3.1下半', star:5, elem:'土', gender:'未定', tags:'位移/副輸出', color:'#f2e58a',
   hp:980, atk:122, def:48, cr:.15, cd:.6, shifter:true,
   passives:[
     ['閃電石','每回合開始把場上兩顆核石改寫成閃電石（只改種類，數量不變）。拾取到閃電石的隊友技能傷害 +35%（兩回合）。'],
@@ -3315,11 +3344,60 @@ if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
 
 ;
 'use strict';
+// 雨書欣（3.6上半）木系 女性・中毒／治療／輔助（使用者的設計；基礎數值與武器由 Claude 補）
+// 百草 a.yxGrass（最多 2 層）：回合結束消耗一層、生命被打到 40% 以下立刻消耗一層，各回復 雨書欣最大生命×40%；
+//   致命傷時消耗全部層數擋下，回復量減半（每層 20%）
+// 藥草學 a.yxHerb（最多 1 層）：前一回合受過百草治療的人，回合開始獲得；下一次攻擊敵人時轉成那名敵人的毒草
+// 毒草 e.yxWeed（最多 4 層、不可清除）：每層在回合結束額外結算 5% 中毒（不消耗中毒），受到的真實傷害 +5%
+// 中毒加成走 mods.poisonDmg／poisonCd（v16.js poisonHit）
+const YX_GRASS=2, YX_WEED=4;
+const yxIn=()=>allies.find(a=>a.id==='yushuxin');
+function yxCure(t,n,k,why){
+  const c=yxIn(); if(!c||!t.alive) return;
+  t.yxGrass-=n; t.yxHealed=true; log(`🌿 ${t.name}【百草】${why}（剩 ${t.yxGrass} 層）`);
+  heal(c,t,c.maxHp*.4*n*k);
+}
+// 失去生命後低於 40%（v23.js hpLost）；血量歸零的情況交給 yxSave
+function yxLow(t){ if(t.yxGrass>0&&t.hp>0&&t.hp<t.maxHp*.4) yxCure(t,1,1,'生命低於 40%'); }
+// 致命傷（core.js、v16.js 的倒下判定）
+function yxSave(t){ if(!(t.yxGrass>0)||!yxIn()) return false; t.hp=1; floatText(t,'百草護命','info'); yxCure(t,t.yxGrass,.5,'擋下致命傷'); return true; }
+// 解毒：從下回合起三回合，行動點 +1、每人可以行動三次
+const yxDetox=()=>{ const c=findAlly('yushuxin'); return !!c&&state.turn>=c.yxFrom&&state.turn<=c.yxTo; };
+
+CHARS.yushuxin={ name:'雨書欣', ver:'3.6上半', star:5, elem:'木', gender:'女性', tags:'中毒/治療/輔助', color:'#4fb477',
+  hp:1150, atk:105, def:58, cr:.1, cd:.5,
+  passives:[
+    ['藥草醫學','施放技能1 時，我方每人獲得兩層「百草」（最多兩層）。回合結束時，或生命低於 40% 時，消耗一層回復 雨書欣最大生命×40%。受到致命傷時立刻消耗所有百草擋下，但回復量減半。'],
+    ['草毒一體','受過百草治療的人，下回合開始獲得一層「藥草學」（最多一層）。攻擊敵人時消耗，轉成敵人身上不可清除的「毒草」（單一敵人最多四層）：每層在回合結束額外結算 5% 中毒（不消耗中毒），並使牠受到的真實傷害（包含中毒）+5%。'] ],
+  init:c=>{ c.yxFrom=0; c.yxTo=0; },
+  res:c=>`百草 ${allies.map(a=>a.alive?a.yxGrass||0:'—').join('／')}・毒草 ${E().map(e=>e.yxWeed||0).join('／')}${c.yxTo>state.turn||yxDetox()?`・解毒 ${yxDetox()?c.yxTo-state.turn+1:'下回合'}`:''}`,
+  turnStart(c){ aliveAllies().forEach(a=>{ if(!a.yxHealed) return; a.yxHealed=false; if(!a.yxHerb){ a.yxHerb=1; floatText(a,'藥草學','info'); } }); },
+  onDamage(self,src,tgt,info){ if(info.dot||!src.yxHerb||tgt.isAlly||!tgt.alive||(tgt.yxWeed||0)>=YX_WEED) return;
+    src.yxHerb=0; tgt.yxWeed=(tgt.yxWeed||0)+1; noteDebuff(tgt); floatText(tgt,`毒草 ${tgt.yxWeed}`,'info'); log(`🌱 ${src.name} 的藥草學轉成 ${tgt.name} 的毒草（${tgt.yxWeed}/${YX_WEED}）`); },
+  roundEnd(){ aliveAllies().forEach(a=>{ if(a.yxGrass>0) yxCure(a,1,1,'回合結束'); }); },
+  skills:['yxS1','yxS2'], ult:'yxUlt',
+  look:{hair:['#a7d7b5','#1f5136'],eye:'#2f855a',outfit:'#f3faf4',trim:'#4fb477',accent:'#d9a6e8',
+    front:`<path d="M84 58 q12 6 6 20 q-14 -4 -6 -20z" fill="#7bcf96" stroke="#1f5136"/><path d="M16 90 q8 -10 14 2" stroke="#4fb477" stroke-width="3" fill="none"/>`} };
+
+Object.assign(SKILLS,{
+  yxS1:{ name:'萬草皆為藥', attack:true, desc:()=>'全體 攻擊×175% 物理傷害，賦予兩層中毒（持續兩回合）。我方中毒傷害 +15%、免傷 15%，持續兩回合。每人獲得兩層百草。',
+    use(c){ E().forEach(e=>{ dealDamage(c,e,1.75); addPoison(e,2,2,c); });
+      teamBuff({key:'yxS1',name:'草藥',turns:2,good:true,mods:{poisonDmg:.15,dr:.15}});
+      aliveAllies().forEach(a=>{ a.yxGrass=YX_GRASS; floatText(a,`百草 ${YX_GRASS}`,'info'); }); } },
+  yxS2:{ name:'解毒', desc:()=>'下回合開始，每回合行動點 +1，我方每人可以連續行動三次，持續三回合。',
+    use(c){ if(!yxDetox()) c.yxFrom=state.turn+1; c.yxTo=state.turn+3; floatText(c,'解毒','info'); log(`🍵 ${c.name}【解毒】到第 ${c.yxTo} 回合：行動點 +1，每人可以行動三次`); } },
+  yxUlt:{ name:'自然之力', attack:true, desc:()=>'全體 攻擊×600% 物理傷害，並立刻結算敵方中毒（方赫的領域內不會消耗）。我方獲得「毒性理解」三回合：中毒傷害 +25%、中毒爆傷 +35%。',
+    use(c){ E().forEach(e=>dealDamage(c,e,6,{ult:true,label:'大招'})); E().forEach(e=>poisonSettle(e));
+      teamBuff({key:'yxUlt',name:'毒性理解',turns:3,good:true,mods:{poisonDmg:.25,poisonCd:.35}}); } },
+});
+
+;
+'use strict';
 // 選角畫面的排列順序；新增角色時記得在這裡加上 id，並在 index.html 加上 <script>
 const CHAR_ORDER=['marugu','wenfu','baimo','mors','ussi','bard','morse','mary','mitalan','crow','marin','lody',
   'berlina','karl','tephe','dobalina','semira','sos','pearl','napo','disco','fangh','fur','lindsay','gauss','michiko',
   'flower','mandy','limobai','mibai','lolita','samik','mick','melanie','sarah',
-  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
+  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
 
 // 技能代號不能和別的角色重複，否則後載入的會蓋掉前面的（柏琳娜曾被貝兒蓋掉）
 (function(){ const own={}; CHAR_ORDER.forEach(id=>[...CHARS[id].skills,CHARS[id].ult].forEach(k=>{ if(own[k]) console.error(`技能代號重複：${k}（${own[k]}、${id}）`); if(!SKILLS[k]) console.error(`找不到技能：${k}（${id}）`); own[k]=id; })); })();
@@ -3466,6 +3544,8 @@ const WEAPONS={
     turn(c,p){ if(glowOn()){ const n=wpInt(2*p); wpSay(c,`餘暉 +${n}`); addGlow(n,c); } else addBuff(c,{key:'wpEgret',name:'拾光',turns:1,good:true,mods:{dmgPct:.12*p}}); }},
   coconette:{n:'保溫可可壺',m:'hp',s:'skillDmg',r:'dmgPct',fx:'保溫',t:p=>`每回合開始為我方獲得 ${wpInt(4*p)} 層薪火；隊伍裡沒有薪火角色時，改成自己技能傷害 +${wpPct(.12*p)}（一回合）。`,
     turn(c,p){ const f=fireChars().find(a=>a.alive); if(f){ wpSay(c,'薪火'); cocoFire(f,wpInt(4*p),'保溫可可壺'); } else addBuff(c,{key:'wpCoco',name:'保溫',turns:1,good:true,mods:{skillDmg:.12*p}}); }},
+  yushuxin:{n:'百草藥杵',m:'hp',s:'healPct',r:'dotDmg',fx:'研磨',t:p=>`自己每回合第一次施放技能後，敵方全體獲得 ${wpInt(1.5*p)} 層中毒，持續兩回合。`,
+    cast(c,p,q,sk,ult){ if(ult||!E().length||!wpLim(c,'a')) return; wpSay(c,'全體中毒'); E().forEach(e=>addPoison(e,wpInt(1.5*p),2,c)); }},
   cotton:{n:'織夢紡錘',m:'hp',s:'dmgPct',r:'critDmg',fx:'織網',t:p=>`每回合開始，我方護盾最少的隊友獲得 攻擊×${wpPct(.6*p)} 的護盾。`,
     turn(c,p){ const t=aliveAllies().sort((a,b)=>(a.shield||0)-(b.shield||0))[0]; if(!t) return; wpSay(c,t.name); giveShield(t,stat(c,'atk')*.6*p); }},
   lucis:{n:'女武神之槍',m:'atk',s:'critDmg',r:'pen',fx:'榮光',t:p=>`我方每消耗 3 點能量，自己攻擊力 +${wpPct(.02*p)}，最多 15 層（整場）。`,
@@ -4124,7 +4204,7 @@ async function startPlayerTurn(advance=true){
   if(state.phase==='over') return;
   if(advance) state.turn++;
   const mb=findAlly('mibai');
-  state.phase='start'; state.ap=TEAM_AP+(mb&&mb.atmo>=30?1:0)+shiftAP()+mazeAP(); rollIntent(); state.turnAP=state.ap; state.plan=[];
+  state.phase='start'; state.ap=TEAM_AP+(mb&&mb.atmo>=30?1:0)+(yxDetox()?1:0)+shiftAP()+mazeAP(); rollIntent(); state.turnAP=state.ap; state.plan=[];
   state.lostTurn=0; state.glowCapBonus=0;
   if(mb&&mb.atmo>=30) log('🎨 米白油畫【藝術氣氛】本回合額外 +1 行動點');
   state.lastActor=null;

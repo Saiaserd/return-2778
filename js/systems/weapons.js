@@ -63,6 +63,8 @@ const WEAPONS={
     turn(c,p){ if(glowOn()){ const n=wpInt(2*p); wpSay(c,`餘暉 +${n}`); addGlow(n,c); } else addBuff(c,{key:'wpEgret',name:'拾光',turns:1,good:true,mods:{dmgPct:.12*p}}); }},
   coconette:{n:'保溫可可壺',m:'hp',s:'skillDmg',r:'dmgPct',fx:'保溫',t:p=>`每回合開始為我方獲得 ${wpInt(4*p)} 層薪火；隊伍裡沒有薪火角色時，改成自己技能傷害 +${wpPct(.12*p)}（一回合）。`,
     turn(c,p){ const f=fireChars().find(a=>a.alive); if(f){ wpSay(c,'薪火'); cocoFire(f,wpInt(4*p),'保溫可可壺'); } else addBuff(c,{key:'wpCoco',name:'保溫',turns:1,good:true,mods:{skillDmg:.12*p}}); }},
+  yushuxin:{n:'百草藥杵',m:'hp',s:'healPct',r:'dotDmg',fx:'研磨',t:p=>`自己每回合第一次施放技能後，敵方全體獲得 ${wpInt(1.5*p)} 層中毒，持續兩回合。`,
+    cast(c,p,q,sk,ult){ if(ult||!E().length||!wpLim(c,'a')) return; wpSay(c,'全體中毒'); E().forEach(e=>addPoison(e,wpInt(1.5*p),2,c)); }},
   cotton:{n:'織夢紡錘',m:'hp',s:'dmgPct',r:'critDmg',fx:'織網',t:p=>`每回合開始，我方護盾最少的隊友獲得 攻擊×${wpPct(.6*p)} 的護盾。`,
     turn(c,p){ const t=aliveAllies().sort((a,b)=>(a.shield||0)-(b.shield||0))[0]; if(!t) return; wpSay(c,t.name); giveShield(t,stat(c,'atk')*.6*p); }},
   lucis:{n:'女武神之槍',m:'atk',s:'critDmg',r:'pen',fx:'榮光',t:p=>`我方每消耗 3 點能量，自己攻擊力 +${wpPct(.02*p)}，最多 15 層（整場）。`,

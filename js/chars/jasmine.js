@@ -1,5 +1,5 @@
 'use strict';
-// 茉莉花（3.1下半）位移副 C。屬性、性別未定，先填無屬性
+// 茉莉花（3.1下半）位移副 C。性別未定
 // 站位、核石與閃電石在 js/systems/shift.js（state.bolts：各位置的核石中有幾顆是閃電石）
 const JS_TIER=[[12,.4],[8,.25],[4,.15]];
 const jsTier=c=>(JS_TIER.find(([n])=>c.jsTotal>=n)||[0,0])[1];
@@ -7,7 +7,7 @@ function jsPower(c){ const k=jsTier(c); if(!k) return;
   aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='jsPhys'); if(b) b.mods={physDmg:k}; else addBuff(a,{key:'jsPhys',name:'換位',turns:9999,good:true,dispellable:false,mods:{physDmg:k}}); });
   if(k>c.jsLv){ c.jsLv=k; log(`⚡ ${c.name} 我方累積位移 ${c.jsTotal} 次：全隊物理傷害 +${pct(k)}`); } }
 
-CHARS.jasmine={ name:'茉莉花', ver:'3.1下半', star:5, elem:'—', gender:'未定', tags:'位移/副輸出', color:'#f2e58a',
+CHARS.jasmine={ name:'茉莉花', ver:'3.1下半', star:5, elem:'土', gender:'未定', tags:'位移/副輸出', color:'#f2e58a',
   hp:980, atk:122, def:48, cr:.15, cd:.6, shifter:true,
   passives:[
     ['閃電石','每回合開始把場上兩顆核石改寫成閃電石（只改種類，數量不變）。拾取到閃電石的隊友技能傷害 +35%（兩回合）。'],

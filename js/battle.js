@@ -169,7 +169,7 @@ async function startPlayerTurn(advance=true){
   if(state.phase==='over') return;
   if(advance) state.turn++;
   const mb=findAlly('mibai');
-  state.phase='start'; state.ap=TEAM_AP+(mb&&mb.atmo>=30?1:0)+shiftAP()+mazeAP(); rollIntent(); state.turnAP=state.ap; state.plan=[];
+  state.phase='start'; state.ap=TEAM_AP+(mb&&mb.atmo>=30?1:0)+(yxDetox()?1:0)+shiftAP()+mazeAP(); rollIntent(); state.turnAP=state.ap; state.plan=[];
   state.lostTurn=0; state.glowCapBonus=0;
   if(mb&&mb.atmo>=30) log('🎨 米白油畫【藝術氣氛】本回合額外 +1 行動點');
   state.lastActor=null;

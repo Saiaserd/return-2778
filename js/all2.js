@@ -11835,6 +11835,10 @@ function buffHtml(u){
     + (u.gemGuard?`<span class="bf good">護身<i>${u.gemGuard}</i></span>`:'')
     + (!u.isAlly&&u.burn?`<span class="bf bad">燃燒<i>${u.burn}</i></span>`:'')
     + (!u.isAlly&&poisonN(u)?`<span class="bf bad">中毒<i>${poisonN(u)}</i></span>`:'')
+    + (u.lsTangle?`<span class="bf bad">纏繞<i>${u.lsTangle}</i></span>`:'')
+    + (u.yxWeed?`<span class="bf bad">毒草<i>${u.yxWeed}</i></span>`:'')
+    + (u.yxGrass?`<span class="bf good">百草<i>${u.yxGrass}</i></span>`:'')
+    + (u.yxHerb?'<span class="bf good">藥草學</span>':'')
     + (!u.isAlly&&u.tree!=null&&u.tree>0?`<span class="bf bad">${TREE[u.tree]}</span>`:'')
     + (u.charm?`<span class="bf bad">魅惑<i>${u.charm}</i></span>`:'')
     + (u.stun?'<span class="bf bad">控制</span>':'')
@@ -12216,7 +12220,7 @@ $('tStart').onclick=()=>showLobby();
 $('tRules').onclick=()=>$('rules').classList.add('show');
 
 // ---------- 編隊 ----------
-const ELEMS=['全部','火','水','木','土','光','暗','—'];
+const ELEMS=['全部','火','水','木','土','光','暗'];
 function detailHtml(id){
   const d=CHARS[id];
   const sk=(k,label)=>`<div class="blk"><span class="k">${label}</span><b>${SKILLS[k].name}</b><p>${SKILLS[k].desc(null)}</p></div>`;

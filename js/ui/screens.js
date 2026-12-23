@@ -21,7 +21,7 @@ $('tStart').onclick=()=>showLobby();
 $('tRules').onclick=()=>$('rules').classList.add('show');
 
 // ---------- 編隊 ----------
-const ELEMS=['全部','火','水','木','土','光','暗','—'];
+const ELEMS=['全部','火','水','木','土','光','暗'];
 function detailHtml(id){
   const d=CHARS[id];
   const sk=(k,label)=>`<div class="blk"><span class="k">${label}</span><b>${SKILLS[k].name}</b><p>${SKILLS[k].desc(null)}</p></div>`;

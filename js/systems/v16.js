@@ -80,14 +80,23 @@ function addPoison(e,n,turns,src,quiet){
   if(!e||!e.alive||n<=0) return;
   e.poison.push({n,t:turns}); if(!quiet) floatText(e,`☠+${n}`,'info'); noteDebuff(e);
   if(src&&src.id==='lindsay') addBuff(src,{key:'lsCd',name:'趁虛',turns:1,good:true,mods:{critDmg:.35}});
+  if(src&&src.id==='lindsay'&&src.crystal) addBuff(src,{key:'lsSick',name:'百病纏身',turns:1,good:true});
 }
-const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||aliveAllies()[0];
-function poisonHit(e,label){
-  const n=poisonN(e), s=poisonSrc(); if(!n||!s||!e.alive) return;
-  dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),dmgBonus:state.fangDomain>0?.15:0,label:label||`中毒×${n}`});
+const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||aliveAllies()[0];
+// frac：只結算一部分中毒（纏繞、毒草）
+function poisonHit(e,label,frac=1){
+  const n=poisonN(e)*frac, s=poisonSrc(); if(!n||!s||!e.alive) return;
+  dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd'),
+    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0),label:label||`中毒×${n}`});
+}
+// 立刻結算並清空中毒；方赫的領域內中毒被鎖定，只結算、不清空
+function poisonSettle(e){
+  if(!poisonN(e)) return false;
+  poisonHit(e,'中毒結算'); if(!(state.fangDomain>0)) e.poison=[];
+  return true;
 }
 function poisonTick(){
-  E().forEach(e=>poisonHit(e));
+  E().forEach(e=>{ poisonHit(e); lsTangle(e,10); if(e.yxWeed) poisonHit(e,`毒草×${e.yxWeed}`,.05*e.yxWeed); });
   if(state.fangDomain>0) return;                 // 方赫領域：中毒持續回合被鎖定
   enemies.forEach(e=>{ e.poison.forEach(p=>p.t--); e.poison=e.poison.filter(p=>p.t>0); });
 }
@@ -121,7 +130,7 @@ function allyDR(t){
 function takeOnBerlina(b,amt){
   let r=amt; if(b.shield>0){ const s=Math.min(b.shield,r); b.shield-=s; r-=s; }
   const hb=b.hp; b.hp=Math.max(0,b.hp-r); b.taken=(b.taken||0)+amt; blRec(b,amt); hpLost(b,hb-b.hp,true,false); floatText(b,'⇢'+amt,'counter'); log(`🫂 柏琳娜【移情】代為承受 ${amt}`);
-  if(b.hp<=0&&!loGhostSave(b)){ b.alive=false; b.buffs=[]; b.shield=0; log(`✖ ${b.name} 倒下了`); allyDown(b); }
+  if(b.hp<=0&&!yxSave(b)&&!loGhostSave(b)){ b.alive=false; b.buffs=[]; b.shield=0; log(`✖ ${b.name} 倒下了`); allyDown(b); }
 }
 function furCr(u,k){
   if(!state.furOn||!u.isAlly||!u.shield) return 0;

@@ -88,6 +88,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(skillHit) bonus+=mod(src,'skillDmg');
     if(opt.counter) bonus+=mod(src,'counterDmg')+marinResolve();
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
+    if(opt.trueDmg&&tgt.yxWeed) bonus+=.05*tgt.yxWeed;   // 雨書欣【毒草】
     if(opt.chase) bonus+=mod(src,'chaseDmg')+tmod('chaseTaken');   // chaseTaken：貝兒【重擔】
     if(opt.ult||opt.ultLike) bonus+=mod(src,'ultDmg')+teamUltDmg()+dmUltOver(src);   // ultLike：索斯技能視作大招
     if(!opt.dot&&src.vision>0) bonus+=.25;
@@ -130,7 +131,7 @@ function dealDamage(src,tgt,mult,opt={}){
   if(src.isAlly&&!tgt.isAlly){ src.stats.dealt=(src.stats.dealt||0)+(dmg-moved); }
   else if(src.isGlow&&!tgt.isAlly){ state.glowDealt=(state.glowDealt||0)+dmg; }   // 餘暉另外統計
   else if(!src.isAlly&&tgt.isAlly){ tgt.stats.taken=(tgt.stats.taken||0)+dmg; }
-  if(tgt.hp<=0&&!(tgt.isAlly&&loGhostSave(tgt))){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; killed=true; log(`✖ ${tgt.name} 倒下了`); vfxDeath(tgt); if(tgt.isAlly&&(allyDown(tgt)||(typeof mazeRevive==='function'&&mazeRevive(tgt)))) killed=false; if(!tgt.isAlly&&typeof berylDeath==='function') berylDeath(tgt); }
+  if(tgt.hp<=0&&!(tgt.isAlly&&(yxSave(tgt)||loGhostSave(tgt)))){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; killed=true; log(`✖ ${tgt.name} 倒下了`); vfxDeath(tgt); if(tgt.isAlly&&(allyDown(tgt)||(typeof mazeRevive==='function'&&mazeRevive(tgt)))) killed=false; if(!tgt.isAlly&&typeof berylDeath==='function') berylDeath(tgt); }
   if(src.isAlly&&!tgt.isAlly&&!opt.dot&&tgt.alive){
     if(tgt.extract>0){ tgt.extract--; addUlt(src,1); floatText(src,'萃取 大招 +1','info'); }
     if(src.halo>0){ src.halo--; addBurn(tgt,1,src); }
