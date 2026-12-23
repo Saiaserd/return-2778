@@ -35,7 +35,7 @@ function projection(){
     const s=pj.get(p.c);
     if(p.kind==='ult'&&bad<0&&s.ult<ultCost(p.c)) bad=i;   // 大招點不夠了（序列被往後推）
     if(p.free==='first') s.free=true; else if(p.free==='next') s.freeNext=false; else if(!p.free) ap--;   // copy：可可妮特的複製品，不耗行動、不給大招點
-    if(p.kind==='ult'){ if(!SKILLS[p.c.ultKey].keepUlt) s.ult-=ultCost(p.c); s.ulted=true; if(p.c.ultKey==='soUlt') s.heat=true; if(p.c.ultKey==='miUlt') s.emp=true; }
+    if(p.kind==='ult'){ if(SKILLS[p.c.ultKey].drain) s.ult=0; else if(!SKILLS[p.c.ultKey].keepUlt) s.ult-=ultCost(p.c); s.ulted=true; if(p.c.ultKey==='soUlt') s.heat=true; if(p.c.ultKey==='miUlt') s.emp=true; }
     else { const sk=SKILLS[p.key]; const cp=p.free==='copy'; if(!sk.energy&&!sk.noAct&&!cp) s.acts++; if(!sk.noUlt&&!cp) s.ult=Math.min(ultCap(p.c),s.ult+1+(sk.ultGain||0)); if(sk.proj) sk.proj(s,p); if(p.key==='miS2'&&!s.emp) s.sleep=true; if(p.key==='mbS1') s.freeNext=true; }
     if(i===lastE) seq();
   }

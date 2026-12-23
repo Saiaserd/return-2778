@@ -79,7 +79,7 @@ function dealDamage(src,tgt,mult,opt={}){
   const crit=!opt.noCrit&&(opt.forceCrit||Math.random()<stat(src,'critRate')+(opt.critRateBonus||0)+mod(tgt,'critResDown')+tm.cr);
   const base=opt.base!=null?opt.base:stat(src,'atk');
   let dmg=base*mult*(skillHit&&src.tempMult?src.tempMult:1);
-  if(crit) dmg*=1+stat(src,'critDmg')+(opt.critDmgBonus||0)+tm.cd;
+  if(crit) dmg*=1+stat(src,'critDmg')+(opt.critDmgBonus||0)+tm.cd+(opt.ult||opt.ultLike?mod(src,'ultCd'):0);
   const tmod=k=>opt.ignoreBuffs?tgt.buffs.reduce((s,b)=>s+(!b.good&&b.mods&&b.mods[k]||0),0):mod(tgt,k);
   let bonus=(opt.dmgBonus||0)+mod(src,'dmgPct')+(src.permDmg||0)+tmod('dmgTaken');
   if(src.isAlly){
@@ -90,7 +90,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
     if(opt.trueDmg&&tgt.yxWeed) bonus+=.05*tgt.yxWeed;   // 雨書欣【毒草】
     if(opt.chase) bonus+=mod(src,'chaseDmg')+tmod('chaseTaken');   // chaseTaken：貝兒【重擔】
-    if(opt.ult||opt.ultLike) bonus+=mod(src,'ultDmg')+teamUltDmg()+dmUltOver(src);   // ultLike：索斯技能視作大招
+    if(opt.ult||opt.ultLike) bonus+=mod(src,'ultDmg')+tmod('ultTaken')+teamUltDmg()+dmUltOver(src);   // ultLike：索斯技能視作大招
     if(!opt.dot&&src.vision>0) bonus+=.25;
     if(!opt.dot&&src.secret>0) bonus+=.35;
     const dc=findAlly('disco'); if(dc&&(skillHit||opt.chase)) bonus+=discoNight(dc);

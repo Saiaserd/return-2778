@@ -79,7 +79,7 @@ function dealDamage(src,tgt,mult,opt={}){
   const crit=!opt.noCrit&&(opt.forceCrit||Math.random()<stat(src,'critRate')+(opt.critRateBonus||0)+mod(tgt,'critResDown')+tm.cr);
   const base=opt.base!=null?opt.base:stat(src,'atk');
   let dmg=base*mult*(skillHit&&src.tempMult?src.tempMult:1);
-  if(crit) dmg*=1+stat(src,'critDmg')+(opt.critDmgBonus||0)+tm.cd;
+  if(crit) dmg*=1+stat(src,'critDmg')+(opt.critDmgBonus||0)+tm.cd+(opt.ult||opt.ultLike?mod(src,'ultCd'):0);
   const tmod=k=>opt.ignoreBuffs?tgt.buffs.reduce((s,b)=>s+(!b.good&&b.mods&&b.mods[k]||0),0):mod(tgt,k);
   let bonus=(opt.dmgBonus||0)+mod(src,'dmgPct')+(src.permDmg||0)+tmod('dmgTaken');
   if(src.isAlly){
@@ -90,7 +90,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
     if(opt.trueDmg&&tgt.yxWeed) bonus+=.05*tgt.yxWeed;   // 雨書欣【毒草】
     if(opt.chase) bonus+=mod(src,'chaseDmg')+tmod('chaseTaken');   // chaseTaken：貝兒【重擔】
-    if(opt.ult||opt.ultLike) bonus+=mod(src,'ultDmg')+teamUltDmg()+dmUltOver(src);   // ultLike：索斯技能視作大招
+    if(opt.ult||opt.ultLike) bonus+=mod(src,'ultDmg')+tmod('ultTaken')+teamUltDmg()+dmUltOver(src);   // ultLike：索斯技能視作大招
     if(!opt.dot&&src.vision>0) bonus+=.25;
     if(!opt.dot&&src.secret>0) bonus+=.35;
     const dc=findAlly('disco'); if(dc&&(skillHit||opt.chase)) bonus+=discoNight(dc);
@@ -543,13 +543,13 @@ function allyDown(t){
   return !!wpSave(t);   // 武器【陰陽鬼牌】
 }
 // ---------- 餘暉（梅蘭妮／晶化白沫） ----------
-const glowOn=()=>allies.some(a=>a.id==='melanie'||a.id==='horace'||a.id==='cotton'||a.id==='egret'||(a.id==='baimo'&&a.crystal));
-function glowCap(){ let cap=10; if(allies.some(a=>a.id==='melanie'&&hasBuff(a,'redeem'))) cap*=2; if(findAlly('horace')) cap+=5; if(findAlly('cotton')) cap+=5; cap+=state.glowCapBonus||0; return findAlly('egret')?Math.max(40,cap):cap; }   // 照鷺鷥【聚光成羽】上限變為 40；堀萊斯【保障機制】在場上限 +5
+const glowOn=()=>allies.some(a=>a.id==='melanie'||a.id==='horace'||a.id==='cotton'||a.id==='egret'||a.id==='agnes'||(a.id==='baimo'&&a.crystal));
+function glowCap(){ let cap=10; if(allies.some(a=>a.id==='melanie'&&hasBuff(a,'redeem'))) cap*=2; if(findAlly('horace')) cap+=5; if(findAlly('cotton')) cap+=5; cap+=state.glowCapBonus||0; return (findAlly('egret')?Math.max(40,cap):cap)+(agFeast()?10:0); }   // 照鷺鷥【聚光成羽】上限變為 40；堀萊斯【保障機制】在場上限 +5
 function addGlow(n,from){
   if(!glowOn()||n<=0) return;
-  const before=state.glow; state.glow=Math.min(glowCap(),state.glow+n);
+  const before=state.glow; state.glow=Math.min(glowCap(),state.glow+n); agStore(n-(state.glow-before),'餘暉溢出');
   if(state.glow>before&&from) floatText(from,`餘暉 +${state.glow-before}`,'info');
-  horaceDice();
+  horaceDice(); agLight();
 }
 async function glowFire(){
   const n=state.glow; if(!glowOn()||n<=0||!E().length) return;
@@ -570,28 +570,33 @@ async function glowFire(){
     const need=egNeed(eg), count=Math.min(egMax(eg),Math.floor(n/need)), sets=egSplit(count,need);
     for(let k=0;k<count&&E().length&&eg.alive;k++){
       const idx=Array.from({length:EG_SHOTS},(_,j)=>shots+j), avg=f=>idx.reduce((s,j)=>s+f(j),0)/EG_SHOTS;
-      const kinds=Object.keys(sets[k]), reso=kinds.find(e=>sets[k][e]>=5)||null, foes=E().slice();
-      const up=bonus+(reso?.3:0)+(egWinter(eg)?.1*kinds.length:0);
-      log(`🪶 ${eg.name}【聚光成羽】第 ${k+1}/${count} 道光羽${kinds.length?`（${kinds.map(e=>e+sets[k][e]).join(' ')}）`:''}${reso?`・${reso}屬性共鳴 +30%`:''}`);
+      const kinds=Object.keys(sets[k]), reso=kinds.find(e=>sets[k][e]>=egReso())||null, foes=E().slice();
+      const up=bonus+(reso?agFeast()?.5:.3:0)+(egWinter(eg)?.1*kinds.length:0);
+      log(`🪶 ${eg.name}【聚光成羽】第 ${k+1}/${count} 道光羽${kinds.length?`（${kinds.map(e=>e+sets[k][e]).join(' ')}）`:''}${reso?`・${reso}屬性共鳴`:''}`);
       if(typeof vfxOn==='function'&&vfxOn()) CHARFX.egret?.feather?.(eg,foes,{index:k,total:count,elems:kinds,resonance:reso});
-      foes.forEach(t=>{ const bal=hasBuff(t,'balance');
-        const r=dealDamage(eg,t,8.5*avg(grow),{base,glow:true,elem:reso,critRateBonus:hoUlt?.25:0,critDmgBonus:hoUlt?Math.max(0,stat(ho,'critDmg')-stat(eg,'critDmg')):0,pen:pen+avg(i=>pierce(i)?.5:0),dmgBonus:up,label:reso?`光羽・${reso}共鳴`:'光羽'});
+      foes.forEach(t=>{ const bal=hasBuff(t,'balance'), path=hasBuff(t,'agPath');
+        const r=dealDamage(eg,t,8.5*avg(grow),{base,glow:true,elem:reso,critRateBonus:hoUlt?.25:0,critDmgBonus:(hoUlt?Math.max(0,stat(ho,'critDmg')-stat(eg,'critDmg')):0)+(path?.4:0),pen:pen+avg(i=>pierce(i)?.5:0)+(path?.3:0),dmgBonus:up,label:reso?`光羽・${reso}共鳴`:'光羽'});
         if(bal&&r.dmg) E().filter(o=>o!==t&&hasBuff(o,'balance')).forEach(o=>rawDamage(eg,o,r.dmg*.65,'餘暉均衡')); });
       eg.feathers=(eg.feathers||0)+1; shots+=EG_SHOTS; left-=need;
+      const ag=agOn();
+      if(ag&&++ag.agFe%4===0&&E().length){ log(`🏮 ${ag.name}【引羽】追加一道殘羽`);
+        E().forEach(t=>{ const path=hasBuff(t,'agPath'); dealDamage(eg,t,4.25,{base,glow:true,pen:pen+(path?.3:0),critDmgBonus:path?.4:0,dmgBonus:bonus,label:'殘羽'}); }); }
       render(); await wait(450);
     }
   }
   for(let i=shots,z=shots+left;i<z&&E().length;i++){
     let t=(redeem&&state.glowLock&&state.glowLock.alive)?state.glowLock:pick(E());
     const third=pierce(i);   // 堀萊斯【不會隨機的骰子】第 3 的倍數發穿透 +50%
-    const r=dealDamage(src,t,.95*grow(i),{noCrit:!hoUlt,critRateBonus:hoUlt?.25:0,pen:pen+(third?.5:0),dmgBonus:bonus,label:third?'餘暉・穿透':'餘暉'});
+    const r=dealDamage(src,t,.95*grow(i),{noCrit:!hoUlt,critRateBonus:hoUlt?.25:0,critDmgBonus:hasBuff(t,'agPath')?.4:0,pen:pen+(third?.5:0)+(hasBuff(t,'agPath')?.3:0),dmgBonus:bonus,label:third?'餘暉・穿透':'餘暉'});
     shots++;
     if(hasBuff(t,'balance')&&r.dmg) E().filter(o=>o!==t&&hasBuff(o,'balance')).forEach(o=>rawDamage(src,o,r.dmg*.65,'餘暉均衡'));
     if(i%3===2){ render(); await wait(160); }
   }
+  const agc=agOn(); if(agc) agc.agElem=agTop()||agc.agElem;
   state.glowDye={};
   state.glow=mel&&hasBuff(mel,'shine')?Math.floor(n*.15):0;
   if(ho){ const back=Math.ceil(n*.1); state.glow=Math.min(glowCap(),state.glow+back); log(`🎲 ${ho.name}【保障機制】餘暉清空，返還 ${back} 點`); }
+  agStore(Math.round(n*.2),'留住餘暉');
   if(mel) mel.glowShots=(mel.glowShots||0)+shots;
   render(); await wait(300);
   if(eg) await flush();   // 光羽會觸發隊友的「造成傷害時」效果
@@ -3207,7 +3212,7 @@ if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
 const EG_SHOTS=10;   // 一道光羽視為幾發
 const egOn=()=>findAlly('egret');
 const egWinter=c=>hasBuff(c,'egWinter');
-const egNeed=c=>egWinter(c)?8:10, egMax=c=>egWinter(c)?5:4;
+const egNeed=c=>egWinter(c)?8:10, egMax=c=>(egWinter(c)?5:4)+(agFeast()?1:0), egReso=()=>agFeast()?3:5;   // 伊格妮絲【萬羽歸燈】
 const egDyed=()=>Object.values(state.glowDye||{}).reduce((s,n)=>s+n,0);
 function egDye(elem,n){
   if(!elem||elem==='—') return 0;
@@ -3218,7 +3223,7 @@ function egDye(elem,n){
 function egSplit(count,need){
   const left={...(state.glowDye||{})}, out=Array.from({length:count},()=>({})), size=f=>Object.values(f).reduce((s,n)=>s+n,0);
   const top=()=>Object.keys(left).filter(k=>left[k]>0).sort((a,b)=>left[b]-left[a]);
-  out.forEach(f=>{ const k=top()[0]; if(k&&left[k]>=5){ f[k]=5; left[k]-=5; } });
+  out.forEach(f=>{ const k=top()[0], r=egReso(); if(k&&left[k]>=r){ f[k]=r; left[k]-=r; } });
   for(let moved=true;moved;){ moved=false;
     out.forEach(f=>{ if(size(f)>=need) return; const ks=top(), k=ks.find(x=>!f[x])||ks[0]; if(!k) return; f[k]=(f[k]||0)+1; left[k]--; moved=true; }); }
   return out;
@@ -3229,7 +3234,7 @@ function egSplit(count,need){
     const r=base(src,tgt,mult,opt);
     if(src&&src.isAlly&&tgt&&!tgt.isAlly&&r.dmg&&!opt.dot&&!opt.extra&&!opt.glow&&!src.egMark&&egOn()){
       src.egMark=true; queueMicrotask(()=>{ src.egMark=false; });
-      egDye(src.elem,1);
+      egDye(src.elem,hasBuff(src,'agLamp')?3:1);
     }
     return r;
   }; })();
@@ -3395,11 +3400,176 @@ Object.assign(SKILLS,{
 
 ;
 'use strict';
+// 克拉拉（3.6下半）水系 女性・大招／副C／輔助（Claude 設計，機制參考《重返未來：1999》虛構集與她的狂想）
+// 樂譜：隊友放大招時累積，單體大招 → 獨奏 clSolo、其餘 → 合奏 clEns；每消耗 1 點大招點 1 層，免費大招固定 2 層，各最多 20 層
+// 安可曲 clCard：特殊卡，不耗行動點，讓大招點最高的隊友立刻免費放一次大招（層數以大招所需點數 ×2 計）
+const CL_MAX=20;
+const clOn=()=>findAlly('clara');
+const clSingle=u=>{ let t=''; try{ t=String(SKILLS[u.ultKey].desc(u)); }catch(e){} return /單體/.test(t); };
+function clAdd(c,solo,n){ const k=solo?'clSolo':'clEns', b=c[k]; c[k]=Math.min(CL_MAX,b+n); if(c[k]>b) floatText(c,`${solo?'獨奏':'合奏'} +${c[k]-b}`,'info'); }
+// 安可曲的對象：不能是自己、睡著的人、不吃大招點或會自動施放的大招
+const clMate=c=>aliveAllies().filter(a=>a!==c&&!a.sleep&&!CHARS[a.id].coreUlt&&!SKILLS[a.ultKey].auto&&!(a.id==='michiko'&&a.crystal)&&!(SKILLS[a.ultKey].noRecast&&SKILLS[a.ultKey].noRecast(a)))
+  .sort((a,b)=>b.ult/ultCost(b)-a.ult/ultCost(a)||stat(b,'atk')-stat(a,'atk'))[0];
+async function clEncore(c){
+  const u=clMate(c); if(!u||!c.clCard||state.phase!=='plan'||!E().length) return;
+  c.clCard=0; state.phase='exec'; state.acting=u; const key=u.castKey, ult=u.ult; u.castKey=u.ultKey; render();
+  const sk=SKILLS[u.ultKey];
+  log(`🔔 ${c.name}【安可曲】${u.name} 立刻釋放大招【${sk.name}】，不消耗大招點`);
+  try{
+    await playUltCast(u,sk);
+    if(u.id==='arthur') u.arFree=true;
+    c.clEnc=true; u.casting='ult'; sk.use(u); u.casting=null; u.arFree=false; if(u.ult<ult) u.ult=ult;
+    hook('onCast',u,sk,true,true); render(); await wait((CHARFX[u.id]?.ultRecovery)||480); await flush();
+  }finally{ c.clEnc=false; u.casting=null; u.arFree=false; u.castKey=key; state.acting=null; }
+  if(!E().length) return waveCleared();
+  state.phase='plan'; fixPlan(); render();
+}
+if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
+  ok:()=>{ const c=clOn(); return !!c&&c.clCard>0&&state.phase==='plan'&&!!clMate(c); },
+  html:()=>`<button class="card spcard" title="不耗行動點，隊友立刻免費放大招"><span class="spgem"></span><b>安可曲</b><small>${clMate(clOn()).name}・大招</small><em>特殊</em></button>`,
+  use:()=>{ const c=clOn(); if(c) clEncore(c); } });
+
+CHARS.clara={ name:'克拉拉', ver:'3.6下半', star:5, elem:'水', gender:'女性', tags:'大招/副C/輔助', color:'#5aa9e6',
+  hp:1000, atk:120, def:52, cr:.15, cd:.6, ultMax:8,
+  passives:[
+    ['自動演奏','大招點上限變為 8，入場獲得三點大招點與一張「安可曲」。隊友放單體大招時獲得獨奏、放其他大招時獲得合奏：每消耗 1 點大招點獲得一層，免費的大招固定兩層，各最多 20 層。隊友每放一次大招，自身大招點 +1（每回合最多四點）。<br>安可曲（特殊卡，最多持有一張）：不耗行動點，讓大招點最高的隊友立刻放一次大招，不消耗他的大招點。這次獲得的樂譜加倍，自身大招點再 +1。'],
+    ['尾聲','一次大招消耗十層以上樂譜時，下回合開始獲得一張安可曲。每消耗一層，自身大招傷害 +1%，最多 +40%（整場）。'] ],
+  init:c=>{ Object.assign(c,{clSolo:0,clEns:0,clCard:1,clTail:false,clTale:0,clTurn:-1,clGot:0,clEnc:false}); c.ult=3; },
+  res:c=>`獨奏 ${c.clSolo}/20・合奏 ${c.clEns}/20・大招傷害 +${c.clTale}%${c.clCard?'・安可曲':c.clTail?'・下回合安可曲':''}`,
+  dmgMod:(c,t,opt)=>opt.ult?c.clTale*.01:0,
+  turnStart(c){ if(c.clTail){ c.clTail=false; c.clCard=1; floatText(c,'安可曲','info'); log(`🔔 ${c.name}【尾聲】獲得一張安可曲`); } },
+  onCast(self,user,sk,isUlt,passive){
+    if(!isUlt||user===self) return;
+    const enc=self.clEnc, n=enc?ultCost(user)*2:passive?2:Math.min(8,ultCost(user));
+    clAdd(self,clSingle(user),n); if(enc){ self.clEnc=false; addUlt(self,1); }
+    if(self.clTurn!==state.turn){ self.clTurn=state.turn; self.clGot=0; }
+    if(self.clGot<4){ self.clGot++; addUlt(self,1); }
+  },
+  skills:['clS1','clS2'], ult:'clUlt',
+  look:{hair:['#cfe6fb','#2c5f8a'],eye:'#2563eb',outfit:'#1e3a5f',trim:'#d9b46a',accent:'#5aa9e6',
+    front:`<path d="M84 62 q8 0 8 10 l2 6 h-20 l2 -6 q0 -10 8 -10z" fill="#d9b46a" stroke="#7a5a1e"/><circle cx="84" cy="81" r="2" fill="#7a5a1e"/>`} };
+
+Object.assign(SKILLS,{
+  clS1:{ name:'定音', attack:true, desc:()=>'單體 攻擊×200% 魔法傷害，目標受到的大招傷害 +15%，持續兩回合。指定一名隊友大招點 +1（沒指定時給攻擊最高的隊友）。',
+    use(c){ const t=T(); if(t){ dealDamage(c,t,2,{type:'magic'}); if(t.alive) addBuff(t,{key:'clNote',name:'定音',turns:2,good:false,mods:{ultTaken:.15}}); }
+      const o=aliveAllies().filter(a=>a!==c&&!CHARS[a.id].coreUlt), p=state.allyPick, u=p&&p!==c&&o.includes(p)?p:o.filter(a=>a.ult<ultCap(a)).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
+      addUlt(u,1); floatText(u,'大招點 +1','info'); } },
+  clS2:{ name:'編曲', desc:()=>'我方大招爆擊傷害 +25%，持續兩回合。敵人只有一名時獲得五層獨奏，否則獲得五層合奏。',
+    use(c){ teamBuff({key:'clScore',name:'編曲',turns:2,good:true,mods:{ultCd:.25}}); clAdd(c,E().length===1,5); } },
+  clUlt:{ name:'命運鐘樓', attack:true, drain:true, desc:c=>`消耗所有大招點：全體 攻擊×450% 魔法傷害，超過四點的部分每點倍率 +60%，滿八點時這份加成翻倍。再消耗所有樂譜：每層獨奏對目標追加 攻擊×45%，每層合奏對全體追加 攻擊×25%。${c?`（目前獨奏 ${c.clSolo}、合奏 ${c.clEns}）`:''}`,
+    use(c){ const x=c.ult, t=T(), s=c.clSolo, e=c.clEns, o={type:'magic',ult:true}; c.ult=0; c.clSolo=c.clEns=0;
+      E().forEach(u=>dealDamage(c,u,4.5+.6*x*(x>=4?2:1),{...o,label:x?`大招・${x+4} 點`:'大招'}));
+      if(e) E().forEach(u=>dealDamage(c,u,.25*e,{...o,label:`合奏×${e}`}));
+      const m=t&&t.alive?t:T(); if(s&&m) dealDamage(c,m,.45*s,{...o,label:`獨奏×${s}`});
+      c.clTale=Math.min(40,c.clTale+s+e); if(s+e>=10) c.clTail=true; } },
+});
+
+;
+'use strict';
+// 凱因（3.7上半）暗系 男性・位移／主C（Claude 設計）
+// 影子 c.kzS[站位]：離開前半站位留「刃影」、後半站位留「霧影」；我方行動結束時一起出手，兩種都有就追加「無月斬」
+// 夜步 c.kzN：累積取得的核石，5／10／15 顆解鎖三階。站位系統在 js/systems/shift.js
+const KZ_NEED=[5,10,15];
+const kzTier=c=>KZ_NEED.filter(n=>c.kzN>=n).length;
+const kzHalf=()=>allies.length<2?1:Math.ceil(allies.length/2);   // 站位 < kzHalf ＝ 前半
+const kzCount=c=>{ const h=kzHalf(); return [c.kzS.slice(0,h).reduce((a,b)=>a+b,0),c.kzS.slice(h).reduce((a,b)=>a+b,0)]; };
+function kzShadow(c,i){ const cap=kzTier(c)>=2?2:1; if(c.kzS[i]>=cap) return; c.kzS[i]++; floatText(c,i<kzHalf()?'刃影':'霧影','info'); }
+// 核石會從換位、隊友技能、武器進來，統一用差額計算
+function kzSync(c){ const n=coreOf(c); if(n>c.kzSeen){ const a=kzTier(c); c.kzN+=n-c.kzSeen; const b=kzTier(c); if(b>a){ floatText(c,`夜步 ${'ⅠⅡⅢ'[b-1]}`,'info'); log(`🌑 ${c.name}【夜步】累積 ${c.kzN} 顆核石，解鎖第 ${b} 階`); } } c.kzSeen=n; }
+function kzStrike(c,why){
+  const [a,b]=kzCount(c); if(!a&&!b||!E().length) return;
+  log(`🌑 ${c.name}【雙影】${why}：刃影 ${a}、霧影 ${b}`); c.kzS=[0,0,0,0];
+  const o={noCrit:kzTier(c)<1,dmgBonus:c.kzUp||0}, was=c.casting; c.casting='skill';
+  for(let i=0;i<b&&E().length;i++) E().forEach(e=>{ dealDamage(c,e,.9,{...o,label:'霧影'}); kzMist(e); });
+  for(let i=0;i<a&&E().length;i++) dealDamage(c,T(),1.8,{...o,label:'刃影'});
+  if(a&&b&&E().length) (kzTier(c)>=3?E():[T()]).forEach(e=>dealDamage(c,e,4,{dmgBonus:c.kzUp||0,label:'無月斬'}));
+  c.casting=was;
+}
+function kzMist(e){ if(!e.alive) return; const b=e.buffs.find(x=>x.key==='kzMist'), n=Math.min(3,(b?b.n:0)+1); if(b){ b.n=n; b.turns=2; b.mods={defPct:-.08*n}; } else addBuff(e,{key:'kzMist',name:'霧影',turns:2,good:false,n,mods:{defPct:-.08}}); }
+
+CHARS.cain={ name:'凱因', ver:'3.7上半', star:5, elem:'暗', gender:'男性', tags:'位移/主C/單體', color:'#7c6bb0',
+  hp:980, atk:132, def:48, cr:.18, cd:.65, shifter:true,
+  passives:[
+    ['雙影','自己離開一個站位時（被隊友擠動也算）在原地留下影子，每格最多一道：前半站位留「刃影」，後半站位留「霧影」。我方行動結束時影子一起出手：刃影 單體 攻擊×180%；霧影 群體 攻擊×90%，敵人防禦 -8%（兩回合，最多三層）。兩種影子都有時，追加「無月斬」：單體 攻擊×400%。皆為物理傷害。'],
+    ['夜步','累積取得 5／10／15 顆核石時依序解鎖（整場）：影子可以爆擊／每格可以留兩道影子／無月斬改為打全體。'] ],
+  init:c=>{ Object.assign(c,{kzS:[0,0,0,0],kzN:0,kzSeen:0,kzPos:0,kzUp:0,kzCut:0,kzAlt:0}); },
+  battleStart(c){ c.kzPos=lineIdx(c); },
+  res:c=>{ const [a,b]=kzCount(c); return `刃影 ${a}・霧影 ${b}・核石 ${coreOf(c)}・夜步 ${c.kzN}（${kzTier(c)} 階）${c.kzUp?`・影子傷害 +${Math.round(c.kzUp*100)}%`:''}${hasBuff(c,'kzNight')?`・無月之夜 ${c.kzCut}/8`:''}`; },
+  turnStart(c){ kzSync(c); c.kzUp=0; c.kzCut=0; },
+  onShift(c,moved){
+    if(moved.includes(c)){ kzShadow(c,c.kzPos); c.kzPos=lineIdx(c); } kzSync(c);
+    if(hasBuff(c,'kzNight')) moved.forEach(()=>{ if(c.kzCut>=8) return; c.kzCut++; react(()=>{ if(c.alive&&E().length) dealDamage(c,T(),1.2,{label:'無月之夜'}); }); });
+  },
+  endTurn(c){ kzSync(c); if(kzCount(c).some(Boolean)){ anim(c,'lunge'); banner(`${c.name}・雙影`,CHARS.cain.color,false); kzStrike(c,'一起出手'); } },
+  skills:['kzS1','kzS2'], ult:'kzUlt',
+  look:{hair:['#4b4660','#17141f'],eye:'#a78bfa',outfit:'#1b1826',trim:'#7c6bb0',accent:'#c4b5fd',short:true,
+    front:`<path d="M80 60 l4 26 l4 -26z" fill="#c4b5fd" stroke="#2e2a44"/><rect x="78" y="86" width="12" height="3" fill="#7c6bb0"/>`} };
+
+// 只有一個人出戰時沒辦法換位，改成施放技能就輪流留下兩種影子
+const kzAlone=c=>{ if(allies.length>1) return false; kzShadow(c,c.kzAlt); c.kzAlt^=1; return true; };
+Object.assign(SKILLS,{
+  kzS1:{ name:'斷影', attack:true, desc:()=>'自身向前一格（已在最前時繞到最後），單體 攻擊×210% 物理傷害。踩到自己留下的影子時吸收一道，倍率 +120%。',
+    use(c){ let m=2.1;
+      if(!kzAlone(c)&&shiftOn()){ if(lineIdx(c)>0) shiftMove(c,1); else shiftTo([...state.line.slice(1),c.id]);
+        const i=lineIdx(c); if(c.kzS[i]>0){ c.kzS[i]--; m+=1.2; floatText(c,'吸收影子','info'); } }
+      dealDamage(c,T(),m,{label:m>3?'吸收影子':''}); } },
+  kzS2:{ name:'替身', desc:()=>'和指定的隊友交換站位（沒指定時選最遠的隊友），兩人原本的位置都留下影子。消耗最多五顆核石，每顆使本回合影子與無月斬傷害 +15%。',
+    use(c){ if(!kzAlone(c)&&shiftOn()){ const i=lineIdx(c), p=state.allyPick, u=p&&p!==c&&p.alive?p:aliveAllies().filter(a=>a!==c).sort((a,b)=>Math.abs(lineIdx(b)-i)-Math.abs(lineIdx(a)-i))[0];
+        if(u){ const j=lineIdx(u), l=state.line.slice(); l[i]=u.id; l[j]=c.id; shiftTo(l); kzShadow(c,j); } }
+      kzSync(c); const n=Math.min(5,coreOf(c)); if(n){ addCore(c,-n); c.kzSeen=coreOf(c); c.kzUp=Math.min(.75,(c.kzUp||0)+n*.15); log(`🌑 ${c.name}【替身】消耗 ${n} 顆核石，影子傷害 +${Math.round(c.kzUp*100)}%`); } } },
+  kzUlt:{ name:'千影歸一', attack:true, desc:()=>'單體 攻擊×700% 物理傷害，並立刻引爆場上所有影子。之後兩回合「無月之夜」：我方每有一人位移，凱因立刻補一刀 攻擊×120%，每回合最多八刀。',
+    use(c){ dealDamage(c,T(),7,{ult:true,label:'大招'}); kzStrike(c,'引爆'); addBuff(c,{key:'kzNight',name:'無月之夜',turns:2,good:true,dispellable:false}); } },
+});
+
+;
+'use strict';
+// 伊格妮絲（3.7下半）火系 女性・餘暉／輔助，照鷺鷥的專屬搭檔（Claude 設計）
+// 燈油 c.agOil（最多 30）：溢出的餘暉（v23.js addGlow）＋每次打出餘暉的 20%（glowFire）；回合開始倒回最多 10 點並染色
+// 殘羽、照路、萬羽歸燈對光羽的影響在 js/systems/v23.js glowFire 與 js/chars/egret.js
+const AG_OIL=30, AG_STEPS=[[40,.45],[30,.3],[20,.2]];
+const agOn=()=>findAlly('agnes');
+const agFeast=()=>{ const c=agOn(); return !!c&&hasBuff(c,'agUlt'); };
+function agStore(n,why){ const c=agOn(); if(!c||n<=0) return; const b=c.agOil; c.agOil=Math.min(AG_OIL,b+n); if(c.agOil>b) log(`🏮 ${c.name}【長明燈】${why}，燈油 +${c.agOil-b}（${c.agOil}/${AG_OIL}）`); }
+const agTop=()=>Object.entries(state.glowDye||{}).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1])[0]?.[0];
+function agLight(){
+  const c=agOn(); if(!c) return; const hit=AG_STEPS.find(([n])=>state.glow>=n); if(!hit) return;
+  const cur=c.buffs.find(b=>b.key==='agLight'); if(cur&&cur.mods.atkPct>=hit[1]) return;
+  allies.forEach(a=>{ a.buffs=a.buffs.filter(b=>b.key!=='agLight'); });
+  teamBuff({key:'agLight',name:'引羽',turns:1,good:true,mods:{atkPct:hit[1]}});
+  log(`🏮 ${c.name}【引羽】餘暉達 ${hit[0]} 點：全隊攻擊 +${Math.round(hit[1]*100)}%`);
+}
+
+CHARS.agnes={ name:'伊格妮絲', ver:'3.7下半', star:5, elem:'火', gender:'女性', tags:'餘暉/輔助/增益', color:'#f2a65a',
+  hp:1040, atk:115, def:56, cr:.1, cd:.5,
+  passives:[
+    ['長明燈','溢出上限的餘暉，以及每次打出餘暉的 20%，存成「燈油」（最多 30 點）。每回合開始倒回最多 10 點餘暉，並染成上回合最多的屬性。<br>伊格妮絲在場時也會開啟餘暉：我方回合結束時每一點打一次 全隊平均攻擊×95%。'],
+    ['引羽','我方餘暉疊到 20／30／40 點時，我方全體攻擊 +20／30／45%（當回合）。照鷺鷥每打出四道光羽，追加一道「殘羽」：群體 攻擊×425% 物理傷害，算照鷺鷥的傷害。'] ],
+  init:c=>{ Object.assign(c,{agOil:0,agFe:0,agElem:null}); },
+  res:c=>`餘暉 ${state.glow||0}/${glowCap()}・燈油 ${c.agOil}/${AG_OIL}・殘羽 ${c.agFe%4}/4${hasBuff(c,'agUlt')?'・萬羽歸燈':''}`,
+  turnStart(c){ const n=Math.min(10,c.agOil,Math.max(0,glowCap()-(state.glow||0))); if(!n) return;
+    c.agOil-=n; addGlow(n,c); const el=c.agElem||c.elem; if(egOn()) egDye(el,n); log(`🏮 ${c.name}【長明燈】倒回 ${n} 點餘暉${egOn()?`，染成${el}屬性`:''}`); },
+  onCast(self,user,sk,isUlt){ if(!isUlt&&hasBuff(user,'agLamp')) addGlow(2,user); },
+  skills:['agS1','agS2'], ult:'agUlt',
+  look:{hair:['#fbe3c0','#b06a2c'],eye:'#ea8a2f',outfit:'#24344d',trim:'#f2a65a',accent:'#ffd9a0',
+    front:`<rect x="78" y="66" width="14" height="18" rx="4" fill="#ffd9a0" stroke="#8a4b16"/><path d="M85 70 q5 6 0 11 q-5 -5 0 -11z" fill="#f97316"/><path d="M80 66 q5 -7 10 0" stroke="#8a4b16" fill="none"/>`} };
+
+Object.assign(SKILLS,{
+  agS1:{ name:'點燈', free:()=>!!egOn(), desc:()=>'注入 6 點餘暉。指定一名隊友（沒指定時給照鷺鷥）持燈兩回合：攻擊時染色 1 → 3 點，每放一次技能再注入 2 點餘暉。照鷺鷥在場時，每回合第一次施放不耗行動點。',
+    use(c){ addGlow(6,c); const u=state.allyPick||egOn()||aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
+      addBuff(u,{key:'agLamp',name:'持燈',turns:2,good:true}); floatText(u,'持燈','info'); } },
+  agS2:{ name:'照路', attack:true, desc:()=>'群體 攻擊×150% 魔法傷害。兩回合內，餘暉與光羽對牠們穿透 +30%、爆擊傷害 +40%。',
+    use(c){ E().forEach(e=>{ dealDamage(c,e,1.5,{type:'magic'}); if(e.alive) addBuff(e,{key:'agPath',name:'照路',turns:2,good:false}); }); } },
+  agUlt:{ name:'萬羽歸燈', desc:()=>'持續兩回合：餘暉上限 +10，光羽上限多一道，共鳴只需 3 點同屬性，加成 +30% → +50%。施放時注入 8 點餘暉。',
+    use(c){ addBuff(c,{key:'agUlt',name:'萬羽歸燈',turns:2,good:true,dispellable:false}); addGlow(8,c); } },
+});
+
+;
+'use strict';
 // 選角畫面的排列順序；新增角色時記得在這裡加上 id，並在 index.html 加上 <script>
 const CHAR_ORDER=['marugu','wenfu','baimo','mors','ussi','bard','morse','mary','mitalan','crow','marin','lody',
   'berlina','karl','tephe','dobalina','semira','sos','pearl','napo','disco','fangh','fur','lindsay','gauss','michiko',
   'flower','mandy','limobai','mibai','lolita','samik','mick','melanie','sarah',
-  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
+  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin','clara','cain','agnes'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
 
 // 技能代號不能和別的角色重複，否則後載入的會蓋掉前面的（柏琳娜曾被貝兒蓋掉）
 (function(){ const own={}; CHAR_ORDER.forEach(id=>[...CHARS[id].skills,CHARS[id].ult].forEach(k=>{ if(own[k]) console.error(`技能代號重複：${k}（${own[k]}、${id}）`); if(!SKILLS[k]) console.error(`找不到技能：${k}（${id}）`); own[k]=id; })); })();
@@ -3546,6 +3716,12 @@ const WEAPONS={
     turn(c,p){ if(glowOn()){ const n=wpInt(2*p); wpSay(c,`餘暉 +${n}`); addGlow(n,c); } else addBuff(c,{key:'wpEgret',name:'拾光',turns:1,good:true,mods:{dmgPct:.12*p}}); }},
   coconette:{n:'保溫可可壺',m:'hp',s:'skillDmg',r:'dmgPct',fx:'保溫',t:p=>`每回合開始為我方獲得 ${wpInt(4*p)} 層薪火；隊伍裡沒有薪火角色時，改成自己技能傷害 +${wpPct(.12*p)}（一回合）。`,
     turn(c,p){ const f=fireChars().find(a=>a.alive); if(f){ wpSay(c,'薪火'); cocoFire(f,wpInt(4*p),'保溫可可壺'); } else addBuff(c,{key:'wpCoco',name:'保溫',turns:1,good:true,mods:{skillDmg:.12*p}}); }},
+  clara:{n:'鐘樓音叉',m:'atk',s:'ultDmg',r:'critDmg',fx:'迴響',t:p=>`我方每放一次大招，自己大招傷害 +${wpPct(.03*p)}，最多 10 層（整場）。`,
+    acast(c,p,q,src,sk,ult){ if(ult) q.n=Math.min(10,(q.n||0)+1); }, dyn:(c,p,q)=>({ultDmg:(q.n||0)*.03*p})},
+  cain:{n:'無月短刃',m:'atk',s:'skillDmg',r:'critDmg',fx:'夜行',t:p=>`每回合開始，自己獲得 ${wpInt(p)} 顆核石；隊伍沒有位移角色時，改成自己傷害 +${wpPct(.12*p)}（一回合）。`,
+    turn(c,p){ if(shiftOn()&&!CHARS[c.id].coreUlt){ wpSay(c,'核石'); addCore(c,wpInt(p)); } else addBuff(c,{key:'wpCain',name:'夜行',turns:1,good:true,mods:{dmgPct:.12*p}}); }},
+  agnes:{n:'冬湖提燈',m:'atk',s:'dr',r:'dmgPct',fx:'燈影',t:p=>`自己施放技能後，全隊爆擊傷害 +${wpPct(.12*p)}，持續兩回合。`,
+    cast(c,p,q,sk,ult){ if(ult) return; teamBuff({key:'wpAgnes',name:'燈影',turns:2,good:true,mods:{critDmg:.12*p}}); }},
   yushuxin:{n:'百草藥杵',m:'hp',s:'healPct',r:'dotDmg',fx:'研磨',t:p=>`自己每回合第一次施放技能後，敵方全體獲得 ${wpInt(1.5*p)} 層中毒，持續兩回合。`,
     cast(c,p,q,sk,ult){ if(ult||!E().length||!wpLim(c,'a')) return; wpSay(c,'全體中毒'); E().forEach(e=>addPoison(e,wpInt(1.5*p),2,c)); }},
   cotton:{n:'織夢紡錘',m:'hp',s:'dmgPct',r:'critDmg',fx:'織網',t:p=>`每回合開始，我方護盾最少的隊友獲得 攻擊×${wpPct(.6*p)} 的護盾。`,
@@ -4073,7 +4249,7 @@ function projection(){
     const s=pj.get(p.c);
     if(p.kind==='ult'&&bad<0&&s.ult<ultCost(p.c)) bad=i;   // 大招點不夠了（序列被往後推）
     if(p.free==='first') s.free=true; else if(p.free==='next') s.freeNext=false; else if(!p.free) ap--;   // copy：可可妮特的複製品，不耗行動、不給大招點
-    if(p.kind==='ult'){ if(!SKILLS[p.c.ultKey].keepUlt) s.ult-=ultCost(p.c); s.ulted=true; if(p.c.ultKey==='soUlt') s.heat=true; if(p.c.ultKey==='miUlt') s.emp=true; }
+    if(p.kind==='ult'){ if(SKILLS[p.c.ultKey].drain) s.ult=0; else if(!SKILLS[p.c.ultKey].keepUlt) s.ult-=ultCost(p.c); s.ulted=true; if(p.c.ultKey==='soUlt') s.heat=true; if(p.c.ultKey==='miUlt') s.emp=true; }
     else { const sk=SKILLS[p.key]; const cp=p.free==='copy'; if(!sk.energy&&!sk.noAct&&!cp) s.acts++; if(!sk.noUlt&&!cp) s.ult=Math.min(ultCap(p.c),s.ult+1+(sk.ultGain||0)); if(sk.proj) sk.proj(s,p); if(p.key==='miS2'&&!s.emp) s.sleep=true; if(p.key==='mbS1') s.freeNext=true; }
     if(i===lastE) seq();
   }

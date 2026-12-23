@@ -433,7 +433,7 @@ const CAMS={
   battle:{pos:[-.3,3.4,11.2], look:[-.3,1.25,0], fov:40},
 };
 // 近戰角色：攻擊時衝到敵人面前揮擊；其他角色原地施放
-const MELEE=new Set(['arthur','marugu','marin','lody','tephe','sos','pearl','mors','limobai','knight','boss','slime','abyss']);
+const MELEE=new Set(['arthur','cain','marugu','marin','lody','tephe','sos','pearl','mors','limobai','knight','boss','slime','abyss']);
 
 function threeInit(){
   if(T3.on||T3.failed) return;

@@ -7,7 +7,7 @@
 const EG_SHOTS=10;   // 一道光羽視為幾發
 const egOn=()=>findAlly('egret');
 const egWinter=c=>hasBuff(c,'egWinter');
-const egNeed=c=>egWinter(c)?8:10, egMax=c=>egWinter(c)?5:4;
+const egNeed=c=>egWinter(c)?8:10, egMax=c=>(egWinter(c)?5:4)+(agFeast()?1:0), egReso=()=>agFeast()?3:5;   // 伊格妮絲【萬羽歸燈】
 const egDyed=()=>Object.values(state.glowDye||{}).reduce((s,n)=>s+n,0);
 function egDye(elem,n){
   if(!elem||elem==='—') return 0;
@@ -18,7 +18,7 @@ function egDye(elem,n){
 function egSplit(count,need){
   const left={...(state.glowDye||{})}, out=Array.from({length:count},()=>({})), size=f=>Object.values(f).reduce((s,n)=>s+n,0);
   const top=()=>Object.keys(left).filter(k=>left[k]>0).sort((a,b)=>left[b]-left[a]);
-  out.forEach(f=>{ const k=top()[0]; if(k&&left[k]>=5){ f[k]=5; left[k]-=5; } });
+  out.forEach(f=>{ const k=top()[0], r=egReso(); if(k&&left[k]>=r){ f[k]=r; left[k]-=r; } });
   for(let moved=true;moved;){ moved=false;
     out.forEach(f=>{ if(size(f)>=need) return; const ks=top(), k=ks.find(x=>!f[x])||ks[0]; if(!k) return; f[k]=(f[k]||0)+1; left[k]--; moved=true; }); }
   return out;
@@ -29,7 +29,7 @@ function egSplit(count,need){
     const r=base(src,tgt,mult,opt);
     if(src&&src.isAlly&&tgt&&!tgt.isAlly&&r.dmg&&!opt.dot&&!opt.extra&&!opt.glow&&!src.egMark&&egOn()){
       src.egMark=true; queueMicrotask(()=>{ src.egMark=false; });
-      egDye(src.elem,1);
+      egDye(src.elem,hasBuff(src,'agLamp')?3:1);
     }
     return r;
   }; })();

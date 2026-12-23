@@ -110,13 +110,13 @@ function allyDown(t){
   return !!wpSave(t);   // 武器【陰陽鬼牌】
 }
 // ---------- 餘暉（梅蘭妮／晶化白沫） ----------
-const glowOn=()=>allies.some(a=>a.id==='melanie'||a.id==='horace'||a.id==='cotton'||a.id==='egret'||(a.id==='baimo'&&a.crystal));
-function glowCap(){ let cap=10; if(allies.some(a=>a.id==='melanie'&&hasBuff(a,'redeem'))) cap*=2; if(findAlly('horace')) cap+=5; if(findAlly('cotton')) cap+=5; cap+=state.glowCapBonus||0; return findAlly('egret')?Math.max(40,cap):cap; }   // 照鷺鷥【聚光成羽】上限變為 40；堀萊斯【保障機制】在場上限 +5
+const glowOn=()=>allies.some(a=>a.id==='melanie'||a.id==='horace'||a.id==='cotton'||a.id==='egret'||a.id==='agnes'||(a.id==='baimo'&&a.crystal));
+function glowCap(){ let cap=10; if(allies.some(a=>a.id==='melanie'&&hasBuff(a,'redeem'))) cap*=2; if(findAlly('horace')) cap+=5; if(findAlly('cotton')) cap+=5; cap+=state.glowCapBonus||0; return (findAlly('egret')?Math.max(40,cap):cap)+(agFeast()?10:0); }   // 照鷺鷥【聚光成羽】上限變為 40；堀萊斯【保障機制】在場上限 +5
 function addGlow(n,from){
   if(!glowOn()||n<=0) return;
-  const before=state.glow; state.glow=Math.min(glowCap(),state.glow+n);
+  const before=state.glow; state.glow=Math.min(glowCap(),state.glow+n); agStore(n-(state.glow-before),'餘暉溢出');
   if(state.glow>before&&from) floatText(from,`餘暉 +${state.glow-before}`,'info');
-  horaceDice();
+  horaceDice(); agLight();
 }
 async function glowFire(){
   const n=state.glow; if(!glowOn()||n<=0||!E().length) return;
@@ -137,28 +137,33 @@ async function glowFire(){
     const need=egNeed(eg), count=Math.min(egMax(eg),Math.floor(n/need)), sets=egSplit(count,need);
     for(let k=0;k<count&&E().length&&eg.alive;k++){
       const idx=Array.from({length:EG_SHOTS},(_,j)=>shots+j), avg=f=>idx.reduce((s,j)=>s+f(j),0)/EG_SHOTS;
-      const kinds=Object.keys(sets[k]), reso=kinds.find(e=>sets[k][e]>=5)||null, foes=E().slice();
-      const up=bonus+(reso?.3:0)+(egWinter(eg)?.1*kinds.length:0);
-      log(`🪶 ${eg.name}【聚光成羽】第 ${k+1}/${count} 道光羽${kinds.length?`（${kinds.map(e=>e+sets[k][e]).join(' ')}）`:''}${reso?`・${reso}屬性共鳴 +30%`:''}`);
+      const kinds=Object.keys(sets[k]), reso=kinds.find(e=>sets[k][e]>=egReso())||null, foes=E().slice();
+      const up=bonus+(reso?agFeast()?.5:.3:0)+(egWinter(eg)?.1*kinds.length:0);
+      log(`🪶 ${eg.name}【聚光成羽】第 ${k+1}/${count} 道光羽${kinds.length?`（${kinds.map(e=>e+sets[k][e]).join(' ')}）`:''}${reso?`・${reso}屬性共鳴`:''}`);
       if(typeof vfxOn==='function'&&vfxOn()) CHARFX.egret?.feather?.(eg,foes,{index:k,total:count,elems:kinds,resonance:reso});
-      foes.forEach(t=>{ const bal=hasBuff(t,'balance');
-        const r=dealDamage(eg,t,8.5*avg(grow),{base,glow:true,elem:reso,critRateBonus:hoUlt?.25:0,critDmgBonus:hoUlt?Math.max(0,stat(ho,'critDmg')-stat(eg,'critDmg')):0,pen:pen+avg(i=>pierce(i)?.5:0),dmgBonus:up,label:reso?`光羽・${reso}共鳴`:'光羽'});
+      foes.forEach(t=>{ const bal=hasBuff(t,'balance'), path=hasBuff(t,'agPath');
+        const r=dealDamage(eg,t,8.5*avg(grow),{base,glow:true,elem:reso,critRateBonus:hoUlt?.25:0,critDmgBonus:(hoUlt?Math.max(0,stat(ho,'critDmg')-stat(eg,'critDmg')):0)+(path?.4:0),pen:pen+avg(i=>pierce(i)?.5:0)+(path?.3:0),dmgBonus:up,label:reso?`光羽・${reso}共鳴`:'光羽'});
         if(bal&&r.dmg) E().filter(o=>o!==t&&hasBuff(o,'balance')).forEach(o=>rawDamage(eg,o,r.dmg*.65,'餘暉均衡')); });
       eg.feathers=(eg.feathers||0)+1; shots+=EG_SHOTS; left-=need;
+      const ag=agOn();
+      if(ag&&++ag.agFe%4===0&&E().length){ log(`🏮 ${ag.name}【引羽】追加一道殘羽`);
+        E().forEach(t=>{ const path=hasBuff(t,'agPath'); dealDamage(eg,t,4.25,{base,glow:true,pen:pen+(path?.3:0),critDmgBonus:path?.4:0,dmgBonus:bonus,label:'殘羽'}); }); }
       render(); await wait(450);
     }
   }
   for(let i=shots,z=shots+left;i<z&&E().length;i++){
     let t=(redeem&&state.glowLock&&state.glowLock.alive)?state.glowLock:pick(E());
     const third=pierce(i);   // 堀萊斯【不會隨機的骰子】第 3 的倍數發穿透 +50%
-    const r=dealDamage(src,t,.95*grow(i),{noCrit:!hoUlt,critRateBonus:hoUlt?.25:0,pen:pen+(third?.5:0),dmgBonus:bonus,label:third?'餘暉・穿透':'餘暉'});
+    const r=dealDamage(src,t,.95*grow(i),{noCrit:!hoUlt,critRateBonus:hoUlt?.25:0,critDmgBonus:hasBuff(t,'agPath')?.4:0,pen:pen+(third?.5:0)+(hasBuff(t,'agPath')?.3:0),dmgBonus:bonus,label:third?'餘暉・穿透':'餘暉'});
     shots++;
     if(hasBuff(t,'balance')&&r.dmg) E().filter(o=>o!==t&&hasBuff(o,'balance')).forEach(o=>rawDamage(src,o,r.dmg*.65,'餘暉均衡'));
     if(i%3===2){ render(); await wait(160); }
   }
+  const agc=agOn(); if(agc) agc.agElem=agTop()||agc.agElem;
   state.glowDye={};
   state.glow=mel&&hasBuff(mel,'shine')?Math.floor(n*.15):0;
   if(ho){ const back=Math.ceil(n*.1); state.glow=Math.min(glowCap(),state.glow+back); log(`🎲 ${ho.name}【保障機制】餘暉清空，返還 ${back} 點`); }
+  agStore(Math.round(n*.2),'留住餘暉');
   if(mel) mel.glowShots=(mel.glowShots||0)+shots;
   render(); await wait(300);
   if(eg) await flush();   // 光羽會觸發隊友的「造成傷害時」效果
