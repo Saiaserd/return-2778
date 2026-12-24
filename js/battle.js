@@ -167,6 +167,7 @@ async function nextWave(){
 // ====================== 回合流程 ======================
 async function startPlayerTurn(advance=true){
   if(state.phase==='over') return;
+  if(advance&&isEndless()&&state.turn>=ENDLESS.turns){ log(`⏱ 打滿 ${ENDLESS.turns} 回合，調查結束`,'turn'); return gameOver(false); }
   if(advance) state.turn++;
   if(state.turn>1) edRespawn();
   const mb=findAlly('mibai');

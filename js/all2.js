@@ -12971,7 +12971,7 @@ function partyHtml(){
 // ====================== 戰鬥畫面：頂欄、手牌、排程 ======================
 function render(){
   if(state.phase==='select') return;
-  $('turnNo').textContent=state.turn;
+  $('turnNo').textContent=isEndless()?`${state.turn}/${ENDLESS.turns}`:state.turn;
   const ed=isEndless()&&enemies[0];
   $('waveLbl').textContent=ed?'威脅':'波次';
   $('waveNo').textContent=ed?`Lv.${ed.level}`:`${Math.min(state.wave+1,WAVES.length)}/${WAVES.length}`;

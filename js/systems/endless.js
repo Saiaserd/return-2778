@@ -1,10 +1,12 @@
 'use strict';
 // ====================== 怪異調查：打不死的 BOSS（六個案件，第六個是群怪），累積積分，積分越高越難 ======================
 // BOSS 的血條＝「到下一級威脅」的進度：打空就升一級並補滿，溢出的傷害會算進下一條。
-// 積分＝對 BOSS 造成的傷害；威脅等級只由積分決定。全隊倒下或按「結算」時結束。
+// 積分＝對 BOSS 造成的傷害；威脅等級只由積分決定。打滿 ENDLESS.turns 回合、全隊倒下或按「結算」時結束。
 const ENDLESS={
+  turns:25,                                                    // 回合上限：第 25 回合敵方行動後自動結算
+  atkUp:1.03,
   bar:lv=>Math.round((3000+1200*(lv-1))*edCur().bar),          // 第 lv 級的血條長度
-  atk:lv=>Math.round(260*Math.pow(1.07,lv-1)*edCur().atk),     // 攻擊每級 ×1.07（複利）
+  atk:lv=>Math.round(210*Math.pow(ENDLESS.atkUp,lv-1)*edCur().atk),     // 攻擊每級 ×atkUp（複利）
   def:lv=>Math.round((90+6*(lv-1))*edCur().def),
   traits:[                                   // 到達該等級時獲得，永久、不可驅散（Lv.15 的名字依案件不同）
     {lv:3, key:'edTri',  name:'三連噬', desc:'普通攻擊多打 1 人'},
