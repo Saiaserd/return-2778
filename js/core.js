@@ -117,7 +117,7 @@ function dealDamage(src,tgt,mult,opt={}){
   let rest=dmg-moved;
   if(tgt.id==='berlina'&&!src.isAlly){ tgt.taken=(tgt.taken||0)+rest; blRec(tgt,rest); }
   if(tgt.shield>0){ const s=Math.min(tgt.shield,rest); tgt.shield-=s; rest-=s; }
-  const hpBefore=tgt.hp; if(tgt.endless) endlessHit(tgt,rest); else tgt.hp=Math.max(0,tgt.hp-rest);
+  const hpBefore=tgt.hp; if(tgt.endless) endlessHit(tgt,rest); else if(tgt.edMob) edMobHit(tgt,rest); else tgt.hp=Math.max(0,tgt.hp-rest);
   if(tgt.isAlly) hpLost(tgt,hpBefore-tgt.hp,!src.isAlly,false);
   fxBeam(src,tgt,{...opt,crit,type});
   floatText(tgt,(crit?'💥':'')+(dmg-moved),(crit?'crit ':'')+(opt.dot?'dot':opt.chase?'chase':opt.counter?'counter':opt.extra?'extra':''));

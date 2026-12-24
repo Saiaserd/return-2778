@@ -26,12 +26,15 @@ try{ const k=STAGES[localStorage.getItem('apwar.stage')]; if(k&&!k.hidden) stage
 const WAVES=[];
 function setStage(k){ stageKey=k; WAVES.length=0; STAGES[k].waves.forEach(w=>WAVES.push(w)); if(!STAGES[k].hidden) try{ localStorage.setItem('apwar.stage',k); }catch(e){} }
 edBoot(); setStage(stageKey);
+function makeFoe(k,n,wave){
+  const st=STAGES[stageKey], d=ENEMY_DEFS[k], t=tierOf(stageKey), hk=(d.noScale?1:st.hp)*GROWTH.foeHp(t), ak=(d.noScale?1:st.atk)*GROWTH.foeAtk(t);   // t＝難度
+    return {...d, maxHp:Math.round(d.maxHp*hk), atk:Math.round(d.atk*ak), key:d.art||(d.fallback&&!hasArt(k)?d.fallback:k), uid:k+n+'w'+wave, hp:Math.round(d.maxHp*hk),
+    critRate:.05, critDmg:.5, buffs:[], shield:0, alive:true, isAlly:false, energy:0, load:0,
+    burn:0, poison:[], charm:0, stun:false, tree:teamHas('karl')?0:null};
+}
 function spawnWave(i){
   const st=STAGES[stageKey];
-  enemies=WAVES[i].map((k,n)=>{ const d=ENEMY_DEFS[k], t=tierOf(stageKey), hk=(d.noScale?1:st.hp)*GROWTH.foeHp(t), ak=(d.noScale?1:st.atk)*GROWTH.foeAtk(t);   // t＝難度
-    return {...d, maxHp:Math.round(d.maxHp*hk), atk:Math.round(d.atk*ak), key:d.art||(d.fallback&&!hasArt(k)?d.fallback:k), uid:k+n+'w'+i, hp:Math.round(d.maxHp*hk),
-    critRate:.05, critDmg:.5, buffs:[], shield:0, alive:true, isAlly:false, energy:0, load:0,
-    burn:0, poison:[], charm:0, stun:false, tree:teamHas('karl')?0:null}; });
+  enemies=WAVES[i].map((k,n)=>makeFoe(k,n,i));
   if(enemies[0].endless) endlessInit(enemies[0]);
   if(st.onWave) st.onWave(i);
   rollIntent(); state.target=0;

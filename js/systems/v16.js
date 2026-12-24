@@ -103,9 +103,9 @@ function poisonTick(){
 // 反傷等直接傷害（不吃防禦）
 function rawDamage(src,tgt,amt,label){
   if(!tgt||!tgt.alive) return; amt=Math.round(amt); if(amt<=0) return;
-  const dealt=tgt.endless?amt:Math.min(tgt.hp,amt);
+  const dealt=tgt.endless||tgt.edMob?amt:Math.min(tgt.hp,amt);
   if(src.isAlly&&!tgt.isAlly&&src.stats) src.stats.dealt+=dealt; else if(src.isGlow&&!tgt.isAlly) state.glowDealt=(state.glowDealt||0)+dealt;
-  if(tgt.endless) endlessHit(tgt,amt); else tgt.hp=Math.max(0,tgt.hp-amt);
+  if(tgt.endless) endlessHit(tgt,amt); else if(tgt.edMob) edMobHit(tgt,amt); else tgt.hp=Math.max(0,tgt.hp-amt);
   floatText(tgt,amt,'counter'); log(`${src.name} → ${tgt.name}：${amt} [${label}]`);
   if(tgt.hp<=0){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; log(`✖ ${tgt.name} 倒下了`); }
 }

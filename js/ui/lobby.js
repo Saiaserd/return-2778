@@ -63,7 +63,7 @@ function renderMission(){
   }
   $('homeCases').hidden=!endless;
   if(endless) $('homeCases').innerHTML=ED_CASES.map((C,i)=>{ const b=edBest(i);
-    return `<button data-case="${i}" aria-pressed="${i===edCase}"><small>${C.no}</small><b>${C.name}</b>${b?edBadge(b):'<em>未調查</em>'}</button>`; }).join('')+`<p class="edintro">${edCur().intro}</p>`;
+    return `<button data-case="${i}" aria-pressed="${i===edCase}"><small>${C.no}</small><b>${C.name}</b>${b?edBadge(b,i):'<em>未調查</em>'}</button>`; }).join('')+`<p class="edintro">${edCur().intro}</p>`;
   $('homeProgress').innerHTML=endless?'最高紀錄　'+endlessBest().toLocaleString()+' 分　'+(endlessBest()?edBadge(endlessBest()):''):
     `共 ${stage.waves.length} 波敵人　·　已解鎖難度 ${tierOpen(stageKey)} / ${GROWTH.maxTier}`;
   $('homeParty').innerHTML=Array.from({length:TEAM_SIZE},(_,i)=>{

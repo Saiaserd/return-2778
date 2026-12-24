@@ -784,7 +784,7 @@ body:has(#game[data-phase=exec]) .hud.acting.ally .tag{opacity:.1}
  #lobby:not(.fullView) #featured.closeArt{top:8%;height:calc(92% - 200px);width:100%;bottom:auto;mask-image:linear-gradient(black 83%,transparent)}
 }
 /* 怪異調查：案件選擇與評級 */
-#homeCases{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0}
+#homeCases{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:8px 0}
 #homeCases button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;background:#0d1730;border:1px solid var(--line);border-radius:6px;color:var(--dim)}
 #homeCases button[aria-pressed=true]{border-color:#a78bfa;color:#ede9fe;box-shadow:0 0 0 1px #a78bfa inset}
 #homeCases small{font-size:10px;opacity:.7}#homeCases b{font-size:12px}#homeCases em{font-size:10px;font-style:normal;opacity:.5}

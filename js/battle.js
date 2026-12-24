@@ -168,6 +168,7 @@ async function nextWave(){
 async function startPlayerTurn(advance=true){
   if(state.phase==='over') return;
   if(advance) state.turn++;
+  if(state.turn>1) edRespawn();
   const mb=findAlly('mibai');
   state.phase='start'; state.ap=TEAM_AP+(mb&&mb.atmo>=30?1:0)+(yxDetox()?1:0)+shiftAP()+mazeAP(); rollIntent(); state.turnAP=state.ap; state.plan=[];
   state.lostTurn=0; state.glowCapBonus=0;
@@ -190,6 +191,7 @@ async function startPlayerTurn(advance=true){
   state.acting=null;
   if(!aliveAllies().length) return gameOver(false);
   if(!E().length) return waveCleared();
+  edRespawn();
   state.phase='plan'; render();
 }
 async function enemyPhase(){

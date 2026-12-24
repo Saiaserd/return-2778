@@ -117,7 +117,7 @@ function dealDamage(src,tgt,mult,opt={}){
   let rest=dmg-moved;
   if(tgt.id==='berlina'&&!src.isAlly){ tgt.taken=(tgt.taken||0)+rest; blRec(tgt,rest); }
   if(tgt.shield>0){ const s=Math.min(tgt.shield,rest); tgt.shield-=s; rest-=s; }
-  const hpBefore=tgt.hp; if(tgt.endless) endlessHit(tgt,rest); else tgt.hp=Math.max(0,tgt.hp-rest);
+  const hpBefore=tgt.hp; if(tgt.endless) endlessHit(tgt,rest); else if(tgt.edMob) edMobHit(tgt,rest); else tgt.hp=Math.max(0,tgt.hp-rest);
   if(tgt.isAlly) hpLost(tgt,hpBefore-tgt.hp,!src.isAlly,false);
   fxBeam(src,tgt,{...opt,crit,type});
   floatText(tgt,(crit?'💥':'')+(dmg-moved),(crit?'crit ':'')+(opt.dot?'dot':opt.chase?'chase':opt.counter?'counter':opt.extra?'extra':''));
@@ -332,9 +332,9 @@ function poisonTick(){
 // 反傷等直接傷害（不吃防禦）
 function rawDamage(src,tgt,amt,label){
   if(!tgt||!tgt.alive) return; amt=Math.round(amt); if(amt<=0) return;
-  const dealt=tgt.endless?amt:Math.min(tgt.hp,amt);
+  const dealt=tgt.endless||tgt.edMob?amt:Math.min(tgt.hp,amt);
   if(src.isAlly&&!tgt.isAlly&&src.stats) src.stats.dealt+=dealt; else if(src.isGlow&&!tgt.isAlly) state.glowDealt=(state.glowDealt||0)+dealt;
-  if(tgt.endless) endlessHit(tgt,amt); else tgt.hp=Math.max(0,tgt.hp-amt);
+  if(tgt.endless) endlessHit(tgt,amt); else if(tgt.edMob) edMobHit(tgt,amt); else tgt.hp=Math.max(0,tgt.hp-amt);
   floatText(tgt,amt,'counter'); log(`${src.name} → ${tgt.name}：${amt} [${label}]`);
   if(tgt.hp<=0){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; log(`✖ ${tgt.name} 倒下了`); }
 }
@@ -3817,7 +3817,7 @@ CHAR_ORDER.forEach(id=>{ const W=WEAPONS[id]; if(!W||!WP_MAIN[W.m]||!WP_FX[W.s]|
 
 ;
 'use strict';
-// ====================== 怪異調查：打不死的 BOSS（五個案件），累積積分，積分越高越難 ======================
+// ====================== 怪異調查：打不死的 BOSS（六個案件，第六個是群怪），累積積分，積分越高越難 ======================
 // BOSS 的血條＝「到下一級威脅」的進度：打空就升一級並補滿，溢出的傷害會算進下一條。
 // 積分＝對 BOSS 造成的傷害；威脅等級只由積分決定。全隊倒下或按「結算」時結束。
 const ENDLESS={
@@ -3831,7 +3831,8 @@ const ENDLESS={
     {lv:15,key:'edTide', name:'狂化',   desc:'大招傷害 +50%'},
   ],
 };
-// ---------- 怪異調查：五個案件，各一隻打不死的 BOSS ----------
+// ---------- 怪異調查：六個案件，各一隻打不死的 BOSS ----------
+// mobs：群怪案件的隨從。會被打倒，下回合開始補滿；打牠們的傷害也算積分並推進威脅（edMobHit）
 // hit：普攻打幾人；act(e,ult,k)：k＝大招倍率（有 Lv.15 狂化時 ×1.5）
 const ED_HIT=(e,n,k,deb)=>aliveAllies().sort(()=>Math.random()-.5).slice(0,n+(endlessHas(e,'edTri')?1:0)).forEach(a=>enemyHit(e,a,k,deb));
 const ED_CASES=[
@@ -3854,20 +3855,37 @@ const ED_CASES=[
     intro:'從鏡子裡爬出來、長得跟你一樣的東西。普攻專打攻擊力最高的兩人；大招打全體，並讓自己下一回合受到的傷害 -40%。',
     act(e,ult,k){ if(ult){ say('「鏡像反轉！全體挨打，牠下一回合受到的傷害大減。」'); aliveAllies().forEach(a=>enemyHit(e,a,1.05*k)); addBuff(e,{key:'edMirror',name:'鏡像反轉',turns:2,good:true,mods:{dmgTaken:-.4}}); }
       else aliveAllies().sort((a,b)=>stat(b,'atk')-stat(a,'atk')).slice(0,endlessHas(e,'edTri')?3:2).forEach(a=>enemyHit(e,a,1)); } },
+  { id:'edPack', no:'檔案 06', name:'夜行之主', title:'百鬼夜行', ult:'夜行令', s:'全體・隨從越多越痛', bar:2.2, atk:.8, def:.9, tide:'永夜行軍', hit:1, art:'eclipseking', size:3.1, rank:3,
+    mobs:['emberwolf','lantern','coral'],
+    intro:'群怪環境。打不死的首領帶著三隻隨從：隨從打得倒，但每次輪到你行動前都會補滿；打隨從的傷害也算積分。同一回合清光三隻會「破陣」，首領受到的傷害 +25%，持續到下回合結束。大招「夜行令」打全體，場上每多一隻隨從傷害 +15%。評級門檻是其他案件的三倍。',
+    act(e,ult,k){ if(ult){ const n=E().filter(x=>x.edMob).length; say(`「夜行令！場上還有 ${n} 隻隨從，每一隻都讓這招更痛。」`); aliveAllies().forEach(a=>enemyHit(e,a,(.8+.15*n)*k)); } else ED_HIT(e,1,1); } },
 ];
+// 隨從的數值跟著威脅等級走
+const edMobKeys=()=>edCur().mobs||[];
+function edMobStats(m,lv){ m.edMob=true; m.maxHp=m.hp=Math.round(ENDLESS.bar(lv)*.25); m.atk=Math.round(ENDLESS.atk(lv)*.45); m.def=Math.round(ENDLESS.def(lv)*.7); return m; }
+function edRespawn(){   // 我方回合開始、以及輪到玩家排行動時：補滿倒下的隨從（開場被動清光也還有怪可打）
+  if(!isEndless()||!edMobKeys().length) return; const b=enemies[0]; let n=0; state.edBroke=false;
+  enemies.forEach((m,i)=>{ if(m.edMob&&!m.alive){ enemies[i]=edMobStats(makeFoe(edMobKeys()[i-1],i,'t'+state.turn+state.phase),b.level); n++; } });
+  if(n) log(`🌘 ${b.name}：${n} 隻隨從重新加入夜行（威脅 Lv.${b.level}）`,'en');
+}
+function edMobHit(m,n){   // 隨從受到的傷害：扣牠的血，同時計入積分
+  m.hp=Math.max(0,m.hp-n); const b=enemies[0]; endlessHit(b,n);
+  if(!state.edBroke&&enemies.every(x=>!x.edMob||x.hp<=0)){ state.edBroke=true;
+    addBuff(b,{key:'edBroke',name:'破陣',turns:2,good:false,dispellable:false,mods:{dmgTaken:.25}}); floatText(b,'破陣','info'); log(`⚔ 三隻隨從全滅【破陣】：${b.name} 受到的傷害 +25%，持續到下回合結束`); }
+}
 let edCase=0; try{ edCase=Math.max(0,Math.min(ED_CASES.length-1,+localStorage.getItem('apwar.edCase')||0)); }catch(err){}
 const edCur=()=>ED_CASES[edCase]||ED_CASES[0];
 function edSetCase(i){ edCase=(i+ED_CASES.length)%ED_CASES.length; try{ localStorage.setItem('apwar.edCase',edCase); }catch(err){}
-  STAGES.endless.waves=[[edCur().id]]; STAGES.endless.name='怪異調查・'+edCur().name; if(stageKey==='endless') setStage('endless'); }
-// 評級：依積分
+  STAGES.endless.waves=[[edCur().id,...edMobKeys()]]; STAGES.endless.name='怪異調查・'+edCur().name; if(stageKey==='endless') setStage('endless'); }
+// 評級：依積分（群怪案件一次打四個，門檻 ×3）
 const ED_RANKS=[['SSS+',2500000],['SSS',1600000],['SS',1000000],['S',600000],['A',300000],['B',100000],['C',0]];
-const edRank=s=>(ED_RANKS.find(r=>s>=r[1])||ED_RANKS[ED_RANKS.length-1])[0];
-const edBadge=s=>{ const r=edRank(s); return `<span class="edbadge r${r.replace('+','p')}">${r}</span>`; };
+const edRank=(s,i=edCase)=>(ED_RANKS.find(r=>s>=r[1]*(ED_CASES[i].rank||1))||ED_RANKS[ED_RANKS.length-1])[0];
+const edBadge=(s,i)=>{ const r=edRank(s,i); return `<span class="edbadge r${r.replace('+','p')}">${r}</span>`; };
 
 const isEndless=()=>stageKey==='endless';
 const endlessHas=(e,key)=>!!e.endless&&hasBuff(e,key);
 const endlessActs=e=>endlessHas(e,'edTwice')?2:1;
-function endlessInit(e){ state.score=0; state.newRecord=false; e.level=1; e.edZero=0; if(edCur().emax) e.emax=edCur().emax; endlessStats(e); e.hp=e.maxHp; }
+function endlessInit(e){ state.score=0; state.newRecord=false; e.level=1; e.edZero=0; if(edCur().emax) e.emax=edCur().emax; endlessStats(e); e.hp=e.maxHp; state.edBroke=false; enemies.forEach(m=>{ if(m!==e) edMobStats(m,1); }); }
 function endlessStats(e){ e.maxHp=ENDLESS.bar(e.level); e.atk=ENDLESS.atk(e.level); e.def=ENDLESS.def(e.level); }
 // 取代一般的扣血：加積分、血條打空就升級
 function endlessHit(e,n){
@@ -3910,8 +3928,8 @@ function endlessResultHtml(){
       <span class="t">${x.team.filter(id=>CHARS[id]).map(id=>CHARS[id].name).join('、')}</span></div>`).join('')}</div>`;
 }
 
-// 敵人定義：其餘四個案件的 BOSS（數值由上面依威脅等級決定）
-function edBoot(){ ED_CASES.slice(1).forEach(C=>{ ENEMY_DEFS[C.id]={ name:C.name, maxHp:3000, atk:260, def:90, ai:'endless', boss:true, emax:C.emax||3, noScale:true, endless:true, art:C.id }; });
+// 敵人定義：其餘案件的 BOSS（數值由上面依威脅等級決定）
+function edBoot(){ ED_CASES.slice(1).forEach(C=>{ ENEMY_DEFS[C.id]={ name:C.name, maxHp:3000, atk:260, def:90, ai:'endless', boss:true, emax:C.emax||3, noScale:true, endless:true, art:C.art||C.id, ...(C.size?{size:C.size}:{}) }; });
 edSetCase(edCase); }   // enemies.js 載入後呼叫
 
 ;
@@ -3943,12 +3961,15 @@ try{ const k=STAGES[localStorage.getItem('apwar.stage')]; if(k&&!k.hidden) stage
 const WAVES=[];
 function setStage(k){ stageKey=k; WAVES.length=0; STAGES[k].waves.forEach(w=>WAVES.push(w)); if(!STAGES[k].hidden) try{ localStorage.setItem('apwar.stage',k); }catch(e){} }
 edBoot(); setStage(stageKey);
+function makeFoe(k,n,wave){
+  const st=STAGES[stageKey], d=ENEMY_DEFS[k], t=tierOf(stageKey), hk=(d.noScale?1:st.hp)*GROWTH.foeHp(t), ak=(d.noScale?1:st.atk)*GROWTH.foeAtk(t);   // t＝難度
+    return {...d, maxHp:Math.round(d.maxHp*hk), atk:Math.round(d.atk*ak), key:d.art||(d.fallback&&!hasArt(k)?d.fallback:k), uid:k+n+'w'+wave, hp:Math.round(d.maxHp*hk),
+    critRate:.05, critDmg:.5, buffs:[], shield:0, alive:true, isAlly:false, energy:0, load:0,
+    burn:0, poison:[], charm:0, stun:false, tree:teamHas('karl')?0:null};
+}
 function spawnWave(i){
   const st=STAGES[stageKey];
-  enemies=WAVES[i].map((k,n)=>{ const d=ENEMY_DEFS[k], t=tierOf(stageKey), hk=(d.noScale?1:st.hp)*GROWTH.foeHp(t), ak=(d.noScale?1:st.atk)*GROWTH.foeAtk(t);   // t＝難度
-    return {...d, maxHp:Math.round(d.maxHp*hk), atk:Math.round(d.atk*ak), key:d.art||(d.fallback&&!hasArt(k)?d.fallback:k), uid:k+n+'w'+i, hp:Math.round(d.maxHp*hk),
-    critRate:.05, critDmg:.5, buffs:[], shield:0, alive:true, isAlly:false, energy:0, load:0,
-    burn:0, poison:[], charm:0, stun:false, tree:teamHas('karl')?0:null}; });
+  enemies=WAVES[i].map((k,n)=>makeFoe(k,n,i));
   if(enemies[0].endless) endlessInit(enemies[0]);
   if(st.onWave) st.onWave(i);
   rollIntent(); state.target=0;
@@ -4382,6 +4403,7 @@ async function nextWave(){
 async function startPlayerTurn(advance=true){
   if(state.phase==='over') return;
   if(advance) state.turn++;
+  if(state.turn>1) edRespawn();
   const mb=findAlly('mibai');
   state.phase='start'; state.ap=TEAM_AP+(mb&&mb.atmo>=30?1:0)+(yxDetox()?1:0)+shiftAP()+mazeAP(); rollIntent(); state.turnAP=state.ap; state.plan=[];
   state.lostTurn=0; state.glowCapBonus=0;
@@ -4404,6 +4426,7 @@ async function startPlayerTurn(advance=true){
   state.acting=null;
   if(!aliveAllies().length) return gameOver(false);
   if(!E().length) return waveCleared();
+  edRespawn();
   state.phase='plan'; render();
 }
 async function enemyPhase(){
