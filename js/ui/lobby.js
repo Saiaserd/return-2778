@@ -8,6 +8,7 @@ LOBBY_HD.add('yushuxin');
 LOBBY_HD.add('clara');
 LOBBY_HD.add('cain');
 LOBBY_HD.add('agnes');
+LOBBY_HD.add('jupiter');
 function showLobby(){
   showScreen('lobby');
   leaveMode();
