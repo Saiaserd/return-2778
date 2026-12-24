@@ -2999,12 +2999,12 @@ Object.assign(SKILLS,{
     use(c){ dealDamage(c,T(),2.35,{type:'phys',ultLike:true}); arSkill(c,'arS1'); } },
   arS2:{ name:'前線', attack:true, desc:()=>'群體 攻擊×195% 物理傷害，本傷害享有大招增益加成。自身獲得一層遇見、五層劍術（可疊加）。',
     use(c){ E().forEach(e=>dealDamage(c,e,1.95,{type:'phys',ultLike:true})); c.meet++; arSkill(c,'arS2'); } },
-  arUlt:{ name:'響徹天國之歌', desc:c=>`群體 基礎攻擊×600% 物理傷害。主動釋放時每層劍術倍率 +100%，放完清空劍術（免費大招不吃劍術）。只有一名敵人時倍率 +120%；兩名以上時倍率 +敵人數×80%。大招擊殺敵人時獲得一層遇見。${c?`（目前劍術 ${c.sword}）`:''}`,
+  arUlt:{ name:'響徹天國之歌', desc:c=>`群體 攻擊×600% 物理傷害。主動釋放時每層劍術倍率 +100%，放完清空劍術（免費大招不吃劍術）。只有一名敵人時倍率 +120%；兩名以上時倍率 +敵人數×80%。大招擊殺敵人時獲得一層遇見。${c?`（目前劍術 ${c.sword}）`:''}`,
     use(c){
       const act=!c.arFree, n=E().length;
       const m=6+(act?1*c.sword:0)+(n===1?1.2:n*.8);
       log(`⚔ ${c.name}【響徹天國之歌】倍率 ${Math.round(m*100)}%${act&&c.sword?`（劍術 ${c.sword} 層）`:''}`);
-      E().forEach(e=>dealDamage(c,e,m,{type:'phys',ult:true,base:c.atk,label:'大招'}));
+      E().forEach(e=>dealDamage(c,e,m,{type:'phys',ult:true,label:'大招'}));
       if(act) c.sword=0;
       if(c.tactic<30){ c.tactic++; }
     } },
