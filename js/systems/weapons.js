@@ -87,6 +87,8 @@ const WEAPONS={
     hurt(c,p,q,foe,dmg){ if(dmg>0&&foe.alive) rawDamage(c,foe,dmg*.5*p,'奉還'); }},
   disco:{n:'水晶燈球',m:'atk',s:'skillDmg',r:'critRate',fx:'聚光',t:p=>`每回合開始照亮自己和一名隨機隊友：技能傷害 +${wpPct(.22*p)}，持續一回合。`,
     turn(c,p){ const o=aliveAllies().filter(a=>a!==c), a=o.length&&pick(o); wpSay(c,a?`照亮 ${a.name}`:''); [c,a].forEach(u=>u&&addBuff(u,{key:'wpDisco',name:'聚光',turns:1,good:true,mods:{skillDmg:.22*p}})); }},
+  leno:{n:'地核鑽機',m:'atk',s:'dmgPct',r:'critDmg',fx:'鑽探',t:p=>`每回合第一次施放攻擊技能或大招後，對目標補上一鑽：攻擊×${wpPct(.8*p)}，並注入 ${wpInt(3*p)} 點力場。`,
+    cast(c,p,q,sk){ const t=T(); if(!t||!sk.attack||!wpLim(c,'a')) return; wpSay(c,'補上一鑽'); wpHit(c,t,.8*p); addField(wpInt(3*p)); }},
   jupiter:{n:'沼心木杖',m:'atk',s:'dotDmg',r:'critRate',fx:'淤積',t:p=>`敵人身上的中毒每結算一次，自己造成的燃燒／中毒傷害 +${wpPct(.02*p)}，最多 8 層（整場）。`,
     dyn:(c,p,q)=>({dotDmg:(q.n||0)*.02*p})},   // 層數在 wpPoison() 累積
   fangh:{n:'催化燒瓶',m:'atk',s:'dotDmg',r:'pen',fx:'滲透',t:p=>`全隊攻擊力 +${wpPct(.08*p)}。自己造成傷害時給目標 2 層中毒，持續兩回合，每回合對同一個敵人只觸發一次。`,

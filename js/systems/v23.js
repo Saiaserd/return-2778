@@ -72,8 +72,12 @@ function fieldTick(had){
   const f=state.field;
   if(had===3&&f.lock>0) f.lock--; else if(had===2&&f.t2>0) f.t2--; else return;
   if(f.lock>0||f.t2>0) return;
+  fieldBack(had);
+}
+const fieldBreak=()=>{ if(state.field.lock>0) fieldBack(3); };   // 萊諾大招：立刻結束三階
+function fieldBack(had){ const f=state.field;
   f.lock=0; f.t2=0; f.pts=FIELD_BASE;
-  log(`🌀 力場${had===3?'三階結束':'沒有升到三階'}，退回一階並保留 ${FIELD_BASE} 點`); fieldEvt('onFieldReset');
+  log(`🌀 力場${had===3?'三階結束':'沒有升到三階'}，退回一階並保留 ${FIELD_BASE} 點`); fieldEvt('onFieldReset',had);
 }
 // ---------- 爆率／爆傷的全隊加成 ----------
 function teamCr(u){

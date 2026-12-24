@@ -100,6 +100,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(d.dmgMod) bonus+=d.dmgMod(src,tgt,opt);
   }
   if(typeof mazeDmg==='function') bonus+=mazeDmg(src,tgt,opt);   // 迷宮的卡牌／詛咒
+  if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src);   // 獨立乘區：萊諾【斷層】
   if(!opt.flat) dmg*=Math.max(.1,1+bonus);   // flat：固定數值，不吃增傷
   if(!opt.trueDmg&&!opt.ignoreDef){
     let pen=(opt.pen||0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
@@ -351,6 +352,7 @@ function allyDR(t){
   const st=stoneGuardUp(t)>0;   // 石之基礎期間土木保護 35% → 70%
   const parts=t.buffs.map(b=>b.key==='stShelter'&&st?.7:(b.mods&&b.mods.dr)||0);
   parts.push((t.wmods&&t.wmods.dr)||0, t.wp?wpDyn(t,'dr'):0);
+  if(t.lnF) parts.push(t.lnF*.04);   // 萊諾【斷層】
   if(findAlly('berlina')) parts.push(.5);
   if(state.furDomain>0) parts.push(.25);
   if(findAlly('napo')&&hasBuff(t,'napoReflect')) parts.push(.2);
@@ -507,8 +509,12 @@ function fieldTick(had){
   const f=state.field;
   if(had===3&&f.lock>0) f.lock--; else if(had===2&&f.t2>0) f.t2--; else return;
   if(f.lock>0||f.t2>0) return;
+  fieldBack(had);
+}
+const fieldBreak=()=>{ if(state.field.lock>0) fieldBack(3); };   // 萊諾大招：立刻結束三階
+function fieldBack(had){ const f=state.field;
   f.lock=0; f.t2=0; f.pts=FIELD_BASE;
-  log(`🌀 力場${had===3?'三階結束':'沒有升到三階'}，退回一階並保留 ${FIELD_BASE} 點`); fieldEvt('onFieldReset');
+  log(`🌀 力場${had===3?'三階結束':'沒有升到三階'}，退回一階並保留 ${FIELD_BASE} 點`); fieldEvt('onFieldReset',had);
 }
 // ---------- 爆率／爆傷的全隊加成 ----------
 function teamCr(u){
@@ -3633,11 +3639,48 @@ Object.assign(SKILLS,{
 
 ;
 'use strict';
+// 萊諾（3.8下半）土系 男性・力場／主C／物理／長線（Claude 設計，使用者同意）
+// 沉積 c.lnS：我方每注入 10 點力場一層（溢出也算，餘數 c.lnR 留到下次），每層自身傷害 +1.5%，最多 60 層，永久
+// 斷層 c.lnF：力場三階每結束一次一道，自身傷害 ×1.35 連乘（core.js dmgMul）、免傷 +4%（v16.js allyDR），最多五道，永久
+// 二階沒升上去而退回一階不算；大招在三階中施放會呼叫 fieldBreak() 立刻結束三階
+const LN_SMAX=60, LN_FMAX=5;
+const lnMul=c=>Math.pow(1.35,c.lnF||0);
+CHARS.leno={ name:'萊諾', ver:'3.8下半', star:5, elem:'土', gender:'男性', tags:'力場/主C/物理', color:'#b7793f',
+  hp:1100, atk:128, def:65, cr:.15, cd:.6,
+  passives:[
+    ['沉積','我方每注入 10 點力場（溢出的也算），獲得一層「沉積」：自身傷害 +1.5%，最多 60 層，整場有效。每回合開始為我方注入 6 點力場。<br>力場：我方共用，30／65／100 點進入一／二／三階；三階持續兩回合，結束後退回一階並保留 30 點。'],
+    ['斷層','力場三階每結束一次，獲得一道「斷層」，最多五道，整場有效。每道使自身傷害 ×1.35（連乘，五道 ×4.48）、免傷 +4%，獲得時回復 15% 最大生命。'] ],
+  init:c=>{ Object.assign(c,{lnS:0,lnR:0,lnF:0}); },
+  res:c=>`${fieldTxt()}・沉積 ${c.lnS}/${LN_SMAX}・斷層 ${c.lnF}/${LN_FMAX}`,
+  dmgMod:c=>c.lnS*.015,
+  dmgMul:lnMul,
+  turnStart(c){ addField(6); },
+  onField(c,n){ c.lnR+=n; const k=Math.floor(c.lnR/10); c.lnR-=k*10; c.lnS=Math.min(LN_SMAX,c.lnS+k); },
+  onFieldReset(c,had){ if(had!==3||c.lnF>=LN_FMAX) return; c.lnF++;
+    floatText(c,`斷層 ${c.lnF}`,'info'); log(`⛰️ ${c.name}【斷層】第 ${c.lnF} 道：自身傷害 ×${lnMul(c).toFixed(2)}、免傷 ${c.lnF*4}%`); heal(c,c,c.maxHp*.15); },
+  skills:['lnS1','lnS2'], ult:'lnUlt',
+  look:{hair:['#c9a27a','#4a2f1d'],eye:'#d97706',outfit:'#3b2a20',trim:'#b7793f',accent:'#fbbf24',short:true,
+    front:`<path d="M74 78 l10 -16 l10 16z" fill="#b7793f" stroke="#fbbf24"/><path d="M72 84 h24 M74 89 h20" stroke="#fbbf24" stroke-width="1.5"/>`} };
+
+Object.assign(SKILLS,{
+  lnS1:{ name:'鑿岩', attack:true, desc:c=>`單體 攻擊×175% 物理傷害，並注入 12 點力場。每有一道斷層，追加一段 攻擊×35% 物理傷害${c&&c.lnF?`（現在 ${c.lnF} 段）`:''}。`,
+    use(c){ const t=T(); dealDamage(c,t,1.75); for(let i=0;i<c.lnF&&t.alive;i++) dealDamage(c,t,.35,{label:`斷層 ${i+1}`});
+      addField(12); floatText(c,'力場 +12','info'); } },
+  lnS2:{ name:'地鳴', attack:true, desc:()=>`全體 攻擊×150% 物理傷害，並注入 8 點力場。力場一／二／三階時，無視敵人 10／20／30% 防禦。`,
+    use(c){ const pen=fieldStage()*.1; E().forEach(e=>dealDamage(c,e,1.5,{pen})); addField(8); floatText(c,'力場 +8','info'); } },
+  lnUlt:{ name:'板塊崩落', attack:true, desc:c=>`全體 攻擊×500% 物理傷害，每層沉積倍率 +5%${c&&c.lnS?`（現在 ${500+c.lnS*5}%）`:'（60 層時 800%）'}。力場三階中施放會先結束三階並立刻獲得一道斷層，這次大招就吃得到；斷層已滿五道時，改為三階延長一回合。`,
+    use(c){ const f=state.field;
+      if(f.lock>0){ if(c.lnF<LN_FMAX) fieldBreak(); else { f.lock++; log(`⛰️ ${c.name}【板塊崩落】力場三階延長一回合`); } }
+      const m=5+c.lnS*.05; E().forEach(e=>dealDamage(c,e,m,{ult:true,label:`沉積 ${c.lnS}`})); } },
+});
+
+;
+'use strict';
 // 選角畫面的排列順序；新增角色時記得在這裡加上 id，並在 index.html 加上 <script>
 const CHAR_ORDER=['marugu','wenfu','baimo','mors','ussi','bard','morse','mary','mitalan','crow','marin','lody',
   'berlina','karl','tephe','dobalina','semira','sos','pearl','napo','disco','fangh','fur','lindsay','gauss','michiko',
   'flower','mandy','limobai','mibai','lolita','samik','mick','melanie','sarah',
-  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin','clara','cain','agnes','jupiter'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
+  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin','clara','cain','agnes','jupiter','leno'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
 
 // 技能代號不能和別的角色重複，否則後載入的會蓋掉前面的（柏琳娜曾被貝兒蓋掉）
 (function(){ const own={}; CHAR_ORDER.forEach(id=>[...CHARS[id].skills,CHARS[id].ult].forEach(k=>{ if(own[k]) console.error(`技能代號重複：${k}（${own[k]}、${id}）`); if(!SKILLS[k]) console.error(`找不到技能：${k}（${id}）`); own[k]=id; })); })();
@@ -3808,6 +3851,8 @@ const WEAPONS={
     hurt(c,p,q,foe,dmg){ if(dmg>0&&foe.alive) rawDamage(c,foe,dmg*.5*p,'奉還'); }},
   disco:{n:'水晶燈球',m:'atk',s:'skillDmg',r:'critRate',fx:'聚光',t:p=>`每回合開始照亮自己和一名隨機隊友：技能傷害 +${wpPct(.22*p)}，持續一回合。`,
     turn(c,p){ const o=aliveAllies().filter(a=>a!==c), a=o.length&&pick(o); wpSay(c,a?`照亮 ${a.name}`:''); [c,a].forEach(u=>u&&addBuff(u,{key:'wpDisco',name:'聚光',turns:1,good:true,mods:{skillDmg:.22*p}})); }},
+  leno:{n:'地核鑽機',m:'atk',s:'dmgPct',r:'critDmg',fx:'鑽探',t:p=>`每回合第一次施放攻擊技能或大招後，對目標補上一鑽：攻擊×${wpPct(.8*p)}，並注入 ${wpInt(3*p)} 點力場。`,
+    cast(c,p,q,sk){ const t=T(); if(!t||!sk.attack||!wpLim(c,'a')) return; wpSay(c,'補上一鑽'); wpHit(c,t,.8*p); addField(wpInt(3*p)); }},
   jupiter:{n:'沼心木杖',m:'atk',s:'dotDmg',r:'critRate',fx:'淤積',t:p=>`敵人身上的中毒每結算一次，自己造成的燃燒／中毒傷害 +${wpPct(.02*p)}，最多 8 層（整場）。`,
     dyn:(c,p,q)=>({dotDmg:(q.n||0)*.02*p})},   // 層數在 wpPoison() 累積
   fangh:{n:'催化燒瓶',m:'atk',s:'dotDmg',r:'pen',fx:'滲透',t:p=>`全隊攻擊力 +${wpPct(.08*p)}。自己造成傷害時給目標 2 層中毒，持續兩回合，每回合對同一個敵人只觸發一次。`,
