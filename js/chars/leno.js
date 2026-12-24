@@ -1,23 +1,23 @@
 'use strict';
 // 萊諾（3.8下半）土系 男性・力場／主C／物理／長線（Claude 設計，使用者同意）
-// 沉積 c.lnS：我方每注入 10 點力場一層（溢出也算，餘數 c.lnR 留到下次），每層自身傷害 +1.5%，最多 60 層，永久
-// 斷層 c.lnF：力場三階每結束一次一道，自身傷害 ×1.35 連乘（core.js dmgMul）、免傷 +4%（v16.js allyDR），最多五道，永久
+// 沉積 c.lnS：我方每注入 10 點力場一層（溢出也算，餘數 c.lnR 留到下次），每層自身傷害 +4%（獨立乘區，60 層 ×3.4），最多 60 層，永久
+// 斷層 c.lnF：力場三階每結束一次一道，自身傷害 ×1.85 連乘（core.js dmgMul）、免傷 +8%（v16.js allyDR），最多五道，永久
 // 二階沒升上去而退回一階不算；大招在三階中施放會呼叫 fieldBreak() 立刻結束三階
 const LN_SMAX=60, LN_FMAX=5;
-const lnMul=c=>Math.pow(1.35,c.lnF||0);
+// 倍率是照使用者要求調的：要超過貝利爾、追上毒隊（檔案 06 約 1400～1600 萬），不要自行下修
+const lnMul=c=>Math.pow(1.85,c.lnF||0);
 CHARS.leno={ name:'萊諾', ver:'3.8下半', star:5, elem:'土', gender:'男性', tags:'力場/主C/物理', color:'#b7793f',
   hp:1100, atk:128, def:65, cr:.15, cd:.6,
   passives:[
-    ['沉積','我方每注入 10 點力場（溢出的也算），獲得一層「沉積」：自身傷害 +1.5%，最多 60 層，整場有效。每回合開始為我方注入 6 點力場。<br>力場：我方共用，30／65／100 點進入一／二／三階；三階持續兩回合，結束後退回一階並保留 30 點。'],
-    ['斷層','力場三階每結束一次，獲得一道「斷層」，最多五道，整場有效。每道使自身傷害 ×1.35（連乘，五道 ×4.48）、免傷 +4%，獲得時回復 15% 最大生命。'] ],
+    ['沉積','我方每注入 10 點力場（溢出的也算），獲得一層「沉積」：自身傷害 +4%（獨立相乘，60 層 ×3.4），最多 60 層，整場有效。每回合開始為我方注入 6 點力場。<br>力場：我方共用，30／65／100 點進入一／二／三階；三階持續兩回合，結束後退回一階並保留 30 點。'],
+    ['斷層','力場三階每結束一次，獲得一道「斷層」，最多五道，整場有效。每道使自身傷害 ×1.85（連乘，五道 ×21.7）、免傷 +8%，獲得時回復 15% 最大生命。'] ],
   init:c=>{ Object.assign(c,{lnS:0,lnR:0,lnF:0}); },
   res:c=>`${fieldTxt()}・沉積 ${c.lnS}/${LN_SMAX}・斷層 ${c.lnF}/${LN_FMAX}`,
-  dmgMod:c=>c.lnS*.015,
-  dmgMul:lnMul,
+  dmgMul:c=>lnMul(c)*(1+.04*c.lnS),
   turnStart(c){ addField(6); },
   onField(c,n){ c.lnR+=n; const k=Math.floor(c.lnR/10); c.lnR-=k*10; c.lnS=Math.min(LN_SMAX,c.lnS+k); },
   onFieldReset(c,had){ if(had!==3||c.lnF>=LN_FMAX) return; c.lnF++;
-    floatText(c,`斷層 ${c.lnF}`,'info'); log(`⛰️ ${c.name}【斷層】第 ${c.lnF} 道：自身傷害 ×${lnMul(c).toFixed(2)}、免傷 ${c.lnF*4}%`); heal(c,c,c.maxHp*.15); },
+    floatText(c,`斷層 ${c.lnF}`,'info'); log(`⛰️ ${c.name}【斷層】第 ${c.lnF} 道：自身傷害 ×${lnMul(c).toFixed(2)}、免傷 ${c.lnF*8}%`); heal(c,c,c.maxHp*.15); },
   skills:['lnS1','lnS2'], ult:'lnUlt',
   look:{hair:['#c9a27a','#4a2f1d'],eye:'#d97706',outfit:'#3b2a20',trim:'#b7793f',accent:'#fbbf24',short:true,
     front:`<path d="M74 78 l10 -16 l10 16z" fill="#b7793f" stroke="#fbbf24"/><path d="M72 84 h24 M74 89 h20" stroke="#fbbf24" stroke-width="1.5"/>`} };
