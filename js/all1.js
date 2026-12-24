@@ -311,23 +311,25 @@ function addPoison(e,n,turns,src,quiet){
   if(src&&src.id==='lindsay') addBuff(src,{key:'lsCd',name:'趁虛',turns:1,good:true,mods:{critDmg:.35}});
   if(src&&src.id==='lindsay'&&src.crystal) addBuff(src,{key:'lsSick',name:'百病纏身',turns:1,good:true});
 }
-const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||aliveAllies()[0];
+const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||findAlly('jupiter')||aliveAllies()[0];
 // frac：只結算一部分中毒（纏繞、毒草）
 function poisonHit(e,label,frac=1){
-  const n=poisonN(e)*frac, s=poisonSrc(); if(!n||!s||!e.alive) return;
-  dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd'),
-    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0),label:label||`中毒×${n}`});
+  jpRotHit(e,frac,label&&frac!==1?`${label}・腐質`:'腐質');   // 木星沼澤【木腐質】優先結算
+  const n=(poisonN(e)-rotN(e))*frac, s=poisonSrc(), jp=jpPoison(e); if(!n||!s||!e.alive) return;
+  dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+jp.cd,
+    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+jp.dmg,label:label||`中毒×${n}`});
+  if(frac===1) wpPoison();
 }
 // 立刻結算並清空中毒；方赫的領域內中毒被鎖定，只結算、不清空
 function poisonSettle(e){
   if(!poisonN(e)) return false;
-  poisonHit(e,'中毒結算'); if(!(state.fangDomain>0)) e.poison=[];
+  poisonHit(e,'中毒結算'); if(!(state.fangDomain>0)) e.poison=e.poison.filter(p=>p.rot);
   return true;
 }
 function poisonTick(){
   E().forEach(e=>{ poisonHit(e); lsTangle(e,10); if(e.yxWeed) poisonHit(e,`毒草×${e.yxWeed}`,.05*e.yxWeed); });
   if(state.fangDomain>0) return;                 // 方赫領域：中毒持續回合被鎖定
-  enemies.forEach(e=>{ e.poison.forEach(p=>p.t--); e.poison=e.poison.filter(p=>p.t>0); });
+  enemies.forEach(e=>{ e.poison.forEach(p=>p.t--); e.poison=e.poison.filter(p=>p.t>0); if(!rotN(e)) e.jpUp=0; });
 }
 // 反傷等直接傷害（不吃防禦）
 function rawDamage(src,tgt,amt,label){
@@ -422,7 +424,7 @@ async function roundEnd(){
   const b=findAlly('berlina'); if(b&&(b.taken>0||b.prism>0)){ if(b.crystal){ log(`柏琳娜【移情・晶化】回復 承受傷害×6%＋反射條×4%`); heal(b,b,(b.taken||0)*.06+(b.prism||0)*.04); } else { log(`柏琳娜【移情】回復本回合承受傷害的 5%`); heal(b,b,b.taken*.05); } }
   allies.forEach(a=>{ if(a.id==='berlina') a.taken=0; });
   if(state.furDomain>0&&--state.furDomain===0) log('芙兒的市場領域結束');
-  if(state.fangDomain>0&&--state.fangDomain===0){ enemies.forEach(e=>e.poison=[]); log('方赫的領域結束，敵人身上的中毒被消耗'); }
+  if(state.fangDomain>0&&--state.fangDomain===0){ enemies.forEach(e=>e.poison=e.poison.filter(p=>p.rot)); log('方赫的領域結束，敵人身上的中毒被消耗'); }
   allies.forEach(a=>{ if(a.id==='disco'&&a.nightT>0&&--a.nightT===0) a.night=0; });
   aliveAllies().forEach(a=>{ const f=CHARS[a.id].roundEnd; if(f) f(a); });
   aliveAllies().forEach(a=>{ if(wpHas(a,'end')) react(()=>{ if(E().length) wpRun(a,'end'); }); });
@@ -3565,11 +3567,77 @@ Object.assign(SKILLS,{
 
 ;
 'use strict';
+// 木星沼澤（3.8周年限定）木系・中毒／輸出／爆發（使用者的設計；基礎數值與武器由 Claude 補）
+// 腐質：e.poison 裡帶 rot:true 的項目，算在中毒層數內（最多 10 層），由 v16.js poisonHit 優先結算（jpRotHit）
+//   e.jpUp：這個敵人的腐質已結算幾次（每次讓下一次 +40%，最多五次＝+200%；腐質全部消失時歸零）
+//   腐質用基礎攻擊力計算（跟一般中毒一樣，不吃攻擊力加成）；用含加成的攻擊力或 1.4 連乘時，實測會強到照鷺鷥隊的 2～4 倍
+//   只有自然到期會消失，被雨書欣、林賽的大招結算時不會清空
+// 吟誦：c.jpN＝累積回合數（0＝沒有吟誦）。每回合開始先依場上腐質補大招點，再付 2×N 點；付不起或要付超過 10 點就結束並返還 3 點
+const JP_ROT=10, JP_UPMAX=5, JP_CAP=10;
+const jpOn=()=>findAlly('jupiter');
+const rotN=e=>(e.poison||[]).reduce((s,p)=>s+(p.rot?p.n:0),0);
+const jpUpOf=(e,c)=>Math.max(e.jpUp||0,c&&c.jpN?3:0);
+const jpUpMul=k=>1+.4*k;
+// 我方中毒加成：敵人每層腐質 +5%；吟誦中木星沼澤每點大招點 +3% 中毒傷害與中毒爆傷
+function jpPoison(e){ const c=jpOn(); if(!c) return {dmg:0,cd:0}; const u=c.jpN?c.ult*.03:0; return {dmg:rotN(e)*.05+u,cd:u}; }
+function jpRotHit(e,frac=1,why='腐質'){
+  const n=rotN(e), c=jpOn(), s=c||poisonSrc(); if(!n||!s||!e.alive) return;
+  const k=jpUpOf(e,c), N=c&&c.jpN||1, b=jpPoison(e);
+  if(frac===1) e.jpUp=Math.min(JP_UPMAX,k+1);
+  dealDamage(s,e,n*.4*frac*jpUpMul(k)*N,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+b.cd,
+    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+b.dmg,label:`${why}×${n}${k?`・增幅 ${k}`:''}${N>1?`・吟誦 ×${N}`:''}`});
+  if(frac===1) wpPoison();
+}
+// 把最多 max 層一般中毒消耗掉（不結算），變成等量腐質三回合
+function jpTurn(c,e,max){
+  let left=max, n=0;
+  e.poison.filter(p=>!p.rot).sort((a,b)=>a.t-b.t).forEach(p=>{ const k=Math.min(left,p.n); p.n-=k; left-=k; n+=k; });
+  if(!n) return 0;
+  e.poison=e.poison.filter(p=>p.n>0); e.poison.push({n,t:3,rot:true});
+  let over=rotN(e)-JP_ROT; e.poison.filter(p=>p.rot).sort((a,b)=>a.t-b.t).forEach(p=>{ const k=Math.min(Math.max(0,over),p.n); p.n-=k; over-=k; });   // 超過十層時先擠掉快到期的
+  e.poison=e.poison.filter(p=>p.n>0); noteDebuff(e);
+  floatText(e,`腐質 ${rotN(e)}`,'info'); log(`🪵 ${c.name}【轉換能】${n} 層中毒變成腐質（${e.name} ${rotN(e)}/${JP_ROT}）`); return n;
+}
+// 放逐大地：我方每人每回合第一次打到同一個敵人時，給牠兩層中毒
+function jpSeed(c,src,e){ if(!e.alive||e.isAlly) return; const g=e.jpGot=e.jpGot||{}; if(g[src.id]===state.turn) return; g[src.id]=state.turn; addPoison(e,2,2,c,true); }
+function jpFeed(c){ const n=E().reduce((s,e)=>s+rotN(e),0); if(n){ addUlt(c,n); floatText(c,`腐質 大招點 +${n}`,'info'); } }
+function jpEnd(c){ c.jpN=0; c.ultMaxX=0; c.buffs=c.buffs.filter(b=>b.key!=='jpSing'); c.ult=Math.min(ultCap(c),c.ult+3); floatText(c,'吟誦結束 大招點 +3','info'); log(`🌙 ${c.name}【吟誦的今晚】結束，返還 3 點大招點`); }
+
+CHARS.jupiter={ name:'木星沼澤', ver:'3.8周年限定', star:5, elem:'木', gender:'—', tags:'中毒/輸出/爆發', color:'#7c9a3d',
+  hp:1000, atk:130, def:52, cr:.12, cd:.6,
+  passives:[
+    ['木腐質','解鎖「腐質」（也算中毒，單一敵人最多十層）：每層結算時造成 基礎攻擊×40% 真實傷害，並優先於其他中毒結算。每結算一次，下一次腐質傷害 +40%，最多提升五次（+200%）。入場時獲得一點大招點。'],
+    ['放逐大地','敵人身上每有一層腐質，我方對牠的中毒傷害 +5%。我方每人每回合第一次攻擊到敵人時，給牠兩層中毒（持續兩回合）。每回合開始，自身沒有在吟誦時獲得一點大招點。'] ],
+  init:c=>{ c.ult=1; c.jpN=0; },
+  res:c=>`腐質 ${E().map(e=>`${rotN(e)}（增幅 ${jpUpOf(e,c)}）`).join('／')||0}${c.jpN?`・吟誦第 ${c.jpN} 回合（腐質 ×${c.jpN}，下回合要付 ${2*c.jpN} 點）`:''}`,
+  dmgMod:(c,t,opt)=>c.jpN&&opt.trueDmg?.15:0,
+  onDamage(self,src,tgt,info){ if(!info.dot) jpSeed(self,src,tgt); },
+  turnStart(c){
+    if(!c.jpN){ addUlt(c,1); return; }
+    jpFeed(c); const cost=2*c.jpN;
+    if(cost>JP_CAP||c.ult<cost) return jpEnd(c);
+    c.ult-=cost; c.jpN++; floatText(c,`吟誦 ×${c.jpN}`,'info'); log(`🌙 ${c.name}【吟誦的今晚】第 ${c.jpN} 回合：消耗 ${cost} 點大招點，腐質結算 ×${c.jpN}`);
+  },
+  skills:['jpS1','jpS2'], ult:'jpUlt',
+  look:{hair:['#a3b18a','#344e41'],eye:'#588157',outfit:'#2b2d1f',trim:'#a68a3a',accent:'#d4a373',
+    front:`<path d="M84 34 L84 98" stroke="#6b4f2a" stroke-width="2.6" stroke-linecap="round"/><circle cx="84" cy="32" r="6" fill="#d4a373" stroke="#6b4f2a"/>`} };
+
+Object.assign(SKILLS,{
+  jpS1:{ name:'轉換能', attack:true, desc:()=>'單體 攻擊×175% 物理傷害，之後把目標身上最多三層一般中毒直接消耗（不結算），變成等量的腐質，持續三回合。',
+    use(c){ const t=T(); dealDamage(c,t,1.75); if(!t.alive) return; jpSeed(c,c,t); jpTurn(c,t,3); } },
+  jpS2:{ name:'病入膏肓', attack:true, desc:()=>'單體 攻擊×175% 物理傷害。目標有三層以上中毒（含腐質）時，立即結算牠身上所有腐質，不消耗。',
+    use(c){ const t=T(); dealDamage(c,t,1.75); if(!t.alive) return; jpSeed(c,c,t); if(poisonN(t)>=3) jpRotHit(t); } },
+  jpUlt:{ name:'吟誦的今晚', noRecast:c=>!!c.jpN, desc:c=>`進入吟誦：自身攻擊力 +20%、真實傷害 +15%，大招點上限變為 10。腐質的結算傷害 ×吟誦累積回合數，並至少視為已提升三次。進入時與每回合開始，敵人身上每有一層腐質就獲得一點大招點；自身每一點大招點使我方中毒傷害與中毒爆傷 +3%。之後每回合開始要付 2×N 點（2、4、6、8、10）維持，付不起或超過 10 點時結束，返還三點。${c&&c.jpN?`（吟誦第 ${c.jpN} 回合）`:''}`,
+    use(c){ c.jpN=1; c.ultMaxX=JP_CAP; addBuff(c,{key:'jpSing',name:'吟誦',turns:9999,good:true,dispellable:false,mods:{atkPct:.2}}); floatText(c,'吟誦的今晚','info'); jpFeed(c); } },
+});
+
+;
+'use strict';
 // 選角畫面的排列順序；新增角色時記得在這裡加上 id，並在 index.html 加上 <script>
 const CHAR_ORDER=['marugu','wenfu','baimo','mors','ussi','bard','morse','mary','mitalan','crow','marin','lody',
   'berlina','karl','tephe','dobalina','semira','sos','pearl','napo','disco','fangh','fur','lindsay','gauss','michiko',
   'flower','mandy','limobai','mibai','lolita','samik','mick','melanie','sarah',
-  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin','clara','cain','agnes'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
+  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin','clara','cain','agnes','jupiter'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
 
 // 技能代號不能和別的角色重複，否則後載入的會蓋掉前面的（柏琳娜曾被貝兒蓋掉）
 (function(){ const own={}; CHAR_ORDER.forEach(id=>[...CHARS[id].skills,CHARS[id].ult].forEach(k=>{ if(own[k]) console.error(`技能代號重複：${k}（${own[k]}、${id}）`); if(!SKILLS[k]) console.error(`找不到技能：${k}（${id}）`); own[k]=id; })); })();
@@ -3740,6 +3808,8 @@ const WEAPONS={
     hurt(c,p,q,foe,dmg){ if(dmg>0&&foe.alive) rawDamage(c,foe,dmg*.5*p,'奉還'); }},
   disco:{n:'水晶燈球',m:'atk',s:'skillDmg',r:'critRate',fx:'聚光',t:p=>`每回合開始照亮自己和一名隨機隊友：技能傷害 +${wpPct(.22*p)}，持續一回合。`,
     turn(c,p){ const o=aliveAllies().filter(a=>a!==c), a=o.length&&pick(o); wpSay(c,a?`照亮 ${a.name}`:''); [c,a].forEach(u=>u&&addBuff(u,{key:'wpDisco',name:'聚光',turns:1,good:true,mods:{skillDmg:.22*p}})); }},
+  jupiter:{n:'沼心木杖',m:'atk',s:'dotDmg',r:'critRate',fx:'淤積',t:p=>`敵人身上的中毒每結算一次，自己造成的燃燒／中毒傷害 +${wpPct(.02*p)}，最多 8 層（整場）。`,
+    dyn:(c,p,q)=>({dotDmg:(q.n||0)*.02*p})},   // 層數在 wpPoison() 累積
   fangh:{n:'催化燒瓶',m:'atk',s:'dotDmg',r:'pen',fx:'滲透',t:p=>`全隊攻擊力 +${wpPct(.08*p)}。自己造成傷害時給目標 2 層中毒，持續兩回合，每回合對同一個敵人只觸發一次。`,
     turn(c,p){ teamBuff({key:'wpFangh',name:'滲透',turns:1,good:true,mods:{atkPct:.08*p}}); },
     hit(c,p,q,t){ if(t.alive&&wpLim(c,'fh'+t.uid)) addPoison(t,2,2,c); }},
@@ -3807,6 +3877,7 @@ function wpHook(name,c,a){
     case 'onDebuff': go('debuff',a[0]); break;
   }
 }
+const wpPoison=()=>aliveAllies().forEach(a=>{ if(a.wp&&a.weapon==='jupiter') a.wq.n=Math.min(8,(a.wq.n||0)+1); });   // 沼心木杖：一次完整的中毒結算
 const wpDyn=(u,k)=>{ const f=WEAPONS[u.weapon].dyn; return f&&f(u,u.wp,u.wq)[k]||0; };
 const wpVs=(c,t)=>{ const f=c.wp&&WEAPONS[c.weapon].vs; return f?f(c,c.wp,t):0; };
 // 致命傷保命（陰陽鬼牌）

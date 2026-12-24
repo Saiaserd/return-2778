@@ -36,6 +36,7 @@ function buffHtml(u){
     + (u.gemGuard?`<span class="bf good">護身<i>${u.gemGuard}</i></span>`:'')
     + (!u.isAlly&&u.burn?`<span class="bf bad">燃燒<i>${u.burn}</i></span>`:'')
     + (!u.isAlly&&poisonN(u)?`<span class="bf bad">中毒<i>${poisonN(u)}</i></span>`:'')
+    + (!u.isAlly&&rotN(u)?`<span class="bf bad">腐質<i>${rotN(u)}</i></span>`:'')
     + (u.lsTangle?`<span class="bf bad">纏繞<i>${u.lsTangle}</i></span>`:'')
     + (u.yxWeed?`<span class="bf bad">毒草<i>${u.yxWeed}</i></span>`:'')
     + (u.yxGrass?`<span class="bf good">百草<i>${u.yxGrass}</i></span>`:'')

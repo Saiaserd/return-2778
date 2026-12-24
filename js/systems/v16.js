@@ -82,23 +82,25 @@ function addPoison(e,n,turns,src,quiet){
   if(src&&src.id==='lindsay') addBuff(src,{key:'lsCd',name:'趁虛',turns:1,good:true,mods:{critDmg:.35}});
   if(src&&src.id==='lindsay'&&src.crystal) addBuff(src,{key:'lsSick',name:'百病纏身',turns:1,good:true});
 }
-const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||aliveAllies()[0];
+const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||findAlly('jupiter')||aliveAllies()[0];
 // frac：只結算一部分中毒（纏繞、毒草）
 function poisonHit(e,label,frac=1){
-  const n=poisonN(e)*frac, s=poisonSrc(); if(!n||!s||!e.alive) return;
-  dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd'),
-    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0),label:label||`中毒×${n}`});
+  jpRotHit(e,frac,label&&frac!==1?`${label}・腐質`:'腐質');   // 木星沼澤【木腐質】優先結算
+  const n=(poisonN(e)-rotN(e))*frac, s=poisonSrc(), jp=jpPoison(e); if(!n||!s||!e.alive) return;
+  dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+jp.cd,
+    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+jp.dmg,label:label||`中毒×${n}`});
+  if(frac===1) wpPoison();
 }
 // 立刻結算並清空中毒；方赫的領域內中毒被鎖定，只結算、不清空
 function poisonSettle(e){
   if(!poisonN(e)) return false;
-  poisonHit(e,'中毒結算'); if(!(state.fangDomain>0)) e.poison=[];
+  poisonHit(e,'中毒結算'); if(!(state.fangDomain>0)) e.poison=e.poison.filter(p=>p.rot);
   return true;
 }
 function poisonTick(){
   E().forEach(e=>{ poisonHit(e); lsTangle(e,10); if(e.yxWeed) poisonHit(e,`毒草×${e.yxWeed}`,.05*e.yxWeed); });
   if(state.fangDomain>0) return;                 // 方赫領域：中毒持續回合被鎖定
-  enemies.forEach(e=>{ e.poison.forEach(p=>p.t--); e.poison=e.poison.filter(p=>p.t>0); });
+  enemies.forEach(e=>{ e.poison.forEach(p=>p.t--); e.poison=e.poison.filter(p=>p.t>0); if(!rotN(e)) e.jpUp=0; });
 }
 // 反傷等直接傷害（不吃防禦）
 function rawDamage(src,tgt,amt,label){
@@ -193,7 +195,7 @@ async function roundEnd(){
   const b=findAlly('berlina'); if(b&&(b.taken>0||b.prism>0)){ if(b.crystal){ log(`柏琳娜【移情・晶化】回復 承受傷害×6%＋反射條×4%`); heal(b,b,(b.taken||0)*.06+(b.prism||0)*.04); } else { log(`柏琳娜【移情】回復本回合承受傷害的 5%`); heal(b,b,b.taken*.05); } }
   allies.forEach(a=>{ if(a.id==='berlina') a.taken=0; });
   if(state.furDomain>0&&--state.furDomain===0) log('芙兒的市場領域結束');
-  if(state.fangDomain>0&&--state.fangDomain===0){ enemies.forEach(e=>e.poison=[]); log('方赫的領域結束，敵人身上的中毒被消耗'); }
+  if(state.fangDomain>0&&--state.fangDomain===0){ enemies.forEach(e=>e.poison=e.poison.filter(p=>p.rot)); log('方赫的領域結束，敵人身上的中毒被消耗'); }
   allies.forEach(a=>{ if(a.id==='disco'&&a.nightT>0&&--a.nightT===0) a.night=0; });
   aliveAllies().forEach(a=>{ const f=CHARS[a.id].roundEnd; if(f) f(a); });
   aliveAllies().forEach(a=>{ if(wpHas(a,'end')) react(()=>{ if(E().length) wpRun(a,'end'); }); });
