@@ -5,6 +5,7 @@ try{ const s=JSON.parse(localStorage.getItem('apwar.team')||'[]'); if(Array.isAr
 let swapping=false, detailTab='skill';
 let viewing=picked[0]||CHAR_ORDER[0], elemTab='全部';
 try{ JSON.parse(localStorage.getItem('apwar.crystal')||'[]').forEach(id=>CRYSTALS[id]&&crystalOn.add(id)); }catch(e){}
+try{ JSON.parse(localStorage.getItem('apwar.crystalAlt')||'[]').forEach(id=>CRYSTALS[id]&&CRYSTALS[id].alt&&crystalAlt.add(id)); }catch(e){}
 
 function showScreen(name){
   document.body.className=document.body.className.replace(/\bmode-\w+/g,'').trim()+' mode-'+name;
@@ -36,8 +37,8 @@ function detailHtml(id){
     ${skinsOf(id).length?`<div class="blk skin"><span class="k">造型</span><b>${skinOf(id)?SKINS[skinOf(id)].name:'原始造型'}</b>
       <div class="gb skins"><button class="btn sm ${skinOf(id)?'':'on'}" data-skin="">原始造型</button>${skinsOf(id).map(k=>`<button class="btn sm ${skinOf(id)===k?'on':''}" data-skin="${k}">${SKINS[k].rarity?`<small>${SKINS[k].rarity}</small>`:''}${SKINS[k].name}</button>`).join('')}</div>
       ${skinOf(id)?`<p>${SKINS[skinOf(id)].desc}</p>`:''}</div>`:''}
-    ${CRYSTALS[id]?`<div class="blk crys ${crystalOn.has(id)?'on':''}"><span class="k">${CRYSTALS[id].ver} 晶化之心</span><b>${CRYSTALS[id].name}</b>
-      <button class="btn sm crysBtn" data-id="${id}">${crystalOn.has(id)?'已晶化・點擊關閉':'未晶化・點擊開啟'}</button><p>${CRYSTALS[id].lines.join('<br>')}</p></div>`:''}
+    ${CRYSTALS[id]?`<div class="blk crys ${crystalOn.has(id)?'on':''}"><span class="k">${crysInfo(id).ver} 晶化之心</span><b>${crysInfo(id).name}</b>
+      ${CRYSTALS[id].alt?`<div class="gb">${['未晶化','第一套','第二套'].map((t,n)=>`<button class="btn sm crysPick ${crysSet(id)===n?'on':''}" data-n="${n}">${t}</button>`).join('')}</div>`:`<button class="btn sm crysBtn" data-id="${id}">${crystalOn.has(id)?'已晶化・點擊關閉':'未晶化・點擊開啟'}</button>`}<p>${crysInfo(id).lines.join('<br>')}</p></div>`:''}
     ${SHAPES[id]?`<div class="blk shape ${shapeLv(id)?'on':''}"><span class="k">${shapeSet(id).isFlux?'流變':'塑造'}</span><b>${shapeSet(id).name}</b>       <div class="gb shapes">${[0,1,2,3,4,5].map(n=>`<button class="btn sm shapeBtn ${shapeLv(id)===n?'on':''}" data-id="${id}" data-lv="${n}">${n===0?'未塑造':(shapeSet(id).isFlux?'流變':'塑造')+['一','二','三','四','五'][n-1]}</button>`).join('')}</div>       <p>${shapeLv(id)?shapeSet(id).levels.slice(0,shapeLv(id)).join('<br>'):'選擇塑造等級（可累進）。'}${SHAPES[id].flux?`<br><small>${shapeSet(id).isFlux?'已晶化，塑造變成流變；關閉晶化就變回塑造。':'開啟晶化後，同一級塑造會變成流變。'}</small>`:''}</p></div>`:''}
   </section></div>`;
 }
@@ -79,6 +80,9 @@ function showDetail(id){
   const b=document.querySelector('#detail .crysBtn');
   if(b) b.onclick=e=>{ e.stopPropagation(); const k=b.dataset.id; crystalOn.has(k)?crystalOn.delete(k):crystalOn.add(k);
     try{ localStorage.setItem('apwar.crystal',JSON.stringify([...crystalOn])); }catch(err){} viewing=k; renderSelect(); };
+  document.querySelectorAll('#detail .crysPick').forEach(btn=>btn.onclick=e=>{ e.stopPropagation(); const n=+btn.dataset.n;
+    n?crystalOn.add(id):crystalOn.delete(id); n===2?crystalAlt.add(id):crystalAlt.delete(id);
+    try{ localStorage.setItem('apwar.crystal',JSON.stringify([...crystalOn])); localStorage.setItem('apwar.crystalAlt',JSON.stringify([...crystalAlt])); }catch(err){} viewing=id; renderSelect(); });
   document.querySelectorAll('#detail .shapeBtn').forEach(btn=>btn.onclick=e=>{ e.stopPropagation(); const k=btn.dataset.id, lv=Number(btn.dataset.lv)||0; shapeOn[k]=lv; if(!lv) delete shapeOn[k];
     try{ localStorage.setItem('apwar.shape',JSON.stringify(shapeOn)); }catch(err){} viewing=k; renderSelect(); });
 }
@@ -118,7 +122,7 @@ function renderSelect(){
   $('roster').innerHTML=list.map(id=>{ const d=CHARS[id], n=picked.indexOf(id);
     return `<button type="button" class="tile ${n>=0?'on':''} ${id===viewing?'view':''}" style="--c:${d.color};--e:${elemCol(d.elem)}" data-id="${id}">
       <div class="pf">${artFace(id)}</div>${n>=0?`<span class="num">${n+1}</span>`:''}
-      <span class="el">${d.elem==='—'?'無':d.elem}</span>${crystalOn.has(id)?'<span class="cr">晶</span>':''}
+      <span class="el">${d.elem==='—'?'無':d.elem}</span>${crystalOn.has(id)?`<span class="cr">晶${crysSet(id)===2?'2':''}</span>`:''}
       <span class="lv">${lvOf(id)}</span><div class="nm">${d.name}</div></button>`; }).join('');
   updateRoster();
   showDetail(viewing);

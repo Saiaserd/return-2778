@@ -97,7 +97,7 @@ function hudSync(){
     const it=!u.isAlly&&state.phase==='plan'&&intentOf(u);
     el.querySelector('.tag').innerHTML=`${it?`<div class="intent ${it.k}">${INTENT_IC[it.k]}${it.t}${it.s?`<i>${it.s}</i>`:''}</div>`:''}<div class="nm">${u.boss?'<em>BOSS</em>':''}${u.name}${u.endless?` Lv.${u.level}`:''}</div>${barHtml(u,!u.isAlly)}
       ${!u.isAlly&&u.emax?pipsHtml(u.energy,u.emax,'en'):''}<div class="buffs">${buffHtml(u)}</div>`;
-    if(u.isAlly){ const tip=(d.passives.map(p=>`【${p[0]}】${p[1]}`).join('\n')||'（無被動）')+(u.crystal&&CRYSTALS[u.id]?`\n【晶化・${CRYSTALS[u.id].name}】\n`+CRYSTALS[u.id].lines.join('\n'):'');
+    if(u.isAlly){ const tip=(d.passives.map(p=>`【${p[0]}】${p[1]}`).join('\n')||'（無被動）')+(u.crystal&&CRYSTALS[u.id]?`\n【晶化・${crysInfo(u.id).name}】\n`+crysInfo(u.id).lines.join('\n'):'');
       const W=WEAPONS[u.weapon], wp=u.wp?`\n【武器・${W.n}】${W.fx}：${W.t(u.wp)}`:'';
       el.querySelector('.hit').title=u.name+'\n'+tip+wp; }
     if(u.isAlly&&!hasArt(u.id)) el.querySelector('.hit').innerHTML=artBadge(u.id);   // 還沒有立繪：場上先站名字徽章

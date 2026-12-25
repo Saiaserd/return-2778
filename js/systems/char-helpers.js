@@ -38,15 +38,37 @@ function mitaHit(c,mult,label){
   if(!E().length) return null;
   const r=dealDamage(c,T(),mult,{chase:true,label}); chaseEvent(c); return r;
 }
-const marinResolve=()=>{ const m=allies.find(a=>a.id==='marin'&&a.crystal); return m?m.resolve*.1:0; };   // 瑪琳倒下後仍保留，和協同合作一致
+const marinResolve=()=>{ const m=allies.find(a=>a.id==='marin'&&a.crystal); return m?(m.crys2?(ctrNow?ctrNow.res:m.resolve)*.04:m.resolve*.1):0; };   // 瑪琳倒下後仍保留，和協同合作一致
 function marinUlt(c,isCounter){
   const n=E().length, bonus=c.pearl*.2+(c.crystal?0:c.resolve*.01);   // 晶化一的決心由全隊共享，在 dealDamage 算（marinResolve）
    c.pearl=0;
   E().forEach(e=>dealDamage(c,e,c.crystal?4.25+(n===1?1.75:0):3.35+(n===1?1.15:0),{type:c.crystal?'phys':'magic',ult:true,counter:true,dmgBonus:bonus,label:isCounter?'如雨咆哮':'大招'}));
   state.teamUlt.marin=c.crystal?Math.min(.33,state.teamUlt.marin+.03):Math.min(.40,state.teamUlt.marin+.02);
 }
+const lodyHitUp=c=>c.hits*(c.crystal?.02:.01);   // 蓄勢待發（晶化一：每層 2%）
 function lodyCounter(c,label){
   c.rev=Math.min(20,c.rev+1); c.anger=Math.min(5,c.anger+1); c.permAtk=c.anger*.03;
-  E().forEach(e=>dealDamage(c,e,.95+c.rev*.02,{type:'magic',counter:true,dmgBonus:c.hits*.01,label:label||'第二刀鋒'}));
+  E().forEach(e=>dealDamage(c,e,(c.crystal?1.4:.95)+c.rev*.02,{type:'magic',counter:true,dmgBonus:lodyHitUp(c),label:label||'第二刀鋒'}));
+  if(c.crystal){ const t=aliveAllies().sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0]; if(t&&t.hp<t.maxHp) heal(c,t,stat(c,'atk')*.4); }   // 晶化三：回復血量最低的隊友
   hook('onCounter',c);
 }
+// ---------- 反擊計次（洛第晶化、瑪琳第二套晶化） ----------
+// 一次範圍反擊只算一次：同一人、同一招、同一次敵方攻擊，且目標沒重複，就是同一次
+let ctrNow=null;
+(function(){ const base=dealDamage;
+  dealDamage=function(src,tgt,mult,opt={}){
+    if(!opt.counter||!src||!src.isAlly||!src.alive||!tgt||tgt.isAlly||!tgt.alive) return base(src,tgt,mult,opt);
+    const key=[src.id,opt.label||'',atkSeq,state.turn,state.phase].join('|'), m=allies.find(a=>a.id==='marin'&&a.crys2);
+    if(!ctrNow||ctrNow.key!==key||ctrNow.done||ctrNow.hits.has(tgt)){
+      const b=ctrNow={key,src,hits:new Map(),res:m?m.resolve:0,done:false};
+      if(m&&m.alive) m.resolve=Math.min(40,m.resolve+1);   // 決心：這次反擊打完才吃得到新的一層
+      Q.unshift(()=>counterDone(b));   // 這次反擊的所有目標都打完後，馬上結算
+    }
+    const b=ctrNow, r=base(src,tgt,mult,m&&hasBuff(src,'maEcho')?{...opt,critDmgBonus:(opt.critDmgBonus||0)+.4}:opt);
+    b.hits.set(tgt,r.dmg); return r;
+  }; })();
+function counterDone(b){
+  b.done=true; if(ctrNow===b) ctrNow=null;
+  aliveAllies().forEach(a=>{ const f=CHARS[a.id].onCounterDone; if(f) f(a,b.src,b); });
+}
+

@@ -88,6 +88,7 @@ body.mode-game #huds{display:block}
 .detail .blk p{margin:3px 0 0;font-size:13px;color:#ddd3bf}
 .detail .crys{border-left-color:#a78bfa}.detail .crys.on{background:rgba(124,58,237,.18)}
 .detail .crysBtn{float:right;font-size:12px;padding:2px 10px}
+.detail .crysPick.on{background:#7c3aed;border-color:#c4b5fd;color:#fff;font-weight:700}
 .sel-foot{position:absolute;left:0;right:0;bottom:0;height:104px;display:flex;align-items:center;gap:16px;padding:0 20px;
   background:linear-gradient(0deg,rgba(8,6,12,.96),rgba(8,6,12,.55));border-top:1px solid var(--line)}
 .slots{display:flex;gap:10px;flex:1}

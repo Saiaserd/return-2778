@@ -127,6 +127,7 @@ function allyDR(t){
   parts.push((t.wmods&&t.wmods.dr)||0, t.wp?wpDyn(t,'dr'):0);
   if(findAlly('berlina')) parts.push(.5);
   if(state.furDomain>0) parts.push(.25);
+  { const lo=findAlly('lody'); if(lo&&lo.crystal) parts.push(lo.rev*.01); }   // 洛第晶化二：復仇每層全隊免傷 1%
   if(findAlly('napo')&&hasBuff(t,'napoReflect')) parts.push(.2);
   if(t.shield>0&&findAlly('sarah')) parts.push(.2);   // 莎拉諾娃【救援精神】護盾下免傷
   const keep=parts.reduce((k,d)=>d?k*(1-d):k,1);

@@ -51,7 +51,8 @@ CHARFX.marin={
       }
     },
     maS2(c){stagePlay(c,'marin:pin');cfFlash(cfHand(c),'#ddaaff',1);},
-    maUlt:marinShower
+    maUlt:marinShower,
+    maUlt2:marinShower
   },
   hit(src,tgt,opt,hurt){
     const b=stagePoint(tgt,.5);if(!b)return false;

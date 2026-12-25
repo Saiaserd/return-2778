@@ -86,7 +86,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(type==='phys') bonus+=state.teamPhys+mod(src,'physDmg');
     if(type==='magic') bonus+=tm.mag;
     if(skillHit) bonus+=mod(src,'skillDmg');
-    if(opt.counter) bonus+=mod(src,'counterDmg')+marinResolve();
+    if(opt.counter) bonus+=mod(src,'counterDmg')+tmod('counterTaken')+marinResolve();   // counterTaken：瑪琳第二套晶化【弱點攻擊】
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
     if(opt.trueDmg&&tgt.yxWeed) bonus+=.05*tgt.yxWeed;   // 雨書欣【毒草】
     if(opt.chase) bonus+=mod(src,'chaseDmg')+tmod('chaseTaken');   // chaseTaken：貝兒【重擔】
@@ -214,18 +214,40 @@ function mitaHit(c,mult,label){
   if(!E().length) return null;
   const r=dealDamage(c,T(),mult,{chase:true,label}); chaseEvent(c); return r;
 }
-const marinResolve=()=>{ const m=allies.find(a=>a.id==='marin'&&a.crystal); return m?m.resolve*.1:0; };   // 瑪琳倒下後仍保留，和協同合作一致
+const marinResolve=()=>{ const m=allies.find(a=>a.id==='marin'&&a.crystal); return m?(m.crys2?(ctrNow?ctrNow.res:m.resolve)*.04:m.resolve*.1):0; };   // 瑪琳倒下後仍保留，和協同合作一致
 function marinUlt(c,isCounter){
   const n=E().length, bonus=c.pearl*.2+(c.crystal?0:c.resolve*.01);   // 晶化一的決心由全隊共享，在 dealDamage 算（marinResolve）
    c.pearl=0;
   E().forEach(e=>dealDamage(c,e,c.crystal?4.25+(n===1?1.75:0):3.35+(n===1?1.15:0),{type:c.crystal?'phys':'magic',ult:true,counter:true,dmgBonus:bonus,label:isCounter?'如雨咆哮':'大招'}));
   state.teamUlt.marin=c.crystal?Math.min(.33,state.teamUlt.marin+.03):Math.min(.40,state.teamUlt.marin+.02);
 }
+const lodyHitUp=c=>c.hits*(c.crystal?.02:.01);   // 蓄勢待發（晶化一：每層 2%）
 function lodyCounter(c,label){
   c.rev=Math.min(20,c.rev+1); c.anger=Math.min(5,c.anger+1); c.permAtk=c.anger*.03;
-  E().forEach(e=>dealDamage(c,e,.95+c.rev*.02,{type:'magic',counter:true,dmgBonus:c.hits*.01,label:label||'第二刀鋒'}));
+  E().forEach(e=>dealDamage(c,e,(c.crystal?1.4:.95)+c.rev*.02,{type:'magic',counter:true,dmgBonus:lodyHitUp(c),label:label||'第二刀鋒'}));
+  if(c.crystal){ const t=aliveAllies().sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0]; if(t&&t.hp<t.maxHp) heal(c,t,stat(c,'atk')*.4); }   // 晶化三：回復血量最低的隊友
   hook('onCounter',c);
 }
+// ---------- 反擊計次（洛第晶化、瑪琳第二套晶化） ----------
+// 一次範圍反擊只算一次：同一人、同一招、同一次敵方攻擊，且目標沒重複，就是同一次
+let ctrNow=null;
+(function(){ const base=dealDamage;
+  dealDamage=function(src,tgt,mult,opt={}){
+    if(!opt.counter||!src||!src.isAlly||!src.alive||!tgt||tgt.isAlly||!tgt.alive) return base(src,tgt,mult,opt);
+    const key=[src.id,opt.label||'',atkSeq,state.turn,state.phase].join('|'), m=allies.find(a=>a.id==='marin'&&a.crys2);
+    if(!ctrNow||ctrNow.key!==key||ctrNow.done||ctrNow.hits.has(tgt)){
+      const b=ctrNow={key,src,hits:new Map(),res:m?m.resolve:0,done:false};
+      if(m&&m.alive) m.resolve=Math.min(40,m.resolve+1);   // 決心：這次反擊打完才吃得到新的一層
+      Q.unshift(()=>counterDone(b));   // 這次反擊的所有目標都打完後，馬上結算
+    }
+    const b=ctrNow, r=base(src,tgt,mult,m&&hasBuff(src,'maEcho')?{...opt,critDmgBonus:(opt.critDmgBonus||0)+.4}:opt);
+    b.hits.set(tgt,r.dmg); return r;
+  }; })();
+function counterDone(b){
+  b.done=true; if(ctrNow===b) ctrNow=null;
+  aliveAllies().forEach(a=>{ const f=CHARS[a.id].onCounterDone; if(f) f(a,b.src,b); });
+}
+
 
 ;
 'use strict';
@@ -357,6 +379,7 @@ function allyDR(t){
   parts.push((t.wmods&&t.wmods.dr)||0, t.wp?wpDyn(t,'dr'):0);
   if(findAlly('berlina')) parts.push(.5);
   if(state.furDomain>0) parts.push(.25);
+  { const lo=findAlly('lody'); if(lo&&lo.crystal) parts.push(lo.rev*.01); }   // 洛第晶化二：復仇每層全隊免傷 1%
   if(findAlly('napo')&&hasBuff(t,'napoReflect')) parts.push(.2);
   if(t.shield>0&&findAlly('sarah')) parts.push(.2);   // 莎拉諾娃【救援精神】護盾下免傷
   const keep=parts.reduce((k,d)=>d?k*(1-d):k,1);
@@ -636,6 +659,10 @@ const maxActs=c=>{ const m=findAlly('mibai'); let b=m&&m.atmo>=30?3:MAX_ACTIONS;
 'use strict';
 // ====================== 晶化系統（2.5～2.7） ======================
 const crystalOn=new Set();
+// 有兩套晶化的角色（CRYSTALS[id].alt）：目前選第幾套
+const crystalAlt=new Set();
+const crysSet=id=>crystalOn.has(id)?(CRYSTALS[id]&&CRYSTALS[id].alt&&crystalAlt.has(id)?2:1):0;
+const crysInfo=id=>crysSet(id)===2?CRYSTALS[id].alt:CRYSTALS[id];
 const shapeOn={};
 const SHAPES={
   stone:{ name:'地基塑造', ver:'4.2限定', levels:[
@@ -687,7 +714,17 @@ const CRYSTALS={
     '晶化一：反應紀錄改為每次進入反擊疊一層決心，每層 +10% 反擊傷害（共 50%），由我方全體共享。',
     '晶化二：協同合作全體共享，每次大招提供的大招增傷改為 3%，上限 33%。',
     '晶化三：反射動作免傷提高到 40%，反擊預備延長為三回合；反擊後再獲得一點大招能量。',
-    '晶化四：大招倍率改為 攻擊×425% 物理傷害，敵人只剩一名時改為 +175%。' ] },
+    '晶化四：大招倍率改為 攻擊×425% 物理傷害，敵人只剩一名時改為 +175%。' ],
+    alt:{ name:'雨中回聲', ver:'3.8', lines:[
+      '晶化一：反應紀錄改寫——我方每反擊一次疊一層決心（一次範圍反擊算一次），每層使我方全體反擊傷害 +4%，永久，上限 40 層（+160%）。',
+      '晶化二：協同合作改寫，不再提供大招增傷——我方每反擊 4 次觸發一次「回聲」，以 60% 的傷害重現那次反擊（回聲不算反擊）。',
+      '晶化三：反射動作不再釋放大招，改為被攻擊時全體反擊 攻擊×160% 物理傷害，每回合最多三次，持續三回合，期間全隊免傷 25%。弱點攻擊使目標受到的反擊傷害 +30%，持續兩回合。',
+      '晶化四：大招改為三回合增益——我方全體反擊爆傷 +40%，且每反擊 2 次就觸發回聲。' ] } },
+  lody:{ name:'寸土不讓', ver:'3.8', lines:[
+    '晶化一：蓄勢待發改為我方任何人被攻擊都疊層，每層 +2% 反擊傷害、+1% 防禦（上限 50 層）。',
+    '晶化二：隊友反擊也會疊加復仇；每層復仇使我方全體免傷 +1%（最多 20%）。',
+    '晶化三：第二刀鋒倍率 95% → 140%，每次反擊為血量最低的隊友回復 攻擊×40% 生命。敵人整回合沒有攻擊時，回合結束自動反擊一次。',
+    '晶化四：大招倍率 350% → 500%，再現 3 → 5 次；隊友反擊時，洛第也會消耗一次再現跟著反擊。' ] },
   ussi:{ name:'穿梭之餘', ver:'2.7', lines:[
     '晶化一：結構性文法數值翻倍（每層 8% 爆率、16% 爆傷）但只能疊五層，且由我方全體共享；疊滿五層時，我方全體釋放大招不佔行動點。',
     '晶化二：我方全體可以額外儲存四點大招點數（最多 8 點），創作靈感的大招增傷改為我方全體共享。',
@@ -1283,10 +1320,19 @@ CHARS.marin={ name:'瑪琳', ver:'1.5上半', star:5, elem:'暗', gender:'女性
   passives:[
     ['反應紀錄','每當自身進入反擊時疊加三層決心（上限 50），每層 +1% 反擊傷害。'],
     ['協同合作','瑪琳每釋放一次大招，我方大招傷害 +2%（上限 20 層）。以反擊方式釋放大招額外獲得一點大招能量。'] ],
-  init:c=>{ c.resolve=0; c.pearl=0; c.counterUsed=false; },
-  res:c=>`決心 ${c.resolve}${c.crystal&&c.resolve?`（全隊反擊 +${c.resolve*10}%）`:''}・明珠 ${c.pearl}${hasBuff(c,'marinStance')?'・🛡反擊預備':''}`,
-  turnStart(c){ c.counterUsed=false; },
+  init:c=>{ c.resolve=0; c.pearl=0; c.counterUsed=false; c.crys2=c.crystal&&crysSet('marin')===2; if(c.crys2){ c.ultKey='maUlt2'; c.ctrN=0; c.echoN=0; } },   // crys2：第二套晶化「雨中回聲」
+  res:c=>c.crys2?`決心 ${c.resolve}/40（全隊反擊 +${c.resolve*4}%）・回聲 ${c.echoN}/${maEchoNeed(c)}${hasBuff(c,'marinStance')?`・🛡反擊預備 ${3-c.ctrN}/3`:''}`:`決心 ${c.resolve}${c.crystal&&c.resolve?`（全隊反擊 +${c.resolve*10}%）`:''}・明珠 ${c.pearl}${hasBuff(c,'marinStance')?'・🛡反擊預備':''}`,
+  turnStart(c){ c.counterUsed=false; c.ctrN=0; },
+  onCounterDone(self,src,b){   // 晶化二：每反擊 4 次（大招期間 2 次）觸發一次回聲
+    if(!self.crys2||++self.echoN<maEchoNeed(self)) return;
+    self.echoN=0; log(`🌧 ${self.name}【雨中回聲】重現 ${src.name} 的反擊`); if(src.alive) floatText(src,'回聲','info');
+    b.hits.forEach((d,e)=>rawDamage(src,e,d*.6,'回聲'));
+  },
   async onAttacked(self){
+    if(self.crys2){
+      if(!hasBuff(self,'marinStance')||self.ctrN>=3||!E().length) return;
+      self.ctrN++; E().forEach(e=>dealDamage(self,e,1.6,{type:'phys',counter:true,label:'反射動作'})); hook('onCounter',self); return;
+    }
     if(!hasBuff(self,'marinStance')||self.counterUsed||!E().length) return;
     self.counterUsed=true; self.resolve=self.crystal?Math.min(5,self.resolve+1):Math.min(50,self.resolve+3);
     log(`🌧 ${self.name}【反射動作】反擊釋放大招！`); banner('瑪琳・反擊 如雨咆哮',CHARS.marin.color,true);
@@ -1305,15 +1351,19 @@ CHARS.marin={ name:'瑪琳', ver:'1.5上半', star:5, elem:'暗', gender:'女性
     front:`<circle cx="82" cy="80" r="6.5" fill="#f5f3ff" stroke="#a855f7"/><circle cx="80" cy="78" r="2" fill="#fff"/>
     <path d="M10 28 L6 40 M18 20 L14 32 M90 16 L86 28 M94 36 L90 48" stroke="#a5b4fc" stroke-width="1.3"/>`} };
 
+const maEchoNeed=c=>hasBuff(c,'maEcho')?2:4;
 Object.assign(SKILLS,{
-  maS1:{ name:'反射動作', desc:()=>`進入兩回合反擊預備：我方任一人被攻擊時釋放一次大招如雨咆哮（一回合一次，不耗大招點）。期間全體受到傷害 -25%。`,
+  maS1:{ name:'反射動作', desc:c=>c&&c.crys2?`進入三回合反擊預備：我方任一人被攻擊時，對全體反擊 攻擊×160% 物理傷害（每回合最多三次）。期間全隊免傷 25%。`:`進入兩回合反擊預備：我方任一人被攻擊時釋放一次大招如雨咆哮（一回合一次，不耗大招點）。期間全體受到傷害 -25%。`,
     use(c){ const tn=c.crystal?3:2; addBuff(c,{key:'marinStance',name:'反擊預備',turns:tn,good:true,dispellable:false});
+      if(c.crys2){ teamBuff({key:'reflex',name:'免傷',turns:3,good:true,mods:{dr:.25}}); return; }
       if(c.crystal){ teamBuff({key:'reflex',name:'免傷',turns:3,good:true,mods:{dmgTaken:-.4}}); return; }
       teamBuff({key:'reflex',name:'免傷',turns:2,good:true,mods:{dmgTaken:-.25}}); } },
-  maS2:{ name:'弱點攻擊', attack:true, desc:()=>`單體 攻擊×150% 物理傷害，獲得一層明珠：下次如雨咆哮傷害 +20%。`,
-    use(c){ dealDamage(c,T(),1.5); c.pearl++; } },
+  maS2:{ name:'弱點攻擊', attack:true, desc:c=>c&&c.crys2?`單體 攻擊×150% 物理傷害，目標受到的反擊傷害 +30%，持續兩回合。`:`單體 攻擊×150% 物理傷害，獲得一層明珠：下次如雨咆哮傷害 +20%。`,
+    use(c){ const t=T(); dealDamage(c,t,1.5); if(!c.crys2){ c.pearl++; return; } if(t&&t.alive) addBuff(t,{key:'maWeak',name:'弱點',turns:2,good:false,mods:{counterTaken:.3}}); } },
   maUlt:{ name:'如雨咆哮', attack:true, desc:()=>`全體 攻擊×335% 傷害，敵人只剩一名時倍率再 +115%。視為反擊傷害。`,
     use(c){ marinUlt(c,false); } },
+  maUlt2:{ name:'雨中回聲', desc:()=>`三回合內全隊反擊爆傷 +40%，且每反擊 2 次就觸發一次回聲。`,
+    use(c){ teamBuff({key:'maEcho',name:'雨中回聲',turns:3,good:true,dispellable:false}); } },
 });
 
 ;
@@ -1324,13 +1374,23 @@ CHARS.lody={ name:'洛第', ver:'1.5下半', star:5, elem:'土', gender:'男性'
   passives:[
     ['蓄勢待發','每被攻擊一次，自身 +1% 反擊傷害、+1% 防禦（上限 50 層）。'],
     ['復仇主義','每觸發一次反擊疊加一層復仇（上限 20），復仇作用在洛第的技能與大招效果。'] ],
-  init:c=>{ c.hits=0; c.rev=0; c.anger=0; c.reprise=0; },
-  res:c=>`復仇 ${c.rev}/20・蓄勢 ${c.hits}${c.reprise?`・再現 ${c.reprise}`:''}${hasBuff(c,'lodyStance')?'・⚔反制':''}`,
+  init:c=>{ c.hits=0; c.foeHit=false; c.rev=0; c.anger=0; c.reprise=0; },
+  res:c=>`復仇 ${c.rev}/20${c.crystal?`（全隊免傷 ${c.rev}%）`:''}・蓄勢 ${c.hits}${c.reprise?`・再現 ${c.reprise}`:''}${hasBuff(c,'lodyStance')?'・⚔反制':''}`,
   onAttacked(self,victim){
-    if(victim===self){ self.hits=Math.min(50,self.hits+1); self.permDef=self.hits*.01; }
+    self.foeHit=true;
+    if(victim===self||self.crystal){ self.hits=Math.min(50,self.hits+1); self.permDef=self.hits*.01; }   // 晶化一：任何隊友被攻擊都算
     if(!hasBuff(self,'lodyStance')||!E().length) return;
     lodyCounter(self);
     if(self.reprise>0&&E().length){ self.reprise--; lodyCounter(self,'再現'); }
+  },
+  onCounterDone(self,src){   // 每次反擊結算後（js/systems/char-helpers.js 的 counterDone）
+    if(!self.crystal||src===self) return;
+    self.rev=Math.min(20,self.rev+1);   // 晶化二：隊友反擊也疊復仇
+    if(self.reprise>0&&E().length){ self.reprise--; react(()=>{ if(self.alive&&E().length) lodyCounter(self,'再現'); }); }   // 晶化四：跟著反擊
+  },
+  roundEnd(c){
+    if(c.crystal&&!c.foeHit&&E().length) react(()=>{ if(c.alive&&E().length){ log(`⚔ ${c.name}【寸土不讓】敵人沒有攻擊，主動反擊`); lodyCounter(c); } });   // 晶化三
+    c.foeHit=false;
   },
   skills:['loS1','loS2'], ult:'loUlt',
   look:{hair:['#d6b48a','#57391c'],eye:'#365314',outfit:'#57534e',trim:'#a16207',accent:'#facc15',short:true,bulky:true,mouth:'M46.5 56 L53.5 56',
@@ -1338,14 +1398,14 @@ CHARS.lody={ name:'洛第', ver:'1.5下半', star:5, elem:'土', gender:'男性'
     <rect x="77" y="96" width="14" height="3.5" fill="#a16207"/><rect x="11" y="96" width="14" height="3.5" fill="#a16207"/>`} };
 
 Object.assign(SKILLS,{
-  loS1:{ name:'第二刀鋒', desc:()=>`進入三回合反制狀態：我方被攻擊時，群體反擊 攻擊×(95% + 復仇×2%) 魔法傷害；每次反擊 +1 層憤怒（攻擊 +3%，上限 5 層）。`,
+  loS1:{ name:'第二刀鋒', desc:c=>`進入三回合反制狀態：我方被攻擊時，群體反擊 攻擊×(${c&&c.crystal?140:95}% + 復仇×2%) 魔法傷害；每次反擊 +1 層憤怒（攻擊 +3%，上限 5 層）。${c&&c.crystal?'每次反擊為血量最低的隊友回復 攻擊×40%。':''}`,
     use(c){ addBuff(c,{key:'lodyStance',name:'反制',turns:3,good:true,dispellable:false}); } },
   loS2:{ name:'一斬', attack:true, desc:c=>`全隊獲得 攻擊×(復仇×8%) 護盾，並群體 攻擊×135% 魔法傷害（視為反擊）。${c?`（目前護盾 ${Math.round(stat(c,'atk')*c.rev*.08)}）`:''}`,
     use(c){ const s=stat(c,'atk')*c.rev*.08; aliveAllies().forEach(a=>giveShield(a,s));
-      c.rev=Math.min(20,c.rev+1); E().forEach(e=>dealDamage(c,e,1.35,{type:'magic',counter:true,dmgBonus:c.hits*.01})); } },
-  loUlt:{ name:'衝擊', attack:true, desc:()=>`群體 攻擊×350% 魔法傷害（視為反擊）。獲得三次再現：反擊時再反擊一次；爆傷 +15% 持續兩回合。`,
-    use(c){ c.rev=Math.min(20,c.rev+1); E().forEach(e=>dealDamage(c,e,3.5,{type:'magic',counter:true,ult:true,dmgBonus:c.hits*.01,label:'大招'}));
-      c.reprise+=3; addBuff(c,{key:'impact',name:'衝擊',turns:2,good:true,mods:{critDmg:.15}}); } },
+      c.rev=Math.min(20,c.rev+1); E().forEach(e=>dealDamage(c,e,1.35,{type:'magic',counter:true,dmgBonus:lodyHitUp(c)})); } },
+  loUlt:{ name:'衝擊', attack:true, desc:c=>`群體 攻擊×${c&&c.crystal?500:350}% 魔法傷害（視為反擊）。獲得${c&&c.crystal?'五':'三'}次再現：反擊時再反擊一次${c&&c.crystal?'，隊友反擊時也會跟著反擊':''}；爆傷 +15% 持續兩回合。`,
+    use(c){ c.rev=Math.min(20,c.rev+1); E().forEach(e=>dealDamage(c,e,c.crystal?5:3.5,{type:'magic',counter:true,ult:true,dmgBonus:lodyHitUp(c),label:'大招'}));
+      c.reprise+=c.crystal?5:3; addBuff(c,{key:'impact',name:'衝擊',turns:2,good:true,mods:{critDmg:.15}}); } },
 });
 
 ;

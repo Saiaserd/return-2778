@@ -86,7 +86,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(type==='phys') bonus+=state.teamPhys+mod(src,'physDmg');
     if(type==='magic') bonus+=tm.mag;
     if(skillHit) bonus+=mod(src,'skillDmg');
-    if(opt.counter) bonus+=mod(src,'counterDmg')+marinResolve();
+    if(opt.counter) bonus+=mod(src,'counterDmg')+tmod('counterTaken')+marinResolve();   // counterTaken：瑪琳第二套晶化【弱點攻擊】
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
     if(opt.trueDmg&&tgt.yxWeed) bonus+=.05*tgt.yxWeed;   // 雨書欣【毒草】
     if(opt.chase) bonus+=mod(src,'chaseDmg')+tmod('chaseTaken');   // chaseTaken：貝兒【重擔】
