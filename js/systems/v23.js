@@ -74,7 +74,6 @@ function fieldTick(had){
   if(f.lock>0||f.t2>0) return;
   fieldBack(had);
 }
-const fieldBreak=()=>{ if(state.field.lock>0) fieldBack(3); };   // 萊諾大招：立刻結束三階
 function fieldBack(had){ const f=state.field;
   f.lock=0; f.t2=0; f.pts=FIELD_BASE;
   log(`🌀 力場${had===3?'三階結束':'沒有升到三階'}，退回一階並保留 ${FIELD_BASE} 點`); fieldEvt('onFieldReset',had);

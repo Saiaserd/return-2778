@@ -125,7 +125,6 @@ function allyDR(t){
   const st=stoneGuardUp(t)>0;   // 石之基礎期間土木保護 35% → 70%
   const parts=t.buffs.map(b=>b.key==='stShelter'&&st?.7:(b.mods&&b.mods.dr)||0);
   parts.push((t.wmods&&t.wmods.dr)||0, t.wp?wpDyn(t,'dr'):0);
-  if(t.lnF) parts.push(t.lnF*.08);   // 萊諾【斷層】
   if(findAlly('berlina')) parts.push(.5);
   if(state.furDomain>0) parts.push(.25);
   if(findAlly('napo')&&hasBuff(t,'napoReflect')) parts.push(.2);

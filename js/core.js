@@ -100,7 +100,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(d.dmgMod) bonus+=d.dmgMod(src,tgt,opt);
   }
   if(typeof mazeDmg==='function') bonus+=mazeDmg(src,tgt,opt);   // 迷宮的卡牌／詛咒
-  if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src);   // 獨立乘區：萊諾【沉積】【斷層】
+  if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src);   // 獨立乘區：萊諾【餘震】
   if(!opt.flat) dmg*=Math.max(.1,1+bonus);   // flat：固定數值，不吃增傷
   if(!opt.trueDmg&&!opt.ignoreDef){
     let pen=(opt.pen||0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
