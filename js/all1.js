@@ -717,9 +717,9 @@ const CRYSTALS={
     '晶化四：大招倍率改為 攻擊×425% 物理傷害，敵人只剩一名時改為 +175%。' ],
     alt:{ name:'雨中回聲', ver:'3.8', lines:[
       '晶化一：反應紀錄改寫——我方每反擊一次疊一層決心（一次範圍反擊算一次），每層使我方全體反擊傷害 +4%，永久，上限 40 層（+160%）。',
-      '晶化二：協同合作改寫，不再提供大招增傷——我方每反擊 4 次觸發一次「回聲」，以 60% 的傷害重現那次反擊（回聲不算反擊）。',
-      '晶化三：反射動作不再釋放大招，改為被攻擊時全體反擊 攻擊×160% 物理傷害，每回合最多三次，持續三回合，期間全隊免傷 25%。弱點攻擊使目標受到的反擊傷害 +30%，持續兩回合。',
-      '晶化四：大招改為三回合增益——我方全體反擊爆傷 +40%，且每反擊 2 次就觸發回聲。' ] } },
+      '晶化二：協同合作全體共享，每次大招使我方大招傷害 +3%，上限 33%。我方每反擊 4 次觸發一次「回聲」，以 60% 的傷害重現那次反擊（回聲不算反擊）。',
+      '晶化三：反射動作持續三回合：每回合第一次被攻擊時反擊釋放大招（獲得兩點大招能量），之後兩次被攻擊改為全體反擊 攻擊×160% 物理傷害；期間全隊免傷 25%。弱點攻擊使目標受到的反擊傷害 +30%，持續兩回合。',
+      '晶化四：大招倍率 攻擊×425% 物理傷害（敵人只剩一名時 +175%），並獲得三回合增益——我方全體反擊爆傷 +40%，且每反擊 2 次就觸發回聲。' ] } },
   lody:{ name:'寸土不讓', ver:'3.8', lines:[
     '晶化一：蓄勢待發改為我方任何人被攻擊都疊層，每層 +2% 反擊傷害、+1% 防禦（上限 50 層）。',
     '晶化二：隊友反擊也會疊加復仇；每層復仇使我方全體免傷 +1%（最多 20%）。',
@@ -1331,10 +1331,10 @@ CHARS.marin={ name:'瑪琳', ver:'1.5上半', star:5, elem:'暗', gender:'女性
   async onAttacked(self){
     if(self.crys2){
       if(!hasBuff(self,'marinStance')||self.ctrN>=3||!E().length) return;
-      self.ctrN++; E().forEach(e=>dealDamage(self,e,1.6,{type:'phys',counter:true,label:'反射動作'})); hook('onCounter',self); return;
+      if(++self.ctrN>1){ E().forEach(e=>dealDamage(self,e,1.6,{type:'phys',counter:true,label:'反射動作'})); hook('onCounter',self); return; }   // 每回合第一次反擊放大招（下面），之後兩次是一般反擊
     }
     if(!hasBuff(self,'marinStance')||self.counterUsed||!E().length) return;
-    self.counterUsed=true; self.resolve=self.crystal?Math.min(5,self.resolve+1):Math.min(50,self.resolve+3);
+    self.counterUsed=true; if(!self.crys2) self.resolve=self.crystal?Math.min(5,self.resolve+1):Math.min(50,self.resolve+3);
     log(`🌧 ${self.name}【反射動作】反擊釋放大招！`); banner('瑪琳・反擊 如雨咆哮',CHARS.marin.color,true);
     const show=typeof vfxOn==='function'&&vfxOn();
     if(show){
@@ -1353,7 +1353,7 @@ CHARS.marin={ name:'瑪琳', ver:'1.5上半', star:5, elem:'暗', gender:'女性
 
 const maEchoNeed=c=>hasBuff(c,'maEcho')?2:4;
 Object.assign(SKILLS,{
-  maS1:{ name:'反射動作', desc:c=>c&&c.crys2?`進入三回合反擊預備：我方任一人被攻擊時，對全體反擊 攻擊×160% 物理傷害（每回合最多三次）。期間全隊免傷 25%。`:`進入兩回合反擊預備：我方任一人被攻擊時釋放一次大招如雨咆哮（一回合一次，不耗大招點）。期間全體受到傷害 -25%。`,
+  maS1:{ name:'反射動作', desc:c=>c&&c.crys2?`進入三回合反擊預備：每回合我方第一次被攻擊時，反擊釋放大招如雨咆哮（不耗大招點）；之後兩次被攻擊，對全體反擊 攻擊×160% 物理傷害。期間全隊免傷 25%。`:`進入兩回合反擊預備：我方任一人被攻擊時釋放一次大招如雨咆哮（一回合一次，不耗大招點）。期間全體受到傷害 -25%。`,
     use(c){ const tn=c.crystal?3:2; addBuff(c,{key:'marinStance',name:'反擊預備',turns:tn,good:true,dispellable:false});
       if(c.crys2){ teamBuff({key:'reflex',name:'免傷',turns:3,good:true,mods:{dr:.25}}); return; }
       if(c.crystal){ teamBuff({key:'reflex',name:'免傷',turns:3,good:true,mods:{dmgTaken:-.4}}); return; }
@@ -1362,8 +1362,8 @@ Object.assign(SKILLS,{
     use(c){ const t=T(); dealDamage(c,t,1.5); if(!c.crys2){ c.pearl++; return; } if(t&&t.alive) addBuff(t,{key:'maWeak',name:'弱點',turns:2,good:false,mods:{counterTaken:.3}}); } },
   maUlt:{ name:'如雨咆哮', attack:true, desc:()=>`全體 攻擊×335% 傷害，敵人只剩一名時倍率再 +115%。視為反擊傷害。`,
     use(c){ marinUlt(c,false); } },
-  maUlt2:{ name:'雨中回聲', desc:()=>`三回合內全隊反擊爆傷 +40%，且每反擊 2 次就觸發一次回聲。`,
-    use(c){ teamBuff({key:'maEcho',name:'雨中回聲',turns:3,good:true,dispellable:false}); } },
+  maUlt2:{ name:'雨中回聲', attack:true, desc:()=>`釋放如雨咆哮：全體 攻擊×425% 物理傷害，敵人只剩一名時倍率再 +175%，視為反擊傷害。並在三回合內全隊反擊爆傷 +40%，且每反擊 2 次就觸發一次回聲。`,
+    use(c){ teamBuff({key:'maEcho',name:'雨中回聲',turns:3,good:true,dispellable:false}); marinUlt(c,false); } },
 });
 
 ;
