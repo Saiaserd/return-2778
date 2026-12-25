@@ -2312,7 +2312,7 @@ CHARS.stone={ name:'基礎石', ver:'4.2限定', star:5, elem:'土', gender:'男
   ultCost:3, ultMax:3,
   passives:[
     ['沙盤推演','每回合記錄敵方攻擊我方的次數作為預估值。<br>下回合開始時，交付日 = 十層工期 − 預估值；反擊傷害 +交付日×20%，至少 +40%，被打超過 10 次也有，持續一回合。<br>超出交付日的點數每點另外轉換成一層延期：每層自身爆擊傷害 +10%、爆擊率 +5%，同樣持續一回合。<br>進場時我方全體獲得土木保護：永久免傷 35%。'],
-    ['地脈','敵方每攻擊一次 +4、我方每攻擊一次 +2、敵方沒有攻擊時 +10，最多 40 層。<br>每層使自身反擊傷害 ×(1＋3%)，獨立相乘，不和其他增傷加總（40 層 ×2.2）。<br>地脈達到 10／20／30／40 時，大招的額外反擊次數變成 2／3／4／5 次。'] ],
+    ['地脈','敵方每攻擊一次 +4、我方每攻擊一次 +2、敵方沒有攻擊時 +10，最多 40 層。<br>每層使自身反擊傷害 ×(1＋3%)，獨立相乘，不和其他增傷加總（40 層 ×2.2）。<br>地脈達到 10／20／30／40 時，大招的額外反擊次數變成 2／3／4／5 次。<br>沉陷：自身每次反擊命中，使敵人物理防禦 −1%，永久，最多 −40%。'] ],
   init:c=>{ c.vein=0; c.hitsNow=0; c.foes=new Set(); c.estimate=null; c.sandBonus=0; c.alter=0; c.over=0; c.ctrDealt=new Map(); c.subLayers=0; c.subOn=false;
     c.subCrit=false; c.subGuard=false; c.ultBonus=0; c.ctrUp=0; c.rushOn=false; },
   res:c=>[`地脈 ${c.vein}/${stoneVeinMax(c)}`,stoneShape(c)?`塑造 ${stoneShape(c)}`:'',c.rushOn?'趕工（三次行動）':'',
@@ -2379,7 +2379,14 @@ const stoneShelter=()=>teamBuff({key:'stShelter',name:'土木保護',turns:9999,
 // 基礎石的反擊：替代工程的爆傷、石之基礎期間視作大招（ultLike：吃大招傷害與大招穿透）
 function stoneHit(c,e,mult,label){
   const r=dealDamage(c,e,mult*(1+c.vein*.03),{type:'phys',counter:true,quake:true,ultLike:hasBuff(c,'stUlt'),critDmgBonus:hasBuff(c,'stCrit')?.45:0,label});
-  c.ctrDealt.set(e,(c.ctrDealt.get(e)||0)+r.dmg); return r;
+  c.ctrDealt.set(e,(c.ctrDealt.get(e)||0)+r.dmg); stoneSink(e); return r;
+}
+// 沉陷：基礎石每次反擊命中，敵人物理防禦 -1%，永久，最多 40 層（下一次反擊才吃得到）
+const SINK_MAX=40;
+function stoneSink(e){
+  if(!e.alive) return; let b=e.buffs.find(x=>x.key==='stSink');
+  if(!b){ addBuff(e,{key:'stSink',name:'沉陷',turns:9999,good:false,dispellable:false,n:0,mods:{physDefDown:0}}); b=e.buffs.find(x=>x.key==='stSink'); if(!b) return; }
+  if(b.n<SINK_MAX){ b.n++; b.mods={physDefDown:.01*b.n}; }
 }
 function stoneCounter(c){
   const mult=stoneMult(c);
