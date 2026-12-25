@@ -83,12 +83,14 @@ function addPoison(e,n,turns,src,quiet){
   if(src&&src.id==='lindsay'&&src.crystal) addBuff(src,{key:'lsSick',name:'百病纏身',turns:1,good:true});
 }
 const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||findAlly('jupiter')||aliveAllies()[0];
-// frac：只結算一部分中毒（纏繞、毒草）
+// frac：只結算一部分中毒（纏繞、毒草）。結算層數＝(腐質＋一般中毒)×frac，先算腐質、剩下的才是一般中毒
+//   例：10 腐質＋30 中毒，纏繞 30% ＝ 12 層 → 10 層腐質＋2 層中毒（使用者指定）
 function poisonHit(e,label,frac=1){
-  jpRotHit(e,frac,label&&frac!==1?`${label}・腐質`:'腐質');   // 木星沼澤【木腐質】優先結算
-  const n=(poisonN(e)-rotN(e))*frac, s=poisonSrc(), jp=jpPoison(e); if(!n||!s||!e.alive) return;
+  const tot=+(poisonN(e)*frac).toFixed(4), rot=Math.min(rotN(e),tot);
+  if(rot) jpRotHit(e,rot,label&&frac!==1?`${label}・腐質`:'腐質');   // 木星沼澤【木腐質】優先結算
+  const n=+(tot-rot).toFixed(4), s=poisonSrc(), jp=jpPoison(e); if(!n||!s||!e.alive) return;
   dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+jp.cd,
-    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+jp.dmg,label:label||`中毒×${n}`});
+    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+jp.dmg,label:label||`中毒×${+n.toFixed(1)}`});
   if(frac===1) wpPoison();
 }
 // 立刻結算並清空中毒；方赫的領域內中毒被鎖定，只結算、不清空

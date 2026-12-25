@@ -313,12 +313,14 @@ function addPoison(e,n,turns,src,quiet){
   if(src&&src.id==='lindsay'&&src.crystal) addBuff(src,{key:'lsSick',name:'百病纏身',turns:1,good:true});
 }
 const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||findAlly('jupiter')||aliveAllies()[0];
-// frac：只結算一部分中毒（纏繞、毒草）
+// frac：只結算一部分中毒（纏繞、毒草）。結算層數＝(腐質＋一般中毒)×frac，先算腐質、剩下的才是一般中毒
+//   例：10 腐質＋30 中毒，纏繞 30% ＝ 12 層 → 10 層腐質＋2 層中毒（使用者指定）
 function poisonHit(e,label,frac=1){
-  jpRotHit(e,frac,label&&frac!==1?`${label}・腐質`:'腐質');   // 木星沼澤【木腐質】優先結算
-  const n=(poisonN(e)-rotN(e))*frac, s=poisonSrc(), jp=jpPoison(e); if(!n||!s||!e.alive) return;
+  const tot=+(poisonN(e)*frac).toFixed(4), rot=Math.min(rotN(e),tot);
+  if(rot) jpRotHit(e,rot,label&&frac!==1?`${label}・腐質`:'腐質');   // 木星沼澤【木腐質】優先結算
+  const n=+(tot-rot).toFixed(4), s=poisonSrc(), jp=jpPoison(e); if(!n||!s||!e.alive) return;
   dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+jp.cd,
-    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+jp.dmg,label:label||`中毒×${n}`});
+    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+jp.dmg,label:label||`中毒×${+n.toFixed(1)}`});
   if(frac===1) wpPoison();
 }
 // 立刻結算並清空中毒；方赫的領域內中毒被鎖定，只結算、不清空
@@ -3586,13 +3588,15 @@ const jpUpOf=(e,c)=>Math.max(e.jpUp||0,c&&c.jpN?3:0);
 const jpUpMul=k=>Math.pow(1.4,k);
 // 我方中毒加成：敵人每層腐質 +5%；吟誦中木星沼澤每點大招點 +3% 中毒傷害與中毒爆傷
 function jpPoison(e){ const c=jpOn(); if(!c) return {dmg:0,cd:0}; const u=c.jpN?c.ult*.03:0; return {dmg:rotN(e)*.05+u,cd:u}; }
-function jpRotHit(e,frac=1,why='腐質'){
-  const n=rotN(e), c=jpOn(), s=c||poisonSrc(); if(!n||!s||!e.alive) return;
+// max：這次最多結算幾層腐質（技能2 三層；纏繞、毒草由 poisonHit 依「總層數×比例、腐質優先」算好傳進來，可以是小數）
+function jpRotHit(e,max=Infinity,why='腐質'){
+  const all=rotN(e), n=Math.min(all,max), c=jpOn(), s=c||poisonSrc(); if(!n||!s||!e.alive) return;
   const k=jpUpOf(e,c), N=c&&c.jpN||1, b=jpPoison(e);
-  if(frac===1) e.jpUp=Math.min(JP_UPMAX,k+1);
-  dealDamage(s,e,n*.4*frac*jpUpMul(k)*N,{dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+b.cd,
-    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+b.dmg,label:`${why}×${n}${k?`・增幅 ${k}`:''}${N>1?`・吟誦 ×${N}`:''}`});
-  if(frac===1){ wpPoison(); if(c&&typeof vfxOn==='function'&&vfxOn()) CHARFX.jupiter?.rot?.(c,e,{layers:n,boost:k,sing:c.jpN||0}); }
+  e.jpUp=Math.min(JP_UPMAX,k+1);
+  dealDamage(s,e,n*.4*jpUpMul(k)*N,{dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+b.cd,
+    dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+b.dmg,label:`${why}×${+n.toFixed(1)}${k?`・增幅 ${k}`:''}${N>1?`・吟誦 ×${N}`:''}`});
+  if(n===all) wpPoison();
+  if(c&&typeof vfxOn==='function'&&vfxOn()) CHARFX.jupiter?.rot?.(c,e,{layers:Math.max(1,Math.round(n)),boost:k,sing:c.jpN||0});
 }
 // 把最多 max 層一般中毒消耗掉（不結算），變成等量腐質三回合
 function jpTurn(c,e,max){
@@ -3631,8 +3635,8 @@ CHARS.jupiter={ name:'木星沼澤', ver:'3.8周年限定', star:5, elem:'木', 
 Object.assign(SKILLS,{
   jpS1:{ name:'轉換能', attack:true, desc:()=>'單體 攻擊×175% 物理傷害，之後把目標身上最多三層一般中毒直接消耗（不結算），變成等量的腐質，持續三回合。',
     use(c){ const t=T(); dealDamage(c,t,1.75); if(!t.alive) return; jpSeed(c,c,t); jpTurn(c,t,3); } },
-  jpS2:{ name:'病入膏肓', attack:true, desc:()=>'單體 攻擊×175% 物理傷害。目標有三層以上中毒（含腐質）時，立即結算牠身上所有腐質，不消耗。',
-    use(c){ const t=T(); dealDamage(c,t,1.75); if(!t.alive) return; jpSeed(c,c,t); if(poisonN(t)>=3) jpRotHit(t); } },
+  jpS2:{ name:'病入膏肓', attack:true, desc:()=>'單體 攻擊×175% 物理傷害。目標有三層以上中毒（含腐質）時，立即結算牠身上最多三層腐質，不消耗。',
+    use(c){ const t=T(); dealDamage(c,t,1.75); if(!t.alive) return; jpSeed(c,c,t); if(poisonN(t)>=3) jpRotHit(t,3); } },
   jpUlt:{ name:'吟誦的今晚', noRecast:c=>!!c.jpN, desc:c=>`進入吟誦：自身攻擊力 +20%、真實傷害 +15%，大招點上限變為 10。腐質的結算傷害 ×吟誦累積回合數，並至少視為已提升三次。進入時與每回合開始，敵人身上每有一層腐質就獲得一點大招點；自身每一點大招點使我方中毒傷害與中毒爆傷 +3%。之後每回合開始要付 2×N 點（2、4、6、8、10）維持，付不起或超過 10 點時結束，返還三點。${c&&c.jpN?`（吟誦第 ${c.jpN} 回合）`:''}`,
     use(c){ c.jpN=1; c.ultMaxX=JP_CAP; addBuff(c,{key:'jpSing',name:'吟誦',turns:9999,good:true,dispellable:false,mods:{atkPct:.2}}); floatText(c,'吟誦的今晚','info'); jpFeed(c); } },
 });
