@@ -6,7 +6,7 @@ CHARS.marin={ name:'瑪琳', ver:'1.5上半', star:5, elem:'暗', gender:'女性
     ['反應紀錄','每當自身進入反擊時疊加三層決心（上限 50），每層 +1% 反擊傷害。'],
     ['協同合作','瑪琳每釋放一次大招，我方大招傷害 +2%（上限 20 層）。以反擊方式釋放大招額外獲得一點大招能量。'] ],
   init:c=>{ c.resolve=0; c.pearl=0; c.counterUsed=false; c.crys2=c.crystal&&crysSet('marin')===2; if(c.crys2){ c.ultKey='maUlt2'; c.ctrN=0; c.echoN=0; } },   // crys2：第二套晶化「雨中回聲」
-  res:c=>c.crys2?`決心 ${c.resolve}/40（全隊反擊 +${c.resolve*4}%）・回聲 ${c.echoN}/${maEchoNeed(c)}${hasBuff(c,'marinStance')?`・🛡反擊預備 ${3-c.ctrN}/3`:''}`:`決心 ${c.resolve}${c.crystal&&c.resolve?`（全隊反擊 +${c.resolve*10}%）`:''}・明珠 ${c.pearl}${hasBuff(c,'marinStance')?'・🛡反擊預備':''}`,
+  res:c=>c.crys2?`決心 ${c.resolve}/40（全隊反擊 +${c.resolve*4}%・爆率 +${c.resolve*1.5}%・爆傷 +${c.resolve*2}%）・回聲 ${c.echoN}/${maEchoNeed(c)}${hasBuff(c,'marinStance')?`・🛡反擊預備 ${3-c.ctrN}/3`:''}`:`決心 ${c.resolve}${c.crystal&&c.resolve?`（全隊反擊 +${c.resolve*10}%）`:''}・明珠 ${c.pearl}${hasBuff(c,'marinStance')?'・🛡反擊預備':''}`,
   turnStart(c){ c.counterUsed=false; c.ctrN=0; },
   onCounterDone(self,src,b){   // 晶化二：每反擊 4 次（大招期間 2 次）觸發一次回聲
     if(!self.crys2||++self.echoN<maEchoNeed(self)) return;

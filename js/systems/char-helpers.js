@@ -45,6 +45,7 @@ function marinUlt(c,isCounter){
   E().forEach(e=>dealDamage(c,e,c.crystal?4.25+(n===1?1.75:0):3.35+(n===1?1.15:0),{type:c.crystal?'phys':'magic',ult:true,counter:true,dmgBonus:bonus,label:isCounter?'如雨咆哮':'大招'}));
   state.teamUlt.marin=c.crystal?Math.min(.33,state.teamUlt.marin+.03):Math.min(.40,state.teamUlt.marin+.02);
 }
+const lodyRevenge=()=>{ const l=findAlly('lody'); return l&&l.crystal?l.rev*.03:0; };   // 晶化二：復仇每層全隊反擊傷害 +3%
 const lodyHitUp=c=>c.hits*(c.crystal?.02:.01);   // 蓄勢待發（晶化一：每層 2%）
 function lodyCounter(c,label){
   c.rev=Math.min(20,c.rev+1); c.anger=Math.min(5,c.anger+1); c.permAtk=c.anger*.03;
@@ -64,7 +65,7 @@ let ctrNow=null;
       if(m&&m.alive) m.resolve=Math.min(40,m.resolve+1);   // 決心：這次反擊打完才吃得到新的一層
       Q.unshift(()=>counterDone(b));   // 這次反擊的所有目標都打完後，馬上結算
     }
-    const b=ctrNow, r=base(src,tgt,mult,m&&hasBuff(src,'maEcho')?{...opt,critDmgBonus:(opt.critDmgBonus||0)+.4}:opt);
+    const b=ctrNow, r=base(src,tgt,mult,m?{...opt,critRateBonus:(opt.critRateBonus||0)+b.res*.015,critDmgBonus:(opt.critDmgBonus||0)+b.res*.02+(hasBuff(src,'maEcho')?.4:0)}:opt);   // 決心每層：反擊爆率 +1.5%、爆傷 +2%
     b.hits.set(tgt,r.dmg); return r;
   }; })();
 function counterDone(b){
