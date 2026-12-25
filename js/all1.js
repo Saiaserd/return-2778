@@ -313,11 +313,12 @@ function addPoison(e,n,turns,src,quiet){
   if(src&&src.id==='lindsay'&&src.crystal) addBuff(src,{key:'lsSick',name:'百病纏身',turns:1,good:true});
 }
 const poisonSrc=()=>findAlly('fangh')||findAlly('lindsay')||findAlly('yushuxin')||findAlly('jupiter')||aliveAllies()[0];
-// frac：只結算一部分中毒（纏繞、毒草）。結算層數＝(腐質＋一般中毒)×frac，先算腐質、剩下的才是一般中毒
+// frac：只結算一部分中毒。毒草：腐質與一般中毒各自 ×frac，不推進增幅
+// rotFirst（只有林賽的纏繞）：結算層數＝(腐質＋一般中毒)×frac，先算腐質、剩下的才是一般中毒
 //   例：10 腐質＋30 中毒，纏繞 30% ＝ 12 層 → 10 層腐質＋2 層中毒（使用者指定）
-function poisonHit(e,label,frac=1){
-  const tot=+(poisonN(e)*frac).toFixed(4), rot=Math.min(rotN(e),tot);
-  if(rot) jpRotHit(e,rot,label&&frac!==1?`${label}・腐質`:'腐質');   // 木星沼澤【木腐質】優先結算
+function poisonHit(e,label,frac=1,rotFirst=false){
+  const tot=+(poisonN(e)*frac).toFixed(4), rot=rotFirst?Math.min(rotN(e),tot):rotN(e)*frac;
+  if(rot) jpRotHit(e,rot,label&&frac!==1?`${label}・腐質`:'腐質',frac===1||rotFirst);   // 木星沼澤【木腐質】優先結算
   const n=+(tot-rot).toFixed(4), s=poisonSrc(), jp=jpPoison(e); if(!n||!s||!e.alive) return;
   dealDamage(s,e,n*.2,{base:s.atk,dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+jp.cd,
     dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+jp.dmg,label:label||`中毒×${+n.toFixed(1)}`});
@@ -1746,7 +1747,7 @@ const LS_TANGLE=10;
 const lsCrys=()=>{ const c=findAlly('lindsay'); return c&&c.crystal?c:null; };
 const lsSick=()=>{ const c=findAlly('lindsay'); return !!c&&hasBuff(c,'lsSick'); };   // 百病纏身：中毒結算 +15%（v16.js poisonHit）
 // 觸發纏繞：晶化二起不消耗中毒，所以晶化後一律只結算（晶化是一次全開）
-function lsTangle(e,max){ const n=Math.min(max,e.lsTangle||0); if(n&&lsCrys()&&poisonN(e)) poisonHit(e,`纏繞×${n}`,.05*n); }
+function lsTangle(e,max){ const n=Math.min(max,e.lsTangle||0); if(n&&lsCrys()&&poisonN(e)) poisonHit(e,`纏繞×${n}`,.05*n,true); }
 // 林賽的攻擊：打到中毒的敵人疊一層纏繞
 function lsHit(c,t,mult,opt){ const p=poisonN(t)>0; dealDamage(c,t,mult,opt);
   if(p&&c.crystal&&t.alive&&(t.lsTangle||0)<LS_TANGLE){ t.lsTangle=(t.lsTangle||0)+1; floatText(t,`纏繞 ${t.lsTangle}`,'info'); } }
@@ -3588,11 +3589,11 @@ const jpUpOf=(e,c)=>Math.max(e.jpUp||0,c&&c.jpN?3:0);
 const jpUpMul=k=>Math.pow(1.4,k);
 // 我方中毒加成：敵人每層腐質 +5%；吟誦中木星沼澤每點大招點 +3% 中毒傷害與中毒爆傷
 function jpPoison(e){ const c=jpOn(); if(!c) return {dmg:0,cd:0}; const u=c.jpN?c.ult*.03:0; return {dmg:rotN(e)*.05+u,cd:u}; }
-// max：這次最多結算幾層腐質（技能2 三層；纏繞、毒草由 poisonHit 依「總層數×比例、腐質優先」算好傳進來，可以是小數）
-function jpRotHit(e,max=Infinity,why='腐質'){
+// max：這次最多結算幾層腐質（技能2 三層；纏繞、毒草由 poisonHit 算好傳進來，可以是小數）；up：是否推進增幅（毒草不推進）
+function jpRotHit(e,max=Infinity,why='腐質',up=true){
   const all=rotN(e), n=Math.min(all,max), c=jpOn(), s=c||poisonSrc(); if(!n||!s||!e.alive) return;
   const k=jpUpOf(e,c), N=c&&c.jpN||1, b=jpPoison(e);
-  e.jpUp=Math.min(JP_UPMAX,k+1);
+  if(up) e.jpUp=Math.min(JP_UPMAX,k+1);
   dealDamage(s,e,n*.4*jpUpMul(k)*N,{dot:true,trueDmg:true,noCrit:!findAlly('fangh'),critDmgBonus:mod(s,'poisonCd')+b.cd,
     dmgBonus:(state.fangDomain>0?.15:0)+mod(s,'poisonDmg')+(lsSick()?.15:0)+b.dmg,label:`${why}×${+n.toFixed(1)}${k?`・增幅 ${k}`:''}${N>1?`・吟誦 ×${N}`:''}`});
   if(n===all) wpPoison();

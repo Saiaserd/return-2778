@@ -5,7 +5,7 @@ const LS_TANGLE=10;
 const lsCrys=()=>{ const c=findAlly('lindsay'); return c&&c.crystal?c:null; };
 const lsSick=()=>{ const c=findAlly('lindsay'); return !!c&&hasBuff(c,'lsSick'); };   // 百病纏身：中毒結算 +15%（v16.js poisonHit）
 // 觸發纏繞：晶化二起不消耗中毒，所以晶化後一律只結算（晶化是一次全開）
-function lsTangle(e,max){ const n=Math.min(max,e.lsTangle||0); if(n&&lsCrys()&&poisonN(e)) poisonHit(e,`纏繞×${n}`,.05*n); }
+function lsTangle(e,max){ const n=Math.min(max,e.lsTangle||0); if(n&&lsCrys()&&poisonN(e)) poisonHit(e,`纏繞×${n}`,.05*n,true); }
 // 林賽的攻擊：打到中毒的敵人疊一層纏繞
 function lsHit(c,t,mult,opt){ const p=poisonN(t)>0; dealDamage(c,t,mult,opt);
   if(p&&c.crystal&&t.alive&&(t.lsTangle||0)<LS_TANGLE){ t.lsTangle=(t.lsTangle||0)+1; floatText(t,`纏繞 ${t.lsTangle}`,'info'); } }
