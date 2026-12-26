@@ -7,6 +7,8 @@ const ART_FAIL=new Set();
 // SKINS.<造型 id>＝{char:角色 id, name, desc}；圖檔 assets/chars/<造型>.webp、骨架 assets/rig/<造型>.json、大廳 assets/lobby/<造型>.webp
 const SKINS={
   arthur_camelot:{char:'arthur',name:'卡美洛最後的晨鐘',rarity:'傳說',desc:'晨鐘再次響起。他在長橋上拔劍，圓桌的旗幟一面接一面升起。'},
+  jupiter_night:{char:'jupiter',name:'百鬼夜行',rarity:'傳奇',desc:'「噓，你的影子偷跑出來了。」鈴聲一響，繪卷裡的妖怪便踏上了神社的石階。'},
+  jupiter_toy:{char:'jupiter',name:'玩具箱裡的暴君',rarity:'超凡',desc:'「輪到我玩啦。」他勾了勾小指，整座舞台上的玩偶都向他鞠躬。'},
   stone_chess:{char:'stone',name:'神明的遊戲',rarity:'超凡',desc:'「將軍。你還剩幾步呢？」他托著下巴，等你走出他早已看見的那一步。'},
   stone_boiler:{char:'stone',name:'零號鍋爐',rarity:'超凡',desc:'「壓力到了，開工。」他拉下總閥，巨像背上的整座鑄造廠應聲啟動。'},
   stone_genesis:{char:'stone',name:'萬象奠基者',rarity:'史詩',desc:'「第一塊石頭，放在軌道上。」他以手中的方石為座標，讓整座城市在日蝕中就位。'},
@@ -27,6 +29,8 @@ const SKINS={
 };
 if(typeof ART_META!=='undefined'){
   ART_META.arthur_camelot={fullArt:'assets/lobby/arthur_camelot.webp?v=2',fs:.192,fx:.663,fy:.083,h:1536,w:1024,v:1};
+  ART_META.jupiter_night={fs:.211,fx:.531,fy:.134,h:1536,w:1024,v:1};
+  ART_META.jupiter_toy={fs:.204,fx:.529,fy:.134,h:1536,w:1024,v:1};
   ART_META.stone_chess={fs:.195,fx:.561,fy:.145,h:1536,w:1024,v:1};
   ART_META.stone_boiler={fs:.197,fx:.589,fy:.147,h:1536,w:1024,v:1798000496};
   ART_META.stone_genesis={fs:.199,fx:.555,fy:.121,h:1536,w:1024,v:1798000440};

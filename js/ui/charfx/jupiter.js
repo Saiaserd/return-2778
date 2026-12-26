@@ -5,46 +5,133 @@ const {tau,sat,at,point,cue,sprite,mesh,path,hoop,glow,texture,scatter,motion,re
 const moss='#b9df67', gold='#ffd398', wood='#684730';
 const ease=k=>1-(1-sat(k))**3;
 
-const planet=cfTex('jpPlanet',512,512,g=>{
-  const r=236;
-  g.translate(256,256);
-  g.beginPath(); g.arc(0,0,r,0,tau); g.clip();
-  g.fillStyle='#d2a376'; g.fillRect(-r,-r,r*2,r*2);
-  const bands=['#eace9f','#f6dfb3','#b16848','#834537','#d9905a','#f3c991','#a9654f'];
-  for(let i=0;i<178;i++){
-    const y=i*2.75-r, x=Math.sqrt(Math.max(0,r*r-y*y));
-    g.strokeStyle=bands[Math.floor(i/7+Math.sin(i*.32)*1.3+14)%bands.length];
-    g.globalAlpha=.24+(i%5)*.12; g.lineWidth=3+i%9;
-    g.beginPath(); g.moveTo(-x-13,y-4);
-    g.bezierCurveTo(-x*.48,y+26*Math.sin(i*.16),x*.47,y-19*Math.cos(i*.21),x+13,y+5);
-    g.stroke();
+let panorama,requested=false;
+function preload(){
+  if(requested)return;
+  requested=true;
+  const script=document.createElement('script');
+  script.src='assets/bg/jupiter-marsh.js';
+  script.onload=()=>rigImg(JP_MARSH).then(img=>{panorama=rigTex(img);});
+  document.head.appendChild(script);
+}
+// 同一片天空延續到吟誦結束。球面經度帶動雲帶，水面反向取樣。
+function night(){
+  const uniforms={sky:{value:panorama||marsh},clock:{value:0},fade:{value:0},
+    aspect:{value:1},rise:{value:0},pulse:{value:0},level:{value:0}};
+  const mat=new THREE.ShaderMaterial({uniforms,transparent:true,depthTest:false,depthWrite:false,
+    vertexShader:`varying vec2 uv0;
+    void main(){uv0=uv;gl_Position=vec4(position.xy,.999,1.);}`,
+    fragmentShader:`varying vec2 uv0;
+    uniform sampler2D sky;
+    uniform float clock,fade,aspect,rise,pulse,level;
+    vec3 giant(vec2 p,vec3 bg){
+      float r=length(p);
+      vec2 q=mat2(.982,.189,-.189,.982)*p;
+      float orbit=length(q*vec2(1.,3.8));
+      float rings=smoothstep(1.15,1.19,orbit)*(1.-smoothstep(1.64,1.67,orbit));
+      float stripe=.34+.19*sin(orbit*119.)+.11*sin(orbit*208.);
+      rings=rings*stripe+.76*exp(-abs(orbit-1.79)*152.);
+      vec3 dust=vec3(1.,.71,.33)*rings;
+      vec3 col=bg+vec3(.85,.42,.12)*.48*exp(-abs(r-1.)*7.);
+      if(r<1.){
+        vec3 n=vec3(q,sqrt(1.-r*r));
+        float lon=atan(n.x,n.z)+clock*.27;
+        vec2 storm=vec2(sin(lon-.6)*.7,(q.y+.22)*1.8);
+        float eye=length(storm)+2.*step(.0,-cos(lon-.6));
+        float y=q.y+.024*sin(lon*6.+q.y*9.)+.013*cos(lon*11.-q.y*16.)+.09*exp(-eye*6.);
+        float bands=sin(y*16.)+.49*sin(y*41.+sin(lon*5.))+.17*cos(y*103.+3.*sin(lon*4.));
+        vec3 clouds=mix(vec3(.61,.23,.15),vec3(1.,.87,.62),smoothstep(-1.,.91,bands));
+        clouds=mix(clouds,vec3(.94,.31,.11)+.12*sin(eye*65.+clock*2.),1.-smoothstep(.08,.17,eye));
+        float diffuse=max(0.,dot(n,normalize(vec3(-.74,.47,.6))));
+        col=clouds*(.27+.87*diffuse)+vec3(.15,.55,.53)*pow(1.-n.z,3.);
+      }
+      if(r>=1.||q.y<0.)col+=dust;
+      return col;
+    }
+    void main(){
+      vec2 uv=uv0;
+      float water=1.-smoothstep(.42,.45,uv.y);
+      float wave=.006*sin(uv.y*173.+clock*2.3+uv.x*9.)+.004*sin(uv.y*316.-clock*3.);
+      uv.x+=water*wave;
+      vec2 crop=vec2(min(1.,aspect/1.74),min(1.,1.74/aspect));
+      vec3 bg=texture2D(sky,.5+(uv-.5)*crop).rgb;
+      vec2 p=vec2((uv.x-.54)*aspect,mix(uv.y,.875-uv.y+wave,water)-(.21+.518*rise));
+      float radius=(.218+.022*pulse+.004*level)*min(1.,aspect*1.4);
+      vec3 scene=giant(p/radius,bg);
+      scene=mix(scene,bg,.71*water);
+      scene+=vec3(.25,.68,.39)*pulse*exp(-abs(uv.y-.44)*12.);
+      gl_FragColor=vec4(scene,fade*(.73+.27*smoothstep(.04,.39,uv0.y)));
+    }`});
+  const screen=new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);
+  screen.frustumCulled=false;screen.renderOrder=12;
+  return screen;
+}
+function realm(a,c,dt){
+  preload();
+  const t=a.anim.t,act=a.anim.act,chant=act?.kind==='jp:chant',alive=c?.alive&&!a.anim.dead;
+  const level=alive&&vfxOn()?c.jpN||0:0;
+  const on=level>0||chant;
+  const b=a.rig.bones;
+  if(!a.jpWisps){
+    a.jpWisps=Array.from({length:3},()=>{
+      const wisp=new THREE.Sprite(new THREE.SpriteMaterial({map:spore,transparent:true,depthWrite:false,fog:false}));
+      wisp.renderOrder=4170;
+      b.handL.add(wisp);
+      return wisp;
+    });
   }
-  g.globalAlpha=1;
-  const storm=g.createRadialGradient(83,48,2,79,52,52);
-  storm.addColorStop(0,'#f5b17c'); storm.addColorStop(.45,'#c56243'); storm.addColorStop(1,'#a4564400');
-  g.save(); g.translate(79,52); g.rotate(-.13); g.scale(1,.52); g.translate(-79,-52);
-  g.fillStyle=storm; g.fillRect(24,-3,110,110);
-  for(let i=0;i<7;i++){
-    g.strokeStyle=i%2?'#e3a5788a':'#8b493c8c'; g.lineWidth=2;
-    g.beginPath(); g.ellipse(79,52,11+i*5,8+i*4,.11,i*.7,i*.7+4.8); g.stroke();
+  a.jpWisps.forEach((m,i)=>{
+    m.visible=alive&&vfxOn();
+    const angle=t*3+i*tau/3;
+    m.position.set(.034+.062*Math.cos(angle),.087+.031*Math.sin(angle*2+t),.07);
+    m.scale.setScalar(.042+.021*Math.sin(angle)**2);
+  });
+  if(alive&&!act){
+    const wave=Math.sin(t*1.76),lag=Math.sin(t*1.76-.93);
+    const beckon=Math.pow(.5+.5*Math.cos(t*1.17),6);
+    b.head.rotation.z+=wave*.052-beckon*.13;
+    b.armLL.rotation.z+=lag*.1+beckon*.24;
+    b.handL.rotation.z+=.17*wave-.29*beckon;
+    b.skirt.rotation.z+=lag*.057;
+    b.armUR.rotation.z+=.041*wave;
+    b.handR.rotation.z-=.041*wave;
+    if(level){
+      a.rig.mesh.position.y+=.079+.027*wave;
+      b.legLL.rotation.z+=.095+.072*lag;
+      b.legUR.rotation.z-=.076;
+    }
   }
-  g.restore();
-  const shade=g.createRadialGradient(-96,-102,28,43,46,279);
-  shade.addColorStop(0,'#fff2ce38'); shade.addColorStop(.38,'#f6d39f00');
-  shade.addColorStop(.72,'#44213d69'); shade.addColorStop(.93,'#140f2eee'); shade.addColorStop(1,'#090a1b');
-  g.fillStyle=shade; g.fillRect(-r,-r,r*2,r*2);
-  g.strokeStyle='#ffdcaf95'; g.lineWidth=2;
-  g.beginPath(); g.arc(0,0,r-1,3.09,5.06); g.stroke();
-});
-
-const reflection=cfTex('jpReflection',512,256,g=>{
-  for(let y=0;y<256;y+=3){
-    const dx=Math.sin(y*.37)*10+Math.cos(y*.13)*8;
-    g.globalAlpha=(1-y/256)*(.52+(y%7)*.077);
-    g.drawImage(planet.image,0,487-y*1.89,512,5,dx,y,512,2);
+  if(!a.jpSky&&!on)return;
+  if(!a.jpSky){
+    a.jpSky=night();a.extra.add(a.jpSky);
+    a.jpMoons=Array.from({length:6},()=>{
+      const m=new THREE.Sprite(new THREE.SpriteMaterial({map:rune,transparent:true,depthWrite:false,fog:false}));
+      a.group.add(m);return m;
+    });
   }
-});
-
+  const u=a.jpSky.material.uniforms,step=dt*timeScale();
+  u.clock.value+=dt;
+  u.aspect.value=T3.cam.aspect;u.sky.value=panorama||marsh;
+  u.fade.value=sat(u.fade.value+(on?1:-1)*step*1.65);
+  u.rise.value=sat(u.rise.value+(on?1:-1)*step*.71);
+  u.pulse.value=Math.max(0,u.pulse.value-step*2.4);
+  u.level.value=level;
+  a.jpSky.visible=u.fade.value>0;
+  a.jpMoons.forEach((m,i)=>{
+    m.visible=i<level;
+    if(!m.visible)return;
+    const angle=t*1.7+tau*i/level;
+    m.position.set(.41*Math.cos(angle),.27+.087*Math.sin(angle*2),.24*Math.sin(angle));
+    m.renderOrder=a.rig.meshes[0].renderOrder+(Math.sin(angle)>0?6:-6);
+    m.scale.setScalar(.089+u.pulse.value*.045);m.material.rotation=t*.52+i;
+  });
+  if(on&&cfOnce('jpMist',146/timeScale())){
+    const q=new THREE.Vector3(rnd2(-6,6),.07,rnd2(-3,2));
+    sprite(spore,q,.135,1.8,(k,m)=>{
+      m.position.y+=k*1.88;m.position.x+=Math.sin(5*k+q.z)*.3;
+    },1,127);
+  }
+}
 const marsh=cfTex('jpMarsh',1024,512,(g,w,h)=>{
   const fill=g.createLinearGradient(0,0,0,h);
   fill.addColorStop(0,'#070b21'); fill.addColorStop(.54,'#172e3d');
@@ -135,89 +222,104 @@ function root(p,side,i,filigree=false){
   }
 }
 
-function orbitArc(p,r,life,back,rise){
-  const tube=new THREE.TorusGeometry(r,back?.021:.026,5,78,Math.PI);
-  if(back)tube.rotateZ(Math.PI);
-  mesh(tube,back?'#be875d':'#ffcf87',life,(k,m)=>{
-    m.position.copy(p); m.position.y+=rise(k);
-    m.rotation.set(-1.22,0,-.15,'ZYX');
-    m.scale.setScalar(.01+.99*ease((k-.15)*4));
-    m.material.opacity*=sat((k-.15)*6);
-  },back?-17:-15,back?.55:.93);
-}
-
 function invocation(c){
-  if(!point(c))return;
+  const actor=actorOf(c),start=point(c,0);
+  if(!actor||!start)return;
   stagePlay(c,'jp:chant');
-  const p=new THREE.Vector3(.15,0,-4.7), life=2.64;
-  const size=T3.mobile?.79:.92, radius=2.75*size, summit=3.24*size+.21;
-  const rise=k=>.45+(summit-.45)*ease(k*2.65);
-  cfSky('#080e20',life,.96);
-  const backdrop=mesh(new THREE.PlaneGeometry(21,11.2),'#fff',life,(k,m)=>{
-    m.position.set(0,2.13,-5.03);
-    m.material.opacity*=.98;
-  },-19);
-  backdrop.material.map=marsh;
-  const water=mesh(new THREE.PlaneGeometry(5.5,5.2),'#fff',life,(k,m)=>{
-    m.position.set(p.x+Math.sin(k*32)*.054,.034,-1.8);
-    m.rotation.x=-Math.PI/2; m.material.opacity*=.84*ease(k*2.7);
-  },35);
-  water.material.map=reflection;
-  const orb=mesh(new THREE.PlaneGeometry(radius*2,radius*2),'#fff',life,(k,m)=>{
-    m.position.copy(p); m.position.y+=rise(k);
-    m.material.opacity*=ease(k*4);
-    // Clip the rising globe at the waterline using the plane's visible UV range.
-    const threshold=sat((radius-m.position.y+.62)/(radius*2));
-    const uv=m.geometry.attributes.uv, pos=m.geometry.attributes.position;
-    for(let i=2;i<4;i++){
-      uv.setY(i,threshold); pos.setY(i,-radius+radius*2*threshold);
-    }
-    uv.needsUpdate=true; pos.needsUpdate=true;
-  },-16);
-  orb.material.map=planet;
-  for(const r of [3.12,3.31,3.48]){
-    orbitArc(p,r*size,life,true,rise); orbitArc(p,r*size,life,false,rise);
+  const life=3.78;
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    cfFx(new THREE.Group(),life,k=>{
+      if(T3.mode!=='battle'||actorOf(c)!==actor)return;
+      const t=k*life;
+      const phase=(at,d)=>{const x=sat((t-at)/d);return x*x*(3-2*x);};
+      const open=phase(.73,1.42),seal=phase(2.42,.71),weight=phase(0,.58)*(1-phase(3.06,.71));
+      const cam=T3.cam,aim=start.clone().lerp(new THREE.Vector3(0,0,-1.1),.81*open-.4*seal);
+      aim.y=1.36+.22*open-.25*seal;
+      const eye=at(aim,-.88+1.94*open-1.3*seal,.32+.67*open,3.4+6.19*open-2.25*seal+Math.max(0,1.4-cam.aspect)*2.6);
+      cam.position.lerp(eye,weight);cam.lookAt(T3.camLook.clone().lerp(aim,weight));
+      cam.rotateZ(.049*Math.sin(t*2.1)*weight);cam.updateMatrixWorld();
+    });
   }
-  for(let i=0;i<9;i++){
-    const a=.08+i*Math.PI/8;
-    cue(c,.68+i*.103,()=>sprite(rune,at(p,3.25*size*Math.cos(a),summit+size*(1.07*Math.sin(a)-.48*Math.cos(a)),.36),.53,
-      1.42-i*.093,(k,m)=>{m.scale.setScalar(.53*(.6+.4*ease(k*5)));},1,-14));
-  }
-  for(let i=0;i<(T3.mobile?18:32);i++){
-    const x=(i*1.361)%13-6.5, z=(i*1.7)%5-3.8;
-    sprite(spore,new THREE.Vector3(x,.08+i%4*.2,z),.14+i%5*.048,life-.13,(k,m)=>{
-      m.position.y+=k*(1.4+i%7*.63); m.position.x+=Math.sin(i+k*5)*.28;
-      m.material.opacity*=.48+.46*Math.sin(k*16+i)**2;
-    },1,z<-.6?-13:5150);
-  }
-  cue(c,1.83,()=>{
-    const chest=point(c,.66);
-    if(!chest)return;
-    for(let i=0;i<9;i++){
-      const a=i*tau/9, from=at(p,3.1*size*Math.cos(a),summit+1.1*size*Math.sin(a),.5);
-      sprite(spore,from,.39,.45,(k,m)=>{
-        m.position.lerp(chest,ease(k)); m.position.y+=Math.sin(k*Math.PI)*.46;
+  cue(c,.51,()=>{
+    const palm=cfHand(c,'L');
+    glow(palm,moss,.97,.42);
+    for(let i=0;i<8;i++){
+      const angle=tau*i/8;
+      sprite(spore,palm,.22,1.07,(k,m)=>{
+        m.position.x+=k*Math.cos(angle+k*4)*1.34;
+        m.position.y+=k*2.31;
+        m.position.z+=k*Math.sin(angle+k*4);
       });
     }
-    cue(c,.32,()=>{
-      const center=at(chest,0,0,.34);
-      glow(center,gold,2.38,.43); hoop(center,gold,.73,.39);
-    });
+  });
+  cue(c,1.19,()=>{
+    hoop(start,gold,2.43,.78,true);
+    for(let i=0;i<9;i++){
+      const angle=tau*i/9;
+      const pts=Array.from({length:25},(_,j)=>{
+        const k=j/24,r=.27+k*1.73;
+        return at(start,r*Math.cos(angle+k*3),.08+2.62*k,r*Math.sin(angle+k*3)*.59);
+      });
+      path(pts,i%2?gold:moss,.019,1.38,.62,177);
+    }
+  });
+  cue(c,2.03,()=>{
+    for(let i=0;i<12;i++){
+      const angle=tau*i/12;
+      const from=at(start,3.44*Math.cos(angle),3.17+.82*Math.sin(angle),-1.17);
+      sprite(rune,from,.32,.98,(k,m)=>{
+        const dest=cfHand(c,'L')||start;
+        m.position.lerp(dest,k*k);
+        m.position.x+=Math.sin(k*Math.PI)*1.27*Math.cos(angle+k*3);
+        m.material.rotation=angle+k*4;
+      });
+    }
+  });
+  cue(c,3,()=>{
+    if(actor.jpSky)actor.jpSky.material.uniforms.pulse.value=1;
+    glow(cfHand(c,'L'),gold,1.85,.42);
+    hoop(start,moss,3.87,.72,true);threeShake(.18);
+    E().forEach(e=>{const q=point(e,0);if(q&&rotN(e))hoop(q,gold,1.08,.63,true);});
   });
 }
-
-motion('jp:staff',.74,[[.18,{armUR:-.21,armLR:-.23,y:.05}],[.4,{armUR:.1,armLR:.09,sy:.97,head:.055}],[.66,{glow:.29}]]);
-motion('jp:spore',.73,[[.2,{armUL:.13,armLL:-.18,head:-.04}],[.39,{armUL:.48,armLL:.12,spine:-.055}],[.64,{armUL:.20,glow:.3}]]);
-motion('jp:chant',2.62,[[.16,{sy:.97,head:-.065}],[.38,{armUR:-.53,armLR:-.65,armUL:.13,y:.08,head:.1,glow:.52}],
-  [.69,{armUR:-.51,armLR:-.62,armUL:.2,y:.07,head:.1,glow:.63}],[.87,{armUR:-.14,armLR:-.11,glow:.75}]]);
-
-register('jupiter',2.13,.53,{
+motion('jp:staff',.89,[
+ [.19,{x:-.04,y:.052,armUR:-.18,armLR:-.28,head:.082,skirt:.08}],
+ [.32,{x:.049,y:-.035,armUR:.11,armLR:.12,head:-.14,legLL:.18,spine:-.09,glow:.61}],
+ [.49,{x:.026,y:-.015,armLR:.074,armLL:.23,skirt:-.14}],
+ [.74,{head:.05,armUR:-.05,handL:.18}]
+]);
+motion('jp:spore',.92,[
+ [.16,{x:-.052,armUL:.16,armLL:.31,handL:.28,head:-.12}],
+ [.33,{x:.109,armUL:-.21,armLL:-.35,handL:-.39,spine:-.094,legUR:-.13,glow:.7}],
+ [.55,{x:.065,armUL:-.13,armLL:-.21,handL:.21,skirt:.19}],
+ [.78,{head:.083,armLL:.14,skirt:-.071}]
+]);
+motion('jp:chant',3.78,[
+ [.12,{head:-.145,armLL:.31,handL:.29,spine:-.048,legLL:.12}],
+ [.24,{x:.035,y:.062,head:.094,armUR:-.16,armLR:-.21,armLL:.48,handL:-.15}],
+ [.36,{x:.067,y:.22,armUR:-.28,armLR:-.36,armLL:.22,legLL:.28,legUR:-.12,skirt:.15,glow:.47}],
+ [.52,{x:.115,y:.31,head:.14,armUR:-.31,armLR:-.4,armUL:.14,armLL:.31,legLL:.24,legUR:-.18,skirt:.08}],
+ [.67,{x:.13,y:.27,head:.04,armUR:-.22,armLR:-.32,armLL:.47,handL:.24,legLL:.35,legUR:-.18,skirt:-.06}],
+ [.79,{x:.17,y:.13,head:-.15,armLL:-.35,handL:-.28,armUR:.06,legLL:.16,skirt:-.19,glow:1}],
+ [.88,{x:.082,y:.063,head:-.1,armLL:-.18,armUR:.042,skirt:-.08}],
+ [.97,{y:.077,head:.06,armLL:.11}]
+]);
+motion('jp:release',.57,[[.27,{armLL:.27,handL:.33,y:.12,head:.08}],[.54,{armLL:-.31,handL:-.38,y:.054,head:-.085,glow:.65}],[.8,{y:.082,armLL:-.09}]]);
+register('jupiter',3,.78,{
   jpS1(c){
     stagePlay(c,'jp:staff');
     cue(c,.25,()=>{
       const hand=cfHand(c,'R'), floor=point(c,0);
       if(!hand||!floor)return;
       const p=new THREE.Vector3(hand.x,.06,floor.z+.21);
+      const target=point(T(),0);
+      if(target)for(const side of [-1,1]){
+        const roots=Array.from({length:18},(_,i)=>{
+          const q=p.clone().lerp(target,i/17);
+          q.y=.092+.08*Math.sin(i*.91);q.z+=side*.31*Math.sin(i*.64);return q;
+        });
+        path(roots,side>0?moss:gold,.031,.51,.54);
+      }
       hoop(p,gold,.73,.37,true); glow(at(p,0,.06),gold,.76,.29);
     });
   },
@@ -225,13 +327,14 @@ register('jupiter',2.13,.53,{
     stagePlay(c,'jp:spore');
     const target=point(T(),.6);
     if(!target)return;
-    cue(c,.14,()=>{
+    cue(c,.26,()=>{
       const hand=cfHand(c,'L');
       if(!hand)return;
-      for(let i=0;i<5;i++)sprite(spore,at(hand,0,.12,.21),.47-i*.055,.22,(k,m)=>{
+      for(let i=0;i<5;i++)sprite(spore,at(hand,0,.12,.21),.47-i*.055,.39,(k,m)=>{
         const t=ease((k-i*.06)*1.14);
         m.position.lerp(target,t);
-        m.position.y+=Math.sin(t*Math.PI)*(.3+i*.08);
+        m.position.y+=Math.sin(t*Math.PI)*(.39+i*.21);
+        m.position.z+=Math.sin(t*tau+i)*.37;
         m.position.z+=.34;
       });
     });
@@ -274,25 +377,49 @@ register('jupiter',2.13,.53,{
     });
     scatter(bark,p,2+Math.round(power*(sing?7:3)),.23+power*.17,.39,scale,.71);
     scatter(spore,p,2+Math.round(power*(sing?7:3)),.25+power*.2,.46,scale*1.29,.45);
-    if(sing)glow(p,gold,scale*1.45,.32);
+    if(sing){
+      const actor=actorOf(c);
+      if(actor?.jpSky)actor.jpSky.material.uniforms.pulse.value=1;
+      if(actor?.anim&&!actor.anim.act&&cfOnce('jpRelease',380/timeScale()))stagePlay(c,'jp:release');
+      const floor=point(e,0);
+      for(let i=0;i<Math.min(6,2+sing);i++){
+        const angle=tau*i/Math.min(6,2+sing);
+        root(floor,i%2?1:-1,i%4,true);
+        sprite(spore,p,.33,.47,(k,m)=>{
+          const radius=(1-k)**2*scale;
+          m.position.x+=Math.cos(angle+k*5)*radius;
+          m.position.y+=Math.sin(angle+k*5)*radius*.78;
+        });
+      }
+      cue(c,.22,()=>{
+        glow(p,gold,scale*1.45,.32);
+        hoop(floor,moss,scale,.44,true);
+        if(cfOnce('jpBloom',190/timeScale()))threeShake(.1+.03*sing);
+      });
+    }
   },
   frame(actor,c,dt){
-    const active=c.jpN>0&&c.alive&&vfxOn();
-    if(!actor.jpAura){
-      if(!active)return;
-      const orb=new THREE.Sprite(new THREE.SpriteMaterial({map:planet,transparent:true,depthWrite:false,opacity:0}));
-      const ring=new THREE.Sprite(new THREE.SpriteMaterial({map:band,transparent:true,depthWrite:false,opacity:0}));
-      orb.scale.setScalar(.48); ring.scale.setScalar(.81);
-      orb.renderOrder=260; ring.renderOrder=261; actor.extra.add(orb,ring);
-      actor.jpAura={orb,ring,opacity:0};
+    // 握杖手和長杖共用圖層。杖頭與杖尾只跟隨手掌，避免屈肘折彎杖身。
+    const rig=actor.rig;
+    if(actor.rk==='jupiter'&&!rig.staffBound&&rig.layers.includes('armR')){
+      const arm=rig.meshes[rig.meshes.length-1];
+      const {uv,skinIndex,skinWeight}=arm.geometry.attributes;
+      const palm=arm.skeleton.bones.indexOf(rig.bones.handR);
+      for(let i=0;i<uv.count;i++){
+        const x=uv.getX(i)*1024,y=(1-uv.getY(i))*1536;
+        if(y>410&&y<680&&x>212)continue;
+        skinIndex.setXYZW(i,palm,0,0,0);
+        skinWeight.setXYZW(i,1,0,0,0);
+      }
+      skinIndex.needsUpdate=skinWeight.needsUpdate=true;
+      rig.staffBound=true;
     }
-    const aura=actor.jpAura;
-    aura.opacity+=((active?.60:0)-aura.opacity)*Math.min(1,dt*6);
-    if(aura.opacity<.01&&!active){aura.orb.visible=aura.ring.visible=false;return;}
-    aura.orb.visible=aura.ring.visible=true;
-    aura.orb.position.set(-.43,actor.scale*.77+.055*Math.sin(T3.t*2.4),-.2);
-    aura.ring.position.copy(aura.orb.position);
-    aura.orb.material.opacity=aura.opacity; aura.ring.material.opacity=aura.opacity*.9;
+    if(actor.rk==='jupiter'&&actor.anim.act?.kind.startsWith('jp:')){
+      const {armUR,armLR,handR}=rig.bones;
+      handR.rotation.z-=.87*(armUR.rotation.z+armLR.rotation.z);
+    }
+    realm(actor,jpOn()||c,dt);
   }
 });
 })();
+
