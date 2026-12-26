@@ -50,6 +50,8 @@ motion('lc:throw',2.55,[[.13,{sy:.9,head:.1}],[.36,{y:.81,skirt:.13,legLL:.11}],
 register('lucis',1.86,.69,{
   lcC0(c){stagePlay(c,'lc:give');send(c,c.cards[0]);},
   lcC1(c){stagePlay(c,'lc:give');send(c,c.cards[1]);},
+  lcC2(c){stagePlay(c,'lc:give');send(c,c.cards[2]);},
+  lcC3(c){stagePlay(c,'lc:give');send(c,c.cards[3]);},
   lcS1(c){
     stagePlay(c,'lc:give');
     const p=point(c);

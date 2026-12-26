@@ -79,5 +79,5 @@ const fnCardSkill=i=>({ cardIdx:i, noUlt:true, noAct:true, attack:false,
   planOk:(c,s)=>!s.fnCard[i], proj:(s,p)=>{ s.fnCard[i]=true; s.en.e+=p.c.cards[i]; },
   use(c){ enPlay(c,i); } });
 // 能量卡的名稱顯示點數（getter 要在 assign 之後定義）
-const fnCardNames=(key,id)=>[0,1].forEach(i=>Object.defineProperty(SKILLS[key+i],'name',{get(){ const f=allies.find(a=>a.id===id); return f?`能量卡 ${f.cards[i]} 點`:'能量卡'; }}));
+const fnCardNames=(key,id,n=2)=>[...Array(n).keys()].forEach(i=>Object.defineProperty(SKILLS[key+i],'name',{get(){ const f=allies.find(a=>a.id===id); return f?`能量卡 ${f.cards[i]} 點`:'能量卡'; }}));
 const enRes=()=>`全隊能量 ${state.en||0}・本回打出 ${state.enPlayed||0}／使用 ${state.enUsed||0}`;
