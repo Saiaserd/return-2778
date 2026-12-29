@@ -7,7 +7,7 @@ CHARS.haina={ name:'海納', ver:'3.0下半', star:5, elem:'暗', gender:'女性
     ['黑砂','四個位置腳下各有核石，我方位移到新位置時拾取：攻擊力 +50%（一回合），原位置重新生成一顆核石。'],
     ['幸運','自己或隊友每被位移一次獲得一層換新：自身爆擊率 +1%、爆傷 +2%（最多 25 層）。每累積五次，隨機一個位置的核石翻倍。'] ],
   init:c=>{ c.luck=0; c.shiftN=0; },
-  res:c=>`核石 ${c.ult}・換新 ${c.luck}/25・腳下 ${(state.cores||[]).join('/')}${shiftAP()?'・行動點 +1':''}`,
+  res:c=>`核石 ${c.ult}・換新 ${c.luck}/25・腳下 ${(state.cores||[]).join('/')}${shiftAP()?'・行動格 +1':''}`,
   turnStart(c){ if(shiftAP()) teamBuff({key:'hnPen',name:'絕對機率',turns:1,good:true,mods:{pen:.25}}); },
   onShift(c,moved){
     c.luck=Math.min(25,c.luck+moved.length); c.permCritRate=c.luck*.01; c.permCritDmg=c.luck*.02;
@@ -24,7 +24,7 @@ Object.assign(SKILLS,{
     proj:s=>{ if(s.ult>2) s.ult-=2; },
     use(c){ teamBuff({key:'hnOdds',name:'相對機率',turns:2,good:true,mods:{skillDmg:.25,ultDmg:.25}}); shiftMove(c,1);
       if(c.ult>2){ addCore(c,-2); const me=lineIdx(c); state.cores=state.cores.map((n,i)=>i===me?n:n+1+Math.floor(Math.random()*2)); log(`　場上核石：${state.cores.join('／')}`); } } },
-  hnS2:{ name:'絕對機率', noUlt:true, desc:()=>'自身向後兩格，被擠動的隊友各得三顆核石。下回合起兩回合內，我方行動點 +1、全體穿透 +25%。',
+  hnS2:{ name:'絕對機率', noUlt:true, desc:()=>'自身向後兩格，被擠動的隊友各得三顆核石。下回合起兩回合內，我方行動格 +1、全體穿透 +25%。',
     use(c){ shiftMove(c,-2).forEach(a=>{ if(a!==c) addCore(a,3); });
       if(state.hnTo<=state.turn) state.hnFrom=state.turn+1; state.hnTo=state.turn+2; } },
   hnUlt:{ name:'幸運星', attack:true, desc:()=>'（不用大招點，消耗九顆核石）對單體造成 攻擊×700% 物理傷害，全隊隨機位移。之後兩回合拾取核石額外 +1 顆，持有核石的隊友獲得幸運星：攻擊後隨機前後位移一格，物理傷害 +25%。',

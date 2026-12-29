@@ -1,6 +1,6 @@
 'use strict';
 // ====================== 養成：角色等級、專屬武器、關卡難度 ======================
-// 存在 localStorage『apwar.growth』：dust 星塵、lv 角色等級、wp 武器等級（以武器的原主人 id 記）、eq 誰裝了哪把、tier／open 各關目前與已解鎖的難度
+// 存在 localStorage『w3022.growth』：dust 星塵、lv 角色等級、wp 武器等級（以武器的原主人 id 記）、eq 誰裝了哪把、tier／open 各關目前與已解鎖的難度
 const GROWTH={
   maxLv:60, maxWp:10, maxTier:10, gift:1000000, giftId:'g1',   // giftId 換一個新的字串，所有存檔就會再各領一次 gift
   hp:1.5, atk:1.5, def:.8,                        // 滿級時的增幅：生命、攻擊 +150%，防禦 +80%
@@ -20,7 +20,7 @@ const WP_MAIN={atk:'攻擊',hp:'生命',def:'防禦'};
 // ---------- 存檔 ----------
 const growInt=(v,a,b)=>Math.max(a,Math.min(b,Math.floor(Number(v))||a));
 let grow=(function(){
-  let s=null; try{ s=JSON.parse(localStorage.getItem('apwar.growth')); }catch(e){}
+  let s=null; try{ s=JSON.parse(localStorage.getItem('w3022.growth')); }catch(e){}
   s=s&&typeof s==='object'?s:{};
   const g={dust:growInt(s.dust,0,1e9),lv:{...s.lv},wp:{...s.wp},eq:{...s.eq},tier:{...s.tier},open:{...s.open},gift:s.gift||''};
   if(g.gift!==GROWTH.giftId){ g.gift=GROWTH.giftId; g.dust+=GROWTH.gift; }
@@ -28,7 +28,7 @@ let grow=(function(){
   const held=CHAR_ORDER.map(id=>g.eq[id]||id); if(new Set(held).size!==held.length||held.some(w=>!CHAR_ORDER.includes(w))) g.eq={};
   return g;
 })();
-function growSave(){ try{ localStorage.setItem('apwar.growth',JSON.stringify(grow)); }catch(e){} }
+function growSave(){ try{ localStorage.setItem('w3022.growth',JSON.stringify(grow)); }catch(e){} }
 const lvOf=id=>growInt(grow.lv[id],1,GROWTH.maxLv);
 const weaponOf=id=>grow.eq[id]||id;                              // 這個角色裝的武器（預設自己的）
 const wpHolder=w=>CHAR_ORDER.find(id=>weaponOf(id)===w);

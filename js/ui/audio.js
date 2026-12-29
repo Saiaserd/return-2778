@@ -2,7 +2,7 @@
 // ====================== 音樂與音效（WebAudio 即時合成，沒有音檔） ======================
 // bgm(name) 切換配樂、sfx(name) 播音效。瀏覽器規定要先點一下畫面才能出聲
 const AU={ctx:null,on:true,name:'',step:0,next:0,last:{}};
-try{ AU.on=localStorage.getItem('apwar.sound')!=='off'; }catch(e){}
+try{ AU.on=localStorage.getItem('w3022.sound')!=='off'; }catch(e){}
 const hz=n=>440*Math.pow(2,(n-69)/12);
 // 每首：速度、四個和弦（MIDI 音）、琶音順序、鼓（0 無～3 最滿）
 const SONGS={
@@ -83,14 +83,14 @@ const SOUNDS={
 // 同一種音效 70 毫秒內只響一次，多段攻擊才不會爆音
 function sfx(k){ if(!AU.on||!AU.ctx||AU.ctx.state!=='running'||!SOUNDS[k]) return; const t=AU.ctx.currentTime; if(t-(AU.last[k]||-1)<.07) return; AU.last[k]=t; SOUNDS[k](t,AU.fx); }
 const auLabel=()=>document.querySelectorAll('.sndBtn').forEach(b=>{ b.textContent=AU.on?'♪ 開':'♪ 關'; b.setAttribute('aria-pressed',String(AU.on)); });
-function auToggle(){ AU.on=!AU.on; try{ localStorage.setItem('apwar.sound',AU.on?'on':'off'); }catch(e){}
+function auToggle(){ AU.on=!AU.on; try{ localStorage.setItem('w3022.sound',AU.on?'on':'off'); }catch(e){}
   if(AU.on){ auInit(); if(AU.ctx) AU.ctx.resume(); } if(AU.master) AU.master.gain.value=AU.on?.55:0; auLabel(); }
 document.querySelectorAll('.sndBtn').forEach(b=>b.onclick=auToggle); auLabel();
 document.addEventListener('pointerdown',()=>{ auInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); });
-document.addEventListener('click',e=>{ const b=e.target.closest('button,.card'); if(b) sfx(b.closest('#hand')?'card':'click'); },true);
+document.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) sfx(b.closest('#hand')?'card':'click'); },true);
 
 // ---------- 接到畫面與戰鬥 ----------
-const _auScreen=showScreen; showScreen=function(n){ _auScreen(n); bgm({camp:'camp',maze:'camp',game:'battle'}[n]||'lobby'); };
+const _auScreen=showScreen; showScreen=function(n){ _auScreen(n); bgm({heroes:'lobby',sortie:'camp',game:'battle'}[n]||'lobby'); };
 const _auSpawn=spawnWave; spawnWave=function(i){ _auSpawn(i); bgm(enemies.some(e=>e.boss)?'boss':'battle'); };
 const _auFloat=floatText; floatText=function(u,txt,cls){ _auFloat(u,txt,cls); if(cls==='info') return; sfx(cls==='heal'?'heal':u.isAlly?'hurt':/crit/.test(cls||'')?'crit':'hit'); };
 const _auCut=vfxCutin; vfxCutin=function(...a){ _auCut(...a); sfx('ult'); };

@@ -74,7 +74,6 @@ button,.card,.tile{touch-action:manipulation}
 @media(max-height:520px) and (orientation:landscape){
  .homeDock{bottom:calc(8px + var(--sb));gap:6px;width:min(44%,420px)}
  .homeModes button{min-height:58px;padding:8px 12px}.homeModes small{white-space:nowrap;font-size:11px}.homeLinks button{padding:7px 10px}
- #sortie{padding:6px 6%}#sortie b{font-size:22px;line-height:1.2}#sortie svg{width:15%}
  .sel-body{left:var(--sl);right:var(--sr);bottom:calc(62px + var(--sb))}
  #game .top{height:calc(38px + var(--st))}.tools .btn.sm{min-height:30px;padding:3px 12px}
  .chip{padding:1px 7px;font-size:11px}

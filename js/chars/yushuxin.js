@@ -17,7 +17,7 @@ function yxCure(t,n,k,why){
 function yxLow(t){ if(t.yxGrass>0&&t.hp>0&&t.hp<t.maxHp*.4) yxCure(t,1,1,'生命低於 40%'); }
 // 致命傷（core.js、v16.js 的倒下判定）
 function yxSave(t){ if(!(t.yxGrass>0)||!yxIn()) return false; t.hp=1; floatText(t,'百草護命','info'); yxCure(t,t.yxGrass,.5,'擋下致命傷'); return true; }
-// 解毒：從下回合起三回合，行動點 +1、每人可以行動三次
+// 解毒：從下回合起三回合，行動格 +1、每人可以行動三次
 const yxDetox=()=>{ const c=findAlly('yushuxin'); return !!c&&state.turn>=c.yxFrom&&state.turn<=c.yxTo; };
 
 CHARS.yushuxin={ name:'雨書欣', ver:'3.6上半', star:5, elem:'木', gender:'女性', tags:'中毒/治療/輔助', color:'#4fb477',
@@ -40,8 +40,8 @@ Object.assign(SKILLS,{
     use(c){ E().forEach(e=>{ dealDamage(c,e,1.75); addPoison(e,2,2,c); });
       teamBuff({key:'yxS1',name:'草藥',turns:2,good:true,mods:{poisonDmg:.15,dr:.15}});
       aliveAllies().forEach(a=>{ a.yxGrass=YX_GRASS; floatText(a,`百草 ${YX_GRASS}`,'info'); }); } },
-  yxS2:{ name:'解毒', desc:()=>'下回合開始，每回合行動點 +1，我方每人可以連續行動三次，持續三回合。',
-    use(c){ if(!yxDetox()) c.yxFrom=state.turn+1; c.yxTo=state.turn+3; floatText(c,'解毒','info'); log(`🍵 ${c.name}【解毒】到第 ${c.yxTo} 回合：行動點 +1，每人可以行動三次`); } },
+  yxS2:{ name:'解毒', desc:()=>'下回合開始，每回合行動格 +1，我方每人可以連續行動三次，持續三回合。',
+    use(c){ if(!yxDetox()) c.yxFrom=state.turn+1; c.yxTo=state.turn+3; floatText(c,'解毒','info'); log(`🍵 ${c.name}【解毒】到第 ${c.yxTo} 回合：行動格 +1，每人可以行動三次`); } },
   yxUlt:{ name:'自然之力', attack:true, desc:()=>'全體 攻擊×600% 物理傷害，並立刻結算敵方中毒（方赫的領域內不會消耗）。我方獲得「毒性理解」三回合：中毒傷害 +25%、中毒爆傷 +35%。',
     use(c){ E().forEach(e=>dealDamage(c,e,6,{ult:true,label:'大招'})); E().forEach(e=>poisonSettle(e));
       teamBuff({key:'yxUlt',name:'毒性理解',turns:3,good:true,mods:{poisonDmg:.25,poisonCd:.35}}); } },

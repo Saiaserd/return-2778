@@ -106,12 +106,8 @@ function vfxAura(u,good){ if(!vfxOn()) return; const key=uidOf(u), now=performan
 // 大招：切入演出＋施法動作＋光柱
 function vfxCutin(c,skill){
   stagePlay(c,'cast');
-  if(!vfxOn()) return; const d=CHARS[c.id], ci=$('cutin');
-  if(CHARFX[c.id]?.stageOnly){ ci.classList.remove('show'); return; }
-  ci.dataset.id=c.id; ci.style.setProperty('--c',d.color); ci.querySelector('.ci-art').innerHTML=artImg(c.id);
-  ci.querySelector('small').textContent=d.name; ci.querySelector('b').textContent=skill;
-  ci.style.setProperty('--dur',(1.1/timeScale())+'s');
-  ci.classList.remove('show'); void ci.offsetWidth; ci.classList.add('show'); fxCount++;
+  if(!vfxOn()) return; const d=CHARS[c.id]; Juice.cut(c,skill); fxCount++;
+  if(CHARFX[c.id]?.stageOnly) return;
   if(CHARFX[c.id]) return;   // 有專屬大招演出（charfx.js）
   vfxLater(350,()=>{ const p=stagePoint(c,0); T3.zoom=1; threeShake(.5); fxRing(p,d.color,8,1.1); fxPillar(p,d.color); fxSparks(stagePoint(c,.4),d.color,40); });
 }

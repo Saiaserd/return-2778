@@ -3,7 +3,6 @@
 // ---------- 角色專用小函式 ----------
 function ussiRefine(c,ts){ if(!c.crystal) return; ts.forEach(t=>{ if(t&&t.alive) t.refine=(t.refine||0)+1; }); addUlt(c,1); floatText(c,'提煉 大招 +1','info'); }
 function consumeBullet(c){ if(c.bullets<=0) return false; c.bullets--; bulletUsed(c); return true; }
-const brokenBonus=t=>hasBuff(t,'broken')?.35:0;
 function towerEffect(c){
   log(`🗼 ${c.name}【象牙塔】全體回復`);
   aliveAllies().forEach(a=>heal(c,a,c.maxHp*.09));

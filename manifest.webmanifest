@@ -1,14 +1,14 @@
 {
-  "name": "重返未來 2778",
-  "short_name": "重返未來",
+  "name": "基本世界:3022",
+  "short_name": "基本世界",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "landscape",
-  "background_color": "#08060c",
-  "theme_color": "#08060c",
+  "background_color": "#10201c",
+  "theme_color": "#10201c",
   "icons": [
     {"src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png"},

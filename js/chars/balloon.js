@@ -24,7 +24,7 @@ function balDream(c){
   adjLevel=function(c,key){ let lv=base(c,key);
     if(c.id==='balloon'&&balAdj(c,key)) lv=Math.max(lv,2);
     else if(c.id!=='michiko'&&allies.some(a=>a.id==='balloon'&&a.alive&&balUlt(a))) lv=Math.max(lv,2);
-    return Math.min(3,lv); }; })();
+    return Math.min(dsSteps(c)?4:3,lv); }; })();
 
 CHARS.balloon={ name:'甜心氣球', ver:'3.2下半', star:5, elem:'暗', gender:'女性', tags:'輔助/增益/調節', color:'#f0abfc',
   hp:1000, atk:110, def:55, cr:.1, cd:.5,
@@ -54,7 +54,7 @@ Object.assign(SKILLS,{
     use(c){ const k=balK(c,'balS2');
       E().forEach(e=>{ dealDamage(c,e,2,{type:'magic'}); if(e.alive) addBuff(e,{key:'balBlack',name:'黑氣球',turns:2,good:false,mods:{magDefDown:.1*k,dmgPct:-.1*k}}); });
       if(k>1) log(`🎈 黑氣球調節 ×${k}：敵人魔防 -${10*k}%、傷害 -${10*k}%`); } },
-  balUlt:{ name:'歡樂氣球', desc:()=>`自身進入兩回合「歡樂氣球」：兩個技能必定有調節，且調節效果從兩倍變成四倍；我方全體也獲得調節二效果。期間每回合可以打出一張特殊卡「甜心氣球」（不占行動點），給一名隊友一點大招點。結束後返還一點大招點。`,
+  balUlt:{ name:'歡樂氣球', desc:()=>`自身進入兩回合「歡樂氣球」：兩個技能必定有調節，且調節效果從兩倍變成四倍；我方全體也獲得調節二效果。期間每回合可以打出一張特殊卡「甜心氣球」（不佔行動格），給一名隊友一點大招點。結束後返還一點大招點。`,
     use(c){ addBuff(c,{key:'balUlt',name:'歡樂氣球',turns:2,good:true,dispellable:false}); c.balCard=true; c.balBack=true; balDream(c);
       banner('甜心氣球・歡樂氣球',CHARS.balloon.color,true); log(`🎈 ${c.name} 進入【歡樂氣球】：兩技能必定調節（四倍）、全隊調節二`); } },
 });
@@ -62,9 +62,9 @@ Object.assign(SKILLS,{
 // 特殊卡「甜心氣球」：給玩家點選的隊友；沒選就給大招點最接近滿的隊友（還沒滿的）一點大招點
 const balCardTarget=c=>{ const s=state.allyTarget; return s&&s!==c&&s.alive&&allies.includes(s)&&s.ult<ultCap(s)?s:aliveAllies().filter(a=>a!==c&&a.ult<ultCap(a)).sort((a,b)=>(b.ult/ultCost(b))-(a.ult/ultCost(a)))[0]; };
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=findAlly('balloon'); return c&&c.balCard&&state.phase==='plan'&&!!balCardTarget(c); },
+  who:'balloon', ok:()=>{ const c=findAlly('balloon'); return c&&c.balCard&&state.phase==='plan'&&!!balCardTarget(c); },
   html:()=>{ const t=balCardTarget(findAlly('balloon'));
-    return `<button class="card spcard bal-card" title="甜心氣球：給 ${t?t.name:'隊友'} 一點大招點。不占行動點。"><span class="spgem"></span><b>甜心氣球</b><small>${t?t.name:''} 大招 +1</small><em>特殊</em></button>`; },
+    return `<button class="card spcard bal-card" title="甜心氣球：給 ${t?t.name:'隊友'} 一點大招點。不佔行動格。"><span class="spgem"></span><b>甜心氣球</b><small>${t?t.name:''} 大招 +1</small><em>特殊</em></button>`; },
   use:()=>{ const c=findAlly('balloon'), t=balCardTarget(c); if(!c||!t) return; c.balCard=false; addUlt(t,1);
     if(typeof vfxOn==='function'&&vfxOn()) CHARFX.balloon?.card?.(c,t);
     floatText(t,'大招點 +1','info'); log(`🎈 特殊卡【甜心氣球】${t.name} 大招點 +1`); fixPlan(); render(); } });

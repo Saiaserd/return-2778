@@ -1,0 +1,72 @@
+'use strict';
+// ====================== 出擊（3022）：先選關卡，再選隊伍。一般／征途／怪異調查／迷宮 ======================
+const FOE_TONE={eternal:'#734d99',edPuppet:'#734d99',edRain:'#734d99',edClock:'#734d99',edMirror:'#734d99',edPack:'#734d99',coral:'#d97366',abyss:'#7a5cab',eclipseking:'#734db3',emberwolf:'#e66626',forgelord:'#e6731a',boss:'#d8701c',knight:'#a87b42',lantern:'#4d80d9',leviathan:'#5999e6',priest:'#7a5cab',slime:'#3f8fc4'};
+const RANK22=['','#3f8fc4','#7a5cab','#dcae3e'];
+const foeKey=k=>{ const d=ENEMY_DEFS[k]; return d.art||(d.fallback&&!hasArt(k)?d.fallback:k); }, foeTone=k=>FOE_TONE[k]||'#7a5cab', foeImg=k=>`<img src="${artUrl(foeKey(k))}" alt="" draggable="false">`;
+const foes22=w=>[...new Set(w.flat())].sort((a,b)=>ENEMY_DEFS[a].maxHp-ENEMY_DEFS[b].maxHp);
+const names22=l=>{ const n={}; l.forEach(k=>n[k]=(n[k]||0)+1); return Object.keys(n).map(k=>ENEMY_DEFS[k].name+(n[k]>1?` ×${n[k]}`:'')).join('、'); };
+const waves22=w=>w.map((l,i)=>`第 ${i+1} 波　${names22(l)}`);
+const MODES22={stage:'一般',camp:'征途',case:'怪異調查',maze:'迷宮'};
+let mode22='stage', step22s='pick', chap22=0, node22=0, maze22='star', only22s='';
+try{ const m=localStorage.getItem('w3022.mode'); if(MODES22[m]) mode22=m; }catch(e){}
+let stage22=stageKey==='hard'?'hard':'normal';
+const mzBestOf=m=>m==='star'?mazeBest:(mazeBests[m]||0), run22=()=>mode22==='maze'&&!!maze;
+function showSortie(step='pick',mode){ if(mode) mode22=mode; step22s=run22()?'pick':step; showScreen('sortie'); stageSetActors([]); renderSortie(); }
+// 每種玩法：左邊的卡片、第二排、右邊的情報
+const PICK22={
+  stage(){ const S=STAGES[stage22], t=tierOf(stage22), most=tierOpen(stage22), f=foes22(S.waves), pay=GROWTH.win[stage22]*(1+GROWTH.tierGain*(t-1));
+    return {row:['normal','hard'].map(k=>[k,STAGES[k].name,k===stage22]), cells:Array.from({length:GROWTH.maxTier},(_,i)=>({v:i+1,name:`難度 ${i+1}`,sub:i+1>most?'未開放':i+1===most?'可挑戰':'已通過',foe:f[i%f.length],on:i+1===t,shut:i+1>most})),
+      title:`${S.name}・難度 ${t}`, sub:`星塵 ${Math.round(pay).toLocaleString()}`, foe:f[f.length-1], text:[...waves22(S.waves),t>1&&`敵人生命 +${Math.round((GROWTH.foeHp(t)-1)*100)}%、攻擊 +${Math.round((GROWTH.foeAtk(t)-1)*100)}%`,t===most&&t<GROWTH.maxTier&&`打贏會開放難度 ${t+1}`]}; },
+  camp(){ const C=CAMP[chap22]; if(!campOpen(chap22,node22)) node22=0; const N=C.nodes[node22], s=starOf(chap22,node22), ok=campOpen(chap22,node22);
+    return {row:CAMP.map((c,i)=>[i,c.n,i===chap22]), cells:C.nodes.map((n,i)=>({v:i,name:`${campId(chap22,i)} ${n[0]}`,sub:campOpen(chap22,i)?'★'.repeat(starOf(chap22,i))+'☆'.repeat(3-starOf(chap22,i)):'未開放',foe:foes22(n[1]).pop(),on:i===node22&&ok,shut:!campOpen(chap22,i)})),
+      title:`${campId(chap22,node22)} ${N[0]}`, sub:`建議 Lv.${campLv(chap22,node22)}　星塵 ${campPay(chap22,node22).toLocaleString()}${s?'':'（首通 ×3）'}`, foe:foes22(N[1]).pop(), shut:!ok, text:[...waves22(N[1]),`三星：通關、無人倒下、${campTurns(chap22,node22)} 回合內`,C.rule&&`${C.rule.n}：${C.rule.t}`,ok?`總星數 ${campTotal()} / 72`:'先通關前一章最後一關']}; },
+  case(){ const C=edCur(), b=edBest(edCase); return {cells:ED_CASES.map((x,i)=>({v:i,name:x.title,sub:edBest(i)?`${edRank(edBest(i),i)}　${edBest(i).toLocaleString()}`:'未調查',foe:x.id,on:i===edCase})),
+      title:C.title, sub:`${C.no}　${C.name}`, foe:C.id, text:[C.intro,`${ENDLESS.turns} 回合內累積傷害當積分，血條每打空一次威脅升一級。`,b&&`最高紀錄 ${b.toLocaleString()} 分（${edRank(b)}）`]}; },
+  maze(){ const C=MAZES[maze22], lord=m=>{ const B=m==='star'?MZ_BOSS:MAZES[m].boss, k=Object.keys(B); return B[k[k.length-1]][0]; }, first={star:'slime',forge:'forgelord',mirror:'leviathan',void:'abyss',sand:'knight',throne:'eclipseking'};
+    return {cells:MAZE_ORDER.map(m=>({v:m,name:MAZES[m].n,sub:'★'.repeat(MAZES[m].stars)+(mzBestOf(m)>=MAZES[m].top?'　通關':`　${mzBestOf(m)}／${MAZES[m].top} 層`),foe:first[m],on:m===maze22})),
+      title:C.n, sub:`${'★'.repeat(C.stars)}　${C.top} 層`, foe:lord(maze22), text:[C.desc,C.ruleT||'沒有特殊規則','每層選一扇門，打贏選一張卡牌，生命帶到下一層。進去後不能換人。']}; },
+};
+const poster22=c=>`<button class="po ${c.on?'on':''}" data-v="${c.v}" style="--e:${foeTone(c.foe)}" ${c.shut?'disabled':''}><span class="pf2"><span class="ar">${ORB22}${foeImg(c.foe)}</span><span class="nb"><b>${c.name}</b><small>${c.sub}</small></span></span></button>`;
+const mate22=(id,i,note)=>id?`<button class="mt" data-slot="${i}" style="--e:${toneId(id)}"><span class="pf2"><span class="ar">${face22(id)}</span><span class="nb"><b>${CHARS[id].name}</b><small>${note}</small></span></span></button>`:`<button class="mt none" data-slot="${i}"><span class="pf2"><b>${i+1}</b></span></button>`;
+function renderSortie(){
+  const B=$('soBody'), run=run22(), squad=step22s==='team';
+  $('soBack').textContent=squad?'‹ 選關卡':'‹ 大廳'; $('soTitle').textContent=squad?'編隊':'出擊'; $('soModes').hidden=squad;
+  $('soModes').innerHTML=Object.entries(MODES22).map(([k,n])=>`<button data-m="${k}" aria-pressed="${k===mode22}">${n}</button>`).join('');
+  if(run) return renderRun(B); const P=PICK22[mode22]();
+  if(squad){ const top=B.querySelector('.fl')?.scrollTop||0;
+    B.innerHTML=`<div class="so sq"><div class="lf2"><nav class="r2n" data-r="kind">${kinds22(only22s)}</nav><div class="fl">${CHAR_ORDER.filter(id=>!only22s||CHARS[id].elem===only22s).map(id=>{ const n=picked.indexOf(id); return cell22(id,n>=0?'on':'',(n>=0?`<i class="no">${n+1}</i>`:'')+(crystalOn.has(id)||shapeLv(id)?`<i class="cz">${crystalOn.has(id)?'晶':''}${shapeLv(id)?'塑'+shapeLv(id):''}</i>`:'')); }).join('')}</div></div>
+      <aside class="rt"><div class="sc" style="--e:${foeTone(P.foe)}"><span class="pf2"><span class="ar">${ORB22}${foeImg(P.foe)}</span><span class="nb"><b>${P.title}</b><small>${P.sub}</small></span></span></div>
+        <h3>隊伍 ${picked.length}／${TEAM_SIZE}<button id="soInfo">${picked.length?'點隊員移出':''}</button></h3><div class="ms">${Array.from({length:TEAM_SIZE},(_,i)=>mate22(picked[i],i,'Lv.'+(picked[i]?lvOf(picked[i]):''))).join('')}</div>
+        <button class="go22" id="soGo" ${picked.length?'':'disabled'}>${mode22==='maze'?'進入迷宮':'開戰'}</button></aside></div>`;
+    B.querySelector('.fl').scrollTop=top; return; }
+  B.innerHTML=`<div class="so"><div class="lf2">${P.row?`<nav class="r2n" data-r="row">${P.row.map(([v,n,on])=>`<button data-k="${v}" aria-pressed="${on}">${n}</button>`).join('')}</nav>`:''}<div class="ps ${P.cells.length>6?'five':''}">${P.cells.map(poster22).join('')}</div></div>
+    <aside class="slate" style="--e:${foeTone(P.foe)}"><span class="pf2"><span class="ar">${ORB22}${foeImg(P.foe)}</span><span class="tx2"><b>${P.title}</b><small>${P.sub}</small><span class="ls">${P.text.filter(Boolean).map(t=>`<p>${t}</p>`).join('')}</span><button class="go22" id="soNext" ${P.shut?'disabled':''}>選擇隊伍 ›</button></span></span></aside></div>`;
+}
+// 正在走迷宮
+function renderRun(B){
+  const C=mzCfg(), ev=maze.offer&&maze.offer[0].startsWith('ev:'), tally=(o,T)=>Object.entries(o||{}).map(([k,n])=>T[k].n+(n>1?` ×${n}`:''));
+  const door=(d,i)=>{ const foe=d.w&&foes22(d.w).pop(), tone=foe?foeTone(foe):d.k==='rest'?'#5f9a4c':'#dcae3e'; return `<button class="dr" data-door="${i}" style="--e:${tone}"><span class="pf2"><span class="ar">${ORB22}${foe?foeImg(foe):sym22(d.k==='rest'?'治療':'特殊')}</span><span class="tx2"><b>${MZ_DOOR[d.k][0]}</b><small>${d.w?d.w.length+' 波':'不戰鬥'}</small><span class="ls"><p>${d.k==='rest'?`不戰鬥，全隊回復 ${(C.spring||.4)*100}% 生命`:MZ_DOOR[d.k][1].replace('祝福','卡牌')}</p>${d.w?waves22(d.w).map(t=>`<p>${t}</p>`).join(''):''}</span></span></span></button>`; };
+  const gift=k=>{ const e=k.startsWith('ev:')&&MZ_EVENT[k.slice(3)], b=e||BLESS[k], n=e?0:maze.bless[k]||0; return `<button class="dr" data-gift="${k}" style="--e:${RANK22[b.r]}"><span class="pf2"><span class="ar">${ORB22}${sym22(e?'特殊':b.x?'群體':'增益')}</span><span class="tx2"><b>${b.n}</b><small>${e?'命運':['','星輝','月華','日耀'][b.r]+(b.x?'・機制':'')+(n?`・Lv.${n+1}`:'')}</small><span class="ls"><p>${b.t}</p></span></span></span></button>`; };
+  B.innerHTML=`<div class="so"><div class="lf2"><h3>${C.n}　第 ${maze.floor}／${C.top} 層</h3><p class="hint">${ev?'命運之門，選一項':maze.offer?'選一張卡牌':'選一扇門'}</p><div class="ds">${maze.offer?maze.offer.map(gift).join(''):maze.doors.map(door).join('')}</div></div>
+    <aside class="rt"><div class="trip"><b>這趟冒險</b><small>拿到星塵 ${maze.dust.toLocaleString()}</small><span class="ls"><p>${Object.keys(maze.bless).length?'卡牌　'+Object.entries(maze.bless).map(([k,n])=>`<span title="${BLESS[k].t}">${BLESS[k].n}${n>1?` ×${n}`:''}</span>`).join('、'):'還沒有卡牌'}</p>${Object.keys(maze.curse||{}).length?`<p>詛咒　${Object.entries(maze.curse).map(([k,n])=>`${CURSE[k].n}（${CURSE[k].t}）×${n}`).join('、')}</p>`:''}${C.ruleT?`<p>${C.ruleT}</p>`:''}</span><button id="soQuit">放棄這趟冒險</button></div>
+      <h3>隊伍 ${maze.team.length}／${TEAM_SIZE}</h3><div class="ms">${maze.team.map((id,i)=>mate22(id,i,`生命 ${Math.round(maze.hp[id]*100)}%`)).join('')}</div></aside></div>`;
+}
+$('soModes').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; mode22=b.dataset.m; try{ localStorage.setItem('w3022.mode',mode22); }catch(err){} if(mode22==='camp') campLast(); renderSortie(); };
+function campLast(){ CAMP.forEach((ch,c)=>ch.nodes.forEach((_,i)=>{ if(campOpen(c,i)) [chap22,node22]=[c,i]; })); }
+campLast();
+$('soBack').onclick=()=>{ if(step22s==='team'){ step22s='pick'; renderSortie(); } else showLobby(); };
+let sureQuit=0;
+$('soBody').onclick=e=>{ const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.k!=null){ const r=b.parentNode.dataset.r; if(r==='kind') only22s=b.dataset.k; else if(mode22==='stage') stage22=b.dataset.k; else{ chap22=+b.dataset.k; node22=0; CAMP[chap22].nodes.forEach((_,i)=>{ if(campOpen(chap22,i)) node22=i; }); } if(r==='kind') $('soBody').querySelector('.fl').scrollTop=0; return renderSortie(); }
+  if(b.dataset.v!=null){ const v=b.dataset.v; if(b.classList.contains('on')){ step22s='team'; return renderSortie(); }
+    if(mode22==='stage'){ grow.tier[stage22]=+v; growSave(); } else if(mode22==='camp') node22=+v; else if(mode22==='case') edSetCase(+v); else maze22=v; return renderSortie(); }
+  if(b.id==='soNext'){ step22s='team'; return renderSortie(); }
+  if(b.classList.contains('rc')){ const n=picked.indexOf(b.dataset.id); if(n>=0) picked.splice(n,1); else if(picked.length<TEAM_SIZE){ picked.push(b.dataset.id); preload22([b.dataset.id]); } else return toast(`最多 ${TEAM_SIZE} 位，先點隊員移出一位`); return renderSortie(); }
+  if(b.dataset.slot!=null){ if(!run22()){ picked.splice(+b.dataset.slot,1); renderSortie(); } return; }
+  if(b.dataset.door!=null){ const k=maze.doors[+b.dataset.door].k; if(mazeEnter(+b.dataset.door)) startBattle(); else{ if(k==='rest') toast(`全隊回復 ${(mzCfg().spring||.4)*100}% 生命`); renderSortie(); } return; }
+  if(b.dataset.gift){ mazeTake(b.dataset.gift); return renderSortie(); }
+  if(b.id==='soQuit'){ if(!sureQuit){ sureQuit=setTimeout(()=>{ sureQuit=0; if(b.isConnected) b.textContent='放棄這趟冒險'; },3000); b.textContent='確定放棄？再按一次'; return; } clearTimeout(sureQuit); sureQuit=0; maze=null; mazeSave(); return renderSortie(); }
+  if(b.id==='soGo'){ if(mode22==='maze'){ try{ localStorage.setItem('w3022.team',JSON.stringify(picked)); }catch(err){} mazeNew(maze22); step22s='pick'; return renderSortie(); }
+    if(mode22==='stage') setStage(stage22); else if(mode22==='camp') campSelect(chap22,node22); else{ edSetCase(edCase); setStage('endless'); } startBattle(); }
+};
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.body.classList.contains('mode-sortie')&&!document.querySelector('.modal.show')) $('soBack').click(); });

@@ -6,7 +6,7 @@ const T3={on:false,actors:new Map(),fx:[],hooks:[],shake:0,zoom:0,t:0,mode:'titl
 const CAMS={
   title: {pos:[0,1.9,8.4], look:[0,1.75,0], fov:38},
   select:{pos:[0,1.5,6.6], look:[0,1.35,0], fov:34},
-  battle:{pos:[-.3,3.4,11.2], look:[-.3,1.25,0], fov:40},
+  battle:{pos:[0,2.3,11.2], look:[0,1.45,0], fov:40},
 };
 // 近戰角色：攻擊時衝到敵人面前揮擊；其他角色原地施放
 const MELEE=new Set(['arthur','cain','marugu','marin','lody','tephe','sos','pearl','mors','limobai','knight','boss','slime','abyss']);
@@ -98,6 +98,13 @@ function bgFit(){
   t.offset.y=T3.bgOff=Math.max(0,Math.min(1-t.repeat.y,1-(.6-BG_Y/h)-t.repeat.y));
 }
 
+// 3022 的戰場：琥珀天空、碎裂的黑太陽和海面，由 title22.js 畫，當成場景背景
+function stageSky22(){
+  if(!T3.on) return; T3.bg='sky22'; const cv=Title22.backdrop(); if(!cv) return;
+  if(!T3.sky22){ const t=T3.sky22=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.minFilter=t.magFilter=THREE.LinearFilter; t.generateMipmaps=false; }
+  T3.sky22.needsUpdate=true; T3.bgTex=null; T3.scene.background=T3.sky22; T3.scenery.forEach(o=>o.visible=false); T3.glyph.visible=false; T3.scene.fog.color.set('#d9a640'); T3.scene.fog.density=.012; T3.motes.material.color.set('#fff4cf');
+}
+
 // ---------- 角色 ----------
 // spec：{uid,key,unit,face(1 面右/-1 面左),x,z,scale}
 function stageSetActors(specs){
@@ -170,6 +177,7 @@ function stageCam(mode){ T3.mode=mode; }
 
 function threeFrame(dt){
   const S=T3; S.t+=dt;
+  if(S.mode==='battle'&&S.bg==='sky22'&&(S.skyN=(S.skyN||0)+1)%2===0) stageSky22();
   // 鏡頭平滑移到目前模式的位置
   const C=CAMS[S.mode]||CAMS.battle, k=1-Math.exp(-dt*3);
   // focus＝專屬大招暫時移動鏡頭（charfx.js）
@@ -211,11 +219,11 @@ function threeFrame(dt){
     const dead=a.anim&&a.anim.dead, w=(a.rig?a.rig.aspect:.5)*a.scale*.55*(1-Math.min(.45,(a.lift||0)*.4));
     a.shadow.position.set(a.group.position.x,.012,a.group.position.z); a.shadow.scale.set(w,w*.32,1); a.shadow.material.opacity=dead?.15:.38;
     const u=a.unit, acting=u&&typeof state!=='undefined'&&state.acting===u, tgt=u&&!u.isAlly&&typeof curTarget==='function'&&S.mode==='battle'&&state.phase==='plan'&&curTarget()===u;
-    a.ring.visible=!dead&&(acting||tgt||S.mode==='battle');
+    const mark=S.mode==='battle'&&typeof B22!=='undefined'?B22.marks.get(a.uid)||0:0; a.ring.visible=!dead&&(S.mode==='battle'?mark>0:acting||tgt); if(a.ring.material.blending!==THREE.NormalBlending){ a.ring.material.blending=THREE.NormalBlending; a.ring.material.needsUpdate=true; }
     a.ring.position.set(a.group.position.x,.03,a.group.position.z);
     const rs=w*1.9*(acting?1.2+Math.sin(S.t*8)*.05:1); a.ring.scale.set(rs,rs*.4,1);
-    a.ring.material.color.set(tgt?'#ff5a4d':acting?(u.isAlly?CHARS[u.id].color:'#ff9b9b'):u&&!u.isAlly?'#a3306a':'#d9b46a');
-    a.ring.material.opacity=acting?1:tgt?.85+Math.sin(S.t*6)*.15:.35;
+    a.ring.material.color.set(mark?(mark===2?'#e27a26':'#fff4cf'):tgt?'#ff5a4d':acting?(u.isAlly?CHARS[u.id].color:'#ff9b9b'):u&&!u.isAlly?'#a3306a':'#d9b46a');
+    a.ring.material.opacity=mark?1:acting?1:tgt?.85+Math.sin(S.t*6)*.15:.35;
     if(a.anim) a.anim.hl=acting?.55+Math.sin(S.t*7)*.25:0;
     if(a.rig) a.rig.uni.uGlowCol.value.set(u&&u.isAlly?CHARS[u.id].color:'#ff6b6b');
   });

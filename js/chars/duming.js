@@ -2,8 +2,8 @@
 // 渡冥歌（2.9上半）暗系 男性・力場／輔助／增益
 // 輓歌：力場每階所需點數 -10（20／55／90），上限 100 不變；每升一階我方獲得波紋曲（攻擊 +15%，兩回合，重複取得延長，最多五回合）
 // 渡河：力場每溢出兩點轉一層電波魂（最多 50 層）：我方爆率 +2%、爆傷 +1%／層；溢出的爆率 1:1 轉大招傷害（最多 20%）
-// 冥界：我方兩回合暗助（大招不耗行動點）；自身疊 12 點反斗，力場退回一階時直接 +12 點並移除反斗；注入 8 點力場
-// 黑手：全體 攻擊×185% 魔法，力場 1／2／3 階倍率 +10／20／40%，電波魂 1:1 轉技能傷害；注入 8 點力場
+// 冥界：我方兩回合暗助（大招不佔行動格）；自身疊 12 點反斗，力場退回一階時直接 +12 點並移除反斗；注入 8 點力場
+// 黑手：全體 攻擊×225% 魔法，力場 1／2／3 階倍率 +20／40／80%，電波魂 1:1 轉技能傷害；注入 8 點力場
 // 渡鴉散聚離帶苦：三回合內不獲得大招點；每回合開始自動打出冥界＋黑手；力場三階倒數額外 +1 回合
 const dmRipple=()=>aliveAllies().forEach(a=>{
   const b=a.buffs.find(x=>x.key==='dmRipple');
@@ -38,12 +38,12 @@ CHARS.duming={ name:'渡冥歌', ver:'2.9上半', star:5, elem:'暗', gender:'�
     <path d="M8 74 q4 -6 8 0 q4 6 8 0" stroke="#a78bfa" stroke-width="1.1" fill="none"/><path d="M8 82 q4 -6 8 0 q4 6 8 0" stroke="#6d28d9" stroke-width="1.1" fill="none"/>`} };
 
 Object.assign(SKILLS,{
-  dmS1:{ name:'冥界', desc:()=>`我方進入兩回合「暗助」：大招不再消耗行動點。自身疊加 12 點反斗：力場退回一階時直接 +12 點並移除反斗。注入八點力場。`,
+  dmS1:{ name:'冥界', desc:()=>`我方進入兩回合「暗助」：大招不再佔行動格。自身疊加 12 點反斗：力場退回一階時直接 +12 點並移除反斗。注入八點力場。`,
     use(c){ addBuff(c,{key:'dmDark',name:'暗助',turns:2,good:true}); c.fandou=12; floatText(c,'暗助・反斗 12','info'); addField(8); } },
   dmS2:{ name:'黑手', attack:true, desc:()=>`全體 攻擊×185% 魔法傷害；力場一／二／三階時倍率 +10／20／40%；電波魂每層 +1% 技能傷害。注入八點力場。`,
-    use(c){ const m=1.85*(1+[0,.1,.2,.4][fieldStage()]), b=(state.dmSoul||0)*.01;
+    use(c){ const m=2.25*(1+[0,.2,.4,.8][fieldStage()]), b=(state.dmSoul||0)*.01;
       E().forEach(e=>dealDamage(c,e,m,{type:'magic',dmgBonus:b})); addField(8); } },
-  dmUlt:{ name:'渡鴉散聚離帶苦', desc:()=>`持續三回合：期間不再獲得大招點數；每回合開始自動打出 冥界＋黑手（不耗行動點、不給大招點）；力場三階倒數額外 +1 回合。`,
+  dmUlt:{ name:'渡鴉散聚離帶苦', desc:()=>`持續三回合：期間不再獲得大招點數；每回合開始自動打出 冥界＋黑手（不佔行動格、不給大招點）；力場三階倒數額外 +1 回合。`,
     use(c){ addBuff(c,{key:'dmUlt',name:'渡鴉',turns:4,good:true,dispellable:false});
       if(state.field.lock>0){ state.field.lock++; log(`🐦‍⬛ ${c.name} 力場倒數 +1 回合`); } else c.lockBonus=true;
       banner('渡冥歌・渡鴉散聚離帶苦',CHARS.duming.color,true); } },

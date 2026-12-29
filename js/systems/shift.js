@@ -25,4 +25,4 @@ function shiftTo(line){
 function shiftMove(a,d){
   if(!shiftOn()) return []; const l=state.line.slice(), i=l.indexOf(a.id), j=clamp(i-d,0,l.length-1); l.splice(i,1); l.splice(j,0,a.id); return shiftTo(l);
 }
-const shiftAP=()=>state.hnFrom&&state.turn>=state.hnFrom&&state.turn<=state.hnTo?1:0;   // 【絕對機率】行動點 +1
+const shiftAP=()=>state.hnFrom&&state.turn>=state.hnFrom&&state.turn<=state.hnTo?1:0;   // 【絕對機率】行動格 +1

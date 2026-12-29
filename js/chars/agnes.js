@@ -30,7 +30,7 @@ CHARS.agnes={ name:'伊格妮絲', ver:'3.7下半', star:5, elem:'火', gender:'
     front:`<rect x="78" y="66" width="14" height="18" rx="4" fill="#ffd9a0" stroke="#8a4b16"/><path d="M85 70 q5 6 0 11 q-5 -5 0 -11z" fill="#f97316"/><path d="M80 66 q5 -7 10 0" stroke="#8a4b16" fill="none"/>`} };
 
 Object.assign(SKILLS,{
-  agS1:{ name:'點燈', free:()=>!!egOn(), desc:()=>'注入 6 點餘暉。指定一名隊友（沒指定時給照鷺鷥）持燈兩回合：攻擊時染色 1 → 3 點，每放一次技能再注入 2 點餘暉。照鷺鷥在場時，每回合第一次施放不耗行動點。',
+  agS1:{ name:'點燈', free:()=>!!egOn(), desc:()=>'注入 6 點餘暉。指定一名隊友（沒指定時給照鷺鷥）持燈兩回合：攻擊時染色 1 → 3 點，每放一次技能再注入 2 點餘暉。照鷺鷥在場時，每回合第一次施放不佔行動格。',
     use(c){ addGlow(6,c); const u=state.allyPick||egOn()||aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
       addBuff(u,{key:'agLamp',name:'持燈',turns:2,good:true}); floatText(u,'持燈','info'); } },
   agS2:{ name:'照路', attack:true, desc:()=>'群體 攻擊×150% 魔法傷害。兩回合內，餘暉與光羽對牠們穿透 +30%、爆擊傷害 +40%。',

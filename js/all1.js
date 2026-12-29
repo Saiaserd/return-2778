@@ -1,7 +1,9 @@
 'use strict';
+// 2778 的存檔（apwar.*）第一次開 3022 時帶過來；走到一半的迷宮不帶
+try{ if(!localStorage.getItem('w3022.moved')){ ['growth','crystal','crystalAlt','shape','skins','camp','team','stage','sound','quest','mazeBest','mazeBests','beryl','enOff','enOrder','edCase'].forEach(k=>{ const v=localStorage.getItem('apwar.'+k); if(v!=null&&localStorage.getItem('w3022.'+k)==null) localStorage.setItem('w3022.'+k,v); }); localStorage.setItem('w3022.moved','1'); } }catch(e){}
 const HPK=0.1;   // 設計稿的「累積損失血量」門檻是以萬為單位；本作角色血量約 1000，門檻按 1/10 換算
 // ====================== 基本設定 ======================
-const TEAM_AP = 5, MAX_ACTIONS = 2, ULT_MAX = 4, TEAM_SIZE = 4;   // TEAM_SIZE＝隊伍上限，1 人以上就能出戰
+const TEAM_AP = 6, MAX_ACTIONS = 2, ULT_MAX = 4, TEAM_SIZE = 4;   // TEAM_SIZE＝隊伍上限，1 人以上就能出戰
 const rnd = (a,b)=>a+Math.random()*(b-a);
 const pick = arr => arr[Math.floor(Math.random()*arr.length)];
 const $ = id => document.getElementById(id);
@@ -30,7 +32,7 @@ function stat(u,k){
     case 'def': return Math.max(0,u.def*(1+mod(u,'defPct')+(u.permDef||0)+(u.isAlly?state.teamDef:0)));
     case 'critRate': return Math.min(1.5,rawCr(u));
     case 'critDmg': return u.critDmg+mod(u,'critDmg')+(u.permCritDmg||0)+furCr(u,'cd')+(u.semiCd||0)
-      +(u.isAlly?(state.teamCd||0)+belleGem()+dmSoul()*.01+ussiShare('cd')+hollowCrit(u)+(hasBuff(u,'lolJoy')?(u.lolCd||0):0)+(overflowOn(u)?Math.max(0,rawCr(u)-1):0):0);
+      +(u.isAlly?(state.teamCd||0)+belleGem()+dmSoul()*.01+ussiShare('cd')+hollowCrit(u)+(hasBuff(u,'lolJoy')?(u.lolCd||0):0)+(overflowOn(u)?1:hasBuff(u,'dsJoy')&&findAlly('disco')?findAlly('disco').night*.01:0)*Math.max(0,rawCr(u)-1):0);
   }
 }
 const hasBuff=(u,key)=>u.buffs.some(b=>b.key===key);
@@ -65,7 +67,7 @@ async function flush(){
   }
   Q.length=0; flushing=false; render();
 }
-// 特殊卡：手牌最左邊、不占行動點、按下立刻生效（角色檔 push {ok(),html(),use()}）
+// 特殊卡：手牌最左邊、不佔行動格、按下立刻生效（角色檔 push {ok(),html(),use()}）
 const SPECIAL_CARDS=[];
 function hook(name,...args){ aliveAllies().forEach(a=>{ const h=CHARS[a.id][name]; if(h) react(()=>{ if(a.alive) return h(a,...args); }); wpHook(name,a,args); }); }
 
@@ -100,10 +102,10 @@ function dealDamage(src,tgt,mult,opt={}){
     if(d.dmgMod) bonus+=d.dmgMod(src,tgt,opt);
   }
   if(typeof mazeDmg==='function') bonus+=mazeDmg(src,tgt,opt);   // 迷宮的卡牌／詛咒
-  if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src);   // 獨立乘區：萊諾【餘震】
+  if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src,opt,type);   // 獨立乘區：萊諾【餘震】
   if(!opt.flat) dmg*=Math.max(.1,1+bonus);   // flat：固定數值，不吃增傷
   if(!opt.trueDmg&&!opt.ignoreDef){
-    let pen=(opt.pen||0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
+    let pen=(opt.pen||0)+(d&&d.penMod?d.penMod(src,type):0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
     let def=stat(tgt,'def')*(1-Math.min(.9,pen));
     if(type==='phys'){ if(tgt.load) def*=1-.0075*tgt.load; def*=1-Math.min(.9,mod(tgt,'physDefDown')); }
     if(type==='magic') def*=1-Math.min(.9,mod(tgt,'magDefDown'));
@@ -144,7 +146,7 @@ function dealDamage(src,tgt,mult,opt={}){
 }
 function heal(src,tgt,amt){
   if(!tgt||!tgt.alive) return;
-  let crit=false; if(src.wmods) amt*=1+mod(src,'healPct')+(src.healUp||0);
+  let crit=false; if(src.wmods) amt*=1+mod(src,'healPct')+(src.healUp||0); if(hasBuff(tgt,'wfWound')) amt*=.4;   // 溫芙蕾那【重傷】：恢復減少 60%
   if(src.id==='baimo'){ amt*=1+.25*stat(src,'critRate'); if(Math.random()<stat(src,'critRate')){ amt*=1+stat(src,'critDmg')*.5; crit=true; } }
   amt=Math.round(amt); const before=tgt.hp; tgt.hp=Math.min(tgt.maxHp,tgt.hp+amt);
   if(src.stats) src.stats.healed=(src.stats.healed||0)+(tgt.hp-before);
@@ -163,7 +165,7 @@ function dispel(t,n){
 }
 // 子彈被消耗（強化／升級／美妙／追擊子彈都算）
 function bulletUsed(user){
-  if(user.id==='marugu'){ user.permCritRate=Math.min(.20,(user.permCritRate||0)+.02); }
+  if(user.id==='marugu'){ user.permCritRate=Math.min(.24,(user.permCritRate||0)+.03); }
   hook('onBulletUsed',user);
 }
 function chaseEvent(src){ hook('onChase',src); }
@@ -179,7 +181,6 @@ const SKILLS={};
 // ---------- 角色專用小函式 ----------
 function ussiRefine(c,ts){ if(!c.crystal) return; ts.forEach(t=>{ if(t&&t.alive) t.refine=(t.refine||0)+1; }); addUlt(c,1); floatText(c,'提煉 大招 +1','info'); }
 function consumeBullet(c){ if(c.bullets<=0) return false; c.bullets--; bulletUsed(c); return true; }
-const brokenBonus=t=>hasBuff(t,'broken')?.35:0;
 function towerEffect(c){
   log(`🗼 ${c.name}【象牙塔】全體回復`);
   aliveAllies().forEach(a=>heal(c,a,c.maxHp*.09));
@@ -284,17 +285,23 @@ function battleStart(){
 // ---------- 調節（水晶迪斯可／美智子） ----------
 function adjLevel(c,key){
   if(c.id==='michiko'&&c.crystal) return 1;   // 晶化美智子改用自己的調節一～七（js/chars/michiko.js）
-  let lv=1+(c.adj||0);
+  const d=dsSteps(c); let lv=1+(c.adj||0)+d;
   if(c.evoII) lv=3; else if(c.evoI&&key===c.skills[0]) lv=Math.max(lv,2);
-  return Math.min(3,lv);
+  return Math.min(d?4:3,lv);
 }
-const adjMult=lv=>lv>=3?1.3:lv===2?1.15:1;
+// 晶化水晶迪斯可給的調節：大招的只到這回合（dsAdj），不醉不歸的持續兩回合（dsLong）
+const dsSteps=c=>(c.dsAdj||0)+(c.dsLong||0);
+// 調節的倍率：一般每階 +0.15；晶化迪斯可給的每階 +0.25，不醉不歸給的再照黑夜能量放大
+function adjMult(lv,c){ let v=1+.15*(lv-1); const d=c?Math.min(lv-1,dsSteps(c)):0, j=d&&findAlly('disco'); if(d) v+=.1*d+(j?.25*Math.min(d,c.dsLong||0)*dsRicher(j):0); return v; }
 function adjUsed(c,lv,noSelf){
   if(lv<2) return;
-  const d=findAlly('disco'); if(d){ addUlt(d,lv-1); floatText(d,`大招點 +${lv-1}`,'info'); }
+  const d=findAlly('disco'); if(d){ const n=Math.min(2,lv-1); addUlt(d,n); floatText(d,`大招點 +${n}`,'info'); }
   if(!noSelf&&c.id==='michiko'&&!c.adjUltGot){ c.adjUltGot=true; addUlt(c,1); floatText(c,'大招點 +1','info'); }
 }
-const discoNight=c=>c.night>30?.35:c.night>20?.25:c.night>10?.15:0;
+// 黑夜能量在第幾檔：一般要「超過」10／20／30，晶化是「達到」10／20／30／40
+const dsTier=c=>c.crystal?Math.min(4,Math.floor(c.night/10)):Math.min(3,Math.max(0,Math.floor((c.night-1)/10)));
+const discoNight=c=>(c.crystal?[0,.2,.35,.5,.65]:[0,.15,.25,.35])[dsTier(c)];
+const dsRicher=c=>c.crystal?.25*dsTier(c):0;
 // ---------- 燃燒（泰普荷／珍珠） ----------
 const burnCap=()=>30+(typeof cocoOn==='function'&&cocoOn()?(cocoMates().length>=3?10:5):0);   // 可可妮特在場時燃燒上限提高
 function addBurn(e,n,src){
@@ -440,7 +447,7 @@ async function gsUlt(c){
 const crack=t=>{ if(t.alive) addBuff(t,{key:'crack',name:'裂痕',turns:2,good:false,mods:{magDefDown:.2}}); };
 function semiStore(c,k){ c.stored.push(k); c.light=Math.min(10,c.light+1); floatText(c,`儲存 ${k==='S1'?'距離':'尺標'}`,'info'); }
 function semiraFire(c,key,n,storedIndex){
-  const sk=key==='S1'?'smS1':'smS2', lv=adjLevel(c,sk), m=adjMult(lv); adjUsed(c,lv,true);
+  const sk=key==='S1'?'smS1':'smS2', lv=adjLevel(c,sk), m=adjMult(lv,c); adjUsed(c,lv,true);
   if(key==='S1') dealDamage(c,T(),1.55*(1+.1*n)*m,{type:'magic',storedIndex,storedSkill:key,critRateBonus:.2,label:`儲存・距離 +${n*10}%`});
   else twoTargets().forEach(t=>{ dealDamage(c,t,1.2*m,{type:'magic',storedIndex,storedSkill:key,label:'儲存・尺標'}); crack(t); });
 }
@@ -649,7 +656,7 @@ function limoChase(c,e){
 }
 function mibaiAtmo(c,n,quiet){
   const before=c.atmo; c.atmo+=n; if(!quiet) floatText(c,`氣氛 +${n}`,'info');
-  [10,20,30].forEach(th=>{ if(before<th&&c.atmo>=th) log(`🎨 ${c.name}【藝術氣氛】達到 ${th} 層：${th===10?'全體增傷 15%':th===20?'全體爆率 +35%':'每回合 +1 行動點、可連續行動三次'}`); });
+  [10,20,30].forEach(th=>{ if(before<th&&c.atmo>=th) log(`🎨 ${c.name}【藝術氣氛】達到 ${th} 層：${th===10?'全體增傷 15%':th===20?'全體爆率 +35%':'每回合 +1 行動格、可連續行動三次'}`); });
 }
 const kindle=c=>(c.kindle||0)+E().reduce((s,e)=>s+(e.burn||0),0);
 // 救援精神：攻擊時救護之心 N 層 → N 層曙光，每層全隊爆擊率 +7%（上限 49%，整場有效）
@@ -699,7 +706,7 @@ const SHAPES={
 const shapeSet=id=>{ const s=SHAPES[id]; return s&&s.flux&&crystalOn.has(id)?{...s.flux,isFlux:true}:s; };
 function shapeLv(id){ return Math.max(0,Math.min((SHAPES[id]?.levels.length||0), Number(shapeOn[id])||0)); }
 const stoneShapeOf=id=>shapeLv(id);   // 每個有 SHAPES 的角色都適用（battle.js 帶入 c.shape）
-try{ const s=JSON.parse(localStorage.getItem('apwar.shape')||'{}'); if(s&&typeof s==='object') Object.keys(s).forEach(k=>{ if(SHAPES[k]) shapeOn[k]=Math.max(0,Math.min(SHAPES[k].levels.length, Number(s[k])||0)); }); }catch(e){}
+try{ const s=JSON.parse(localStorage.getItem('w3022.shape')||'{}'); if(s&&typeof s==='object') Object.keys(s).forEach(k=>{ if(SHAPES[k]) shapeOn[k]=Math.max(0,Math.min(SHAPES[k].levels.length, Number(s[k])||0)); }); }catch(e){}
 const CRYSTALS={
   wenfu:{ name:'將過去如血吞下', ver:'2.5', lines:[
     `晶化一：天賦1 改寫——我方全體累積燒血量達 ${20000*HPK}／${50000*HPK}／${80000*HPK} 時，一杯之夢進入 I／II／III 階（設計稿為 20000／50000／80000，依本作血量換算；取代原本的品嚐）。`,
@@ -709,7 +716,7 @@ const CRYSTALS={
   baimo:{ name:'象牙塔之上', ver:'2.5', lines:[
     '晶化一：獲得餘暉系統——我方回合結束時，每一點餘暉打一次 攻擊×95%（2.6 修正）。',
     '晶化二：每消耗一顆象牙塔，當回合餘暉傷害 +5%（最多 20%）並轉換成一點餘暉；餘暉發射時再附加 白沫爆率×25% 的傷害。',
-    '晶化三：技能1 立即獲得兩點餘暉，並讓我方獲得餘暉協助：每名存活隊友提供餘暉穿透 10%。技能2 使本回合餘暉上限 +10，且每回合第一次施放不消耗行動點。',
+    '晶化三：技能1 立即獲得兩點餘暉，並讓我方獲得餘暉協助：每名存活隊友提供餘暉穿透 10%。技能2 使本回合餘暉上限 +10，且每回合第一次施放不佔行動格。',
     '晶化四：大招給敵人兩回合「餘暉均衡」：餘暉打到這些敵人時，複製 65% 傷害給其他也有餘暉均衡的敵人（2.6 修正）。' ] },
   marin:{ name:'不對稱攻擊', ver:'2.6', lines:[
     '晶化一：反應紀錄改為每次進入反擊疊一層決心，每層 +10% 反擊傷害（共 50%），由我方全體共享。',
@@ -724,13 +731,13 @@ const CRYSTALS={
   lody:{ name:'寸土不讓', ver:'3.8', lines:[
     '晶化一：蓄勢待發改為我方任何人被攻擊都疊層，每層 +2% 反擊傷害、+1% 防禦（上限 50 層）。',
     '晶化二：隊友反擊也會疊加復仇；每層復仇使我方全體免傷 +1%、反擊傷害 +3%（最多 20%／60%）。',
-    '晶化三：第二刀鋒倍率 95% → 140%，每回合第一次施放不耗行動點，每次反擊為血量最低的隊友回復 攻擊×40% 生命。敵人整回合沒有攻擊時，回合結束自動反擊一次。',
+    '晶化三：第二刀鋒倍率 95% → 140%，每回合第一次施放不佔行動格，每次反擊為血量最低的隊友回復 攻擊×40% 生命。敵人整回合沒有攻擊時，回合結束自動反擊一次。',
     '晶化四：大招倍率 350% → 500%，再現 3 → 5 次；隊友反擊時，洛第也會消耗一次再現跟著反擊。' ] },
   ussi:{ name:'穿梭之餘', ver:'2.7', lines:[
-    '晶化一：結構性文法數值翻倍（每層 8% 爆率、16% 爆傷）但只能疊五層，且由我方全體共享；疊滿五層時，我方全體釋放大招不佔行動點。',
+    '晶化一：結構性文法數值翻倍（每層 8% 爆率、16% 爆傷）但只能疊五層，且由我方全體共享；疊滿五層時，我方全體釋放大招不佔行動格。',
     '晶化二：我方全體可以額外儲存四點大招點數（最多 8 點），創作靈感的大招增傷改為我方全體共享。',
     '晶化三：技能與大招打中敵人時給予一層「提煉」，並獲得一點大招點數。',
-    '晶化四：開局釋放一次大招，且大招不佔行動點。' ] },
+    '晶化四：開局釋放一次大招，且大招不佔行動格。' ] },
   marugu:{ name:'決裁', ver:'2.7', lines:[
     '晶化一：每回合獲得兩顆強化子彈；落花槍法本身的爆傷加成改為 35%。',
     '晶化二：落花槍法改為三段彈夾，依裝填的強化子彈數（0／1／2 顆）倍率為 200／235／270%。',
@@ -757,7 +764,7 @@ const CRYSTALS={
     '晶化三：技能1 被回復的人攻擊 +12%；技能2 我方全體獲得 20% 免傷。',
     '晶化四：大招改為 柏琳娜生命值×20%＋反射條×30% 的魔法傷害（必定爆擊）。' ] },
   tephe:{ name:'戲劇性燃燒', ver:'1.7', lines:[
-    '晶化一：入場獲得 50 層薪火，自身變成薪火角色（我方每疊一層燃燒，泰普荷獲得一層薪火，上限 80，每多一名薪火角色 +20）。天賦1 強化——敵人燃燒達到 30 層進入「火熱」時，物理傷害 +35%，薪火效率 +25%。自身釋放大招不消耗行動點。',
+    '晶化一：入場獲得 50 層薪火，自身變成薪火角色（我方每疊一層燃燒，泰普荷獲得一層薪火，上限 80，每多一名薪火角色 +20）。天賦1 強化——敵人燃燒達到 30 層進入「火熱」時，物理傷害 +35%，薪火效率 +25%。自身釋放大招不佔行動格。',
     '晶化二：天賦2 改寫——泰普荷的薪火大於 30／50／70 時，我方全體攻擊 +15／25／35%，泰普荷自身再 +100／200／400 攻擊力。超過上限的薪火最多額外儲存 40 層，釋放大招後一口氣返回。',
     '晶化三：技能1 改為群體攻擊，給予 5 層燃燒（火熱時 10 層），打到的敵人物理防禦 -25%（兩回合）。技能2 再讓自身薪火效率 +10%（永久），超火焰期間我方爆率 +20%、爆傷 +35%。',
     '晶化四：大招改寫——立刻消耗一半薪火，造成 消耗薪火（最多 70）×35% 攻擊力的全體物理傷害，之後全體敵人 +10 層燃燒。' ] },
@@ -828,13 +835,13 @@ function shiftTo(line){
 function shiftMove(a,d){
   if(!shiftOn()) return []; const l=state.line.slice(), i=l.indexOf(a.id), j=clamp(i-d,0,l.length-1); l.splice(i,1); l.splice(j,0,a.id); return shiftTo(l);
 }
-const shiftAP=()=>state.hnFrom&&state.turn>=state.hnFrom&&state.turn<=state.hnTo?1:0;   // 【絕對機率】行動點 +1
+const shiftAP=()=>state.hnFrom&&state.turn>=state.hnFrom&&state.turn<=state.hnTo?1:0;   // 【絕對機率】行動格 +1
 
 ;
 'use strict';
 // ====================== 能量與能量卡（2.9 芬妮起，全隊共用） ======================
 // state.en：全隊共用的能量；enPlayed／enUsed：本回合打出／使用的點數
-// 每名能量角色（CHARS[id].energyCard）每回合提供兩張 1～4 點能量卡，放進全隊共用的牌區：打出花 1 行動點，不算任何角色的技能次數
+// 每名能量角色（CHARS[id].energyCard）每回合提供兩張 1～4 點能量卡，放進全隊共用的牌區：打出花 1 行動格，不算任何角色的技能次數
 const enChars=()=>aliveAllies().filter(a=>CHARS[a.id].energyCard||a.energyCard);   // a.energyCard：晶化後才變成能量角色（美智子）
 const fnEnergyChars=()=>Math.max(1,enChars().length);   // 「能量卡角色」人數
 const fnCardVal=c=>1+Math.floor(Math.random()*4)+(hasBuff(c,'fnSync')?1:0);   // 1～4 點；協調中 +1
@@ -851,7 +858,6 @@ function enDeal(){
   log(`💧 全隊能量卡：${cs.map(c=>c.cards.join('、')).join('、')} 點`);
 }
 function enPlay(c,i){
-  if(c.cardUsed[i]) return;
   const v=c.cards[i]; c.cardUsed[i]=true; state.en+=v; state.enPlayed+=v;
   floatText(c,`能量 +${v}`,'info'); log(`💧 打出 ${v} 點能量卡（全隊能量 ${state.en}）`); hook('onEnergyGain',c,v);
 }
@@ -859,10 +865,10 @@ function enPlay(c,i){
 function fnSpend(c,n){ state.en-=n; state.enUsed+=n; state.enUsedAll=(state.enUsedAll||0)+n; enChars().forEach(a=>addUlt(a,n)); hook('onEnergySpend',c,n); }
 // ---------- 能量技能序列 ----------
 // 能量角色的技能不進手牌，改為部署到序列：最少「能量卡角色數」張、最多「能量卡角色數×2」張，同一張不能重複部署
-// 順序存 enOrder（apwar.enOrder），沒部署的存 enOff（apwar.enOff）
-// 本回合最後一張能量卡打出後（沒排能量卡則在行動開始時）由左到右自動施放，放到最右邊還有能量就回到最左邊，直到能量不夠任何一張
+// 順序存 enOrder（w3022.enOrder），沒部署的存 enOff（w3022.enOff）
+// 每打出一張能量卡就（回合結束前也會再跑一次）由左到右自動施放，放到最右邊還有能量就回到最左邊，直到能量不夠任何一張
 const enLoad=k=>{ try{ return JSON.parse(localStorage.getItem(k))||[]; }catch(e){ return []; } };
-let enOrder=enLoad('apwar.enOrder'), enOff=enLoad('apwar.enOff');
+let enOrder=enLoad('w3022.enOrder'), enOff=enLoad('w3022.enOff');
 const enMin=()=>enChars().length;
 function enLists(){   // on：已部署（依順序），off：未部署
   const at=k=>{ const i=enOrder.indexOf(k); return i<0?99:i; };
@@ -879,7 +885,7 @@ function enPlace(key,to){
   if(to<0){ if(on.length<enMin()){ toast(`最少要部署 ${enMin()} 張能量技能`); return renderEnSeq(); } off.push(key); }
   else on.splice(to,0,key);
   const ks=[...on,...off]; enOrder=[...ks,...enOrder.filter(k=>!ks.includes(k))]; enOff=[...off,...enOff.filter(k=>!ks.includes(k))];
-  try{ localStorage.setItem('apwar.enOrder',JSON.stringify(enOrder)); localStorage.setItem('apwar.enOff',JSON.stringify(enOff)); }catch(e){}
+  try{ localStorage.setItem('w3022.enOrder',JSON.stringify(enOrder)); localStorage.setItem('w3022.enOff',JSON.stringify(enOff)); }catch(e){}
   fixPlan(); render();
 }
 // 從第 i 格往右找下一張付得起的（會繞回最左邊）；沒有則 -1
@@ -908,8 +914,8 @@ const enProj=()=>({e:state.en||0,all:[]});
 function enProjInit(a,s,en){ s.en=en; en.all.push(s); s.fnCard=[...a.cardUsed]; s.enOnce=Object.keys(a.enOnce||{}).filter(k=>a.enOnce[k]===state.turn); }   // enOnce：「一卡」每回合只放一次
 const enCost=n=>({ energy:n, noUlt:true, proj:s=>{ s.en.e-=n; s.en.all.forEach(x=>x.ult+=n); }, canUse:()=>state.en>=n });
 const fnCardSkill=i=>({ cardIdx:i, noUlt:true, noAct:true, attack:false,
-  desc:c=>`全隊共用的能量卡：花 1 行動點打出，全隊獲得 ${c?c.cards[i]:'1～4'} 點能量，不算任何角色的技能次數。${findAlly('fanny')?'芬妮在場：偶數點我方全體攻擊 +25%（一回合），奇數點芬妮爆傷 +40%。':''}`,
-  planOk:(c,s)=>!s.fnCard[i], proj:(s,p)=>{ s.fnCard[i]=true; s.en.e+=p.c.cards[i]; },
+  desc:c=>`全隊共用的能量卡：花 1 點打出，打完留在手上，全隊獲得 ${c?c.cards[i]:'1～4'} 點能量，不算任何角色的技能次數。${findAlly('fanny')?'芬妮在場：偶數點我方全體攻擊 +25%（一回合），奇數點芬妮爆傷 +40%。':''}`,
+  proj:(s,p)=>{ s.fnCard[i]=true; s.en.e+=p.c.cards[i]; },
   use(c){ enPlay(c,i); } });
 // 能量卡的名稱顯示點數（getter 要在 assign 之後定義）
 const fnCardNames=(key,id,n=2)=>[...Array(n).keys()].forEach(i=>Object.defineProperty(SKILLS[key+i],'name',{get(){ const f=allies.find(a=>a.id===id); return f?`能量卡 ${f.cards[i]} 點`:'能量卡'; }}));
@@ -922,19 +928,11 @@ CHARS.marugu={ name:'馬爾古', ver:'1.0上半', star:5, elem:'水', gender:'�
   hp:1050, atk:120, def:60, cr:.15, cd:.6,
   passives:[
     ['上膛','每回合固定獲得一顆強化子彈。強化子彈會強化技能1落花槍法，爆擊傷害 +40%。每次消耗任何子彈轉換 2% 爆率（整場永久，上限 20%）。'],
-    ['先發制人','每回合開始自動施放一次落花槍法（不耗行動點、不給大招點、不享技能本身 +15% 爆傷），會消耗強化子彈，並驅散目標最多 2 層增益。優先打增益最多的敵人。'] ],
-  init:c=>{ c.bullets=0; },
-  res:c=>`${'<span class="bullet"></span>'.repeat(c.bullets)}<span style="margin-left:auto">爆+${Math.round((c.permCritRate||0)*100)}%</span>`,
-  turnStart(c){
-    if(c.crystal){ c.bullets+=2; c.loaded=2; floatText(c,'子彈 +2・裝填 2','info'); return; }
-    c.bullets++; floatText(c,'子彈 +1','info');
-    const es=E(); if(!es.length) return;
-    const best=es.reduce((a,b)=>b.buffs.filter(x=>x.good).length>a.buffs.filter(x=>x.good).length?b:a,T());
-    log(`⚡ ${c.name}【先發制人】自動開槍 → ${best.name}`); anim(c,'lunge'); banner('馬爾古・先發制人',CHARS.marugu.color);
-    dispel(best,2);
-    const enh=consumeBullet(c);
-    dealDamage(c,best,2.0,{critDmgBonus:enh?.40:0,dmgBonus:brokenBonus(best),label:'先發制人'+(enh?'・強化':'')});
-  },
+    ['先發制人','每回合開始自動施放一次落花槍法（不佔行動格、不給大招點、不享技能本身 +15% 爆傷），會消耗強化子彈，並驅散目標最多 2 層增益。優先打增益最多的敵人。'] ],
+  init:c=>{ c.bullets=0; c.lucky=0; c.loaded=0; },
+  res:c=>`強化子彈 ${c.bullets}${c.loaded?`（已裝填 ${c.loaded}）`:''}・幸運子彈 ${c.lucky}・槍術 ${Math.round((c.permCritRate||0)/.03)}/8`,
+  // 每回合：強化子彈 +1（晶化 +2，另外自動裝填 2）、幸運子彈 +1
+  turnStart(c){ const n=c.crystal?2:1; c.bullets+=n; c.loaded=c.crystal?2:0; c.lucky++; floatText(c,`強化子彈 +${n}・幸運子彈 +1`,'info'); },
   skills:['mS1','mS2'], ult:'mUlt',
   look:{hair:['#8ae6ff','#1d6fb8'],eye:'#0b4f8a',outfit:'#eaf6ff',trim:'#1d6fb8',accent:'#38bdf8',
     front:`<path d="M65 29 q3.5 4.5 0 8 q-3.5 -3.5 0 -8z" fill="#a5f3fc" stroke="#0ea5e9" stroke-width=".6"/>
@@ -942,17 +940,20 @@ CHARS.marugu={ name:'馬爾古', ver:'1.0上半', star:5, elem:'水', gender:'�
     <path d="M81.5 4 L88 24 L75 24Z" fill="#e2e8f0" stroke="#94a3b8"/><rect x="74.5" y="56" width="14" height="8" rx="2" fill="#1d6fb8"/>
     <rect x="77" y="66" width="9" height="4" rx="1" fill="#38bdf8"/></g>`} };
 
+const mgAim=c=>hasBuff(c,'mgAim')?1.25:1;   // 準心：落花槍法倍率 ×1.25
 Object.assign(SKILLS,{
-  mS1:{ name:'落花槍法', attack:true, desc:c=>`單體 攻擊×200% 物理傷害，本次爆傷 +15% 並消耗一顆強化子彈（爆傷再 +40%）。對破碎目標傷害 +35%。${c&&c.bullets===0?'<br>⚠ 目前沒有強化子彈':''}`,
+  mS1:{ name:'落花槍法', attack:true, desc:()=>'',
     use(c){ const t=T();
-      if(c.crystal){ let k=0; while(k<2&&(c.loaded>0||c.bullets>0)){ if(c.loaded>0){ c.loaded--; bulletUsed(c); } else consumeBullet(c); k++; } c.loaded=0;
-        dealDamage(c,t,[2.0,2.35,2.70][k],{critDmgBonus:.35+(k?.40:0),dmgBonus:brokenBonus(t),label:`彈夾 ${k} 發`}); return; }
-      const enh=consumeBullet(c); dealDamage(c,t,2.0,{critDmgBonus:.15+(enh?.40:0),dmgBonus:brokenBonus(t),label:enh?'強化子彈':''}); } },
-  mS2:{ name:'補給資源', desc:()=>`獲得兩顆強化子彈，自身爆率 +15%、防禦 +15%，持續兩回合。`,
-    use(c){ c.bullets+=2; addBuff(c,{key:'supply',name:'補給',turns:2,good:true,mods:{critRate:.15,defPct:.15}}); floatText(c,'子彈 +2','info'); } },
-  mUlt:{ name:'月色一槍', attack:true, desc:()=>`單體 攻擊×550% 物理傷害，給予敵人兩回合「破碎」：受到落花槍法傷害 +35%。`,
-    use(c){ const t=T(); dealDamage(c,t,c.crystal?7.0:5.5,{ult:true,label:'大招'}); addBuff(t,{key:'broken',name:'破碎',turns:2,good:false}); } },
+      if(c.crystal){ let k=0; while(k<2&&c.loaded+c.bullets>0){ if(c.loaded>0){ c.loaded--; bulletUsed(c); } else consumeBullet(c); k++; } c.loaded=0;
+        dealDamage(c,t,[2.0,2.35,2.70][k]*mgAim(c),{critDmgBonus:.35+(k?.3:0),label:`彈夾 ${k} 發`}); return; }
+      const enh=consumeBullet(c); dealDamage(c,t,2.0*mgAim(c),{critDmgBonus:.15+(enh?.3:0),label:enh?'強化子彈':''}); } },
+  mS2:{ name:'補給資源', desc:()=>'',
+    use(c){ c.bullets+=2; addBuff(c,{key:'supply',name:'補給',turns:2,good:true,mods:{critRate:.15,defPct:.15}}); floatText(c,'強化子彈 +2','info'); } },
+  mUlt:{ name:'月色一槍', attack:true, desc:()=>'',
+    use(c){ dealDamage(c,T(),c.crystal?7.0:5.5,{ult:true,label:'大招'}); addBuff(c,{key:'mgAim',name:'準心',turns:2,good:true}); } },
 });
+// 幸運子彈：這張技能不花點數、不佔行動格、不算出手次數；用掉時自身攻擊 +10%（一回合，不疊加）
+function mgLucky(c){ c.lucky--; bulletUsed(c); addBuff(c,{key:'mgLuck',name:'幸運子彈',turns:1,good:true,mods:{atkPct:.1}}); }
 
 ;
 'use strict';
@@ -960,8 +961,8 @@ Object.assign(SKILLS,{
 // 塑造「第一夜的酒」／晶化時變成流變「酒已成血」（文字在 js/systems/crystal.js 的 SHAPES.wenfu；c.shape 0～5）
 const wfS=(c,n)=>!c.crystal&&(c.shape||0)>=n;    // 塑造（未晶化）
 const wfF=(c,n)=>!!c.crystal&&(c.shape||0)>=n;   // 流變（晶化）
-const wfTasteMax=c=>wfS(c,1)||wfF(c,4)?12:7;
-const wfSkill=c=>((c.shape||0)>=2?2.8:1.85)+(wfF(c,2)?[0,.2,.4,.6][wfStage(c)]:0);   // 技能1、2 倍率
+const wfTasteMax=()=>12;
+const wfSkill=(c,base)=>((c.shape||0)>=2?2.8:base)+(wfF(c,2)?[0,.2,.4,.6][wfStage(c)]:0);   // 技能1、2 倍率
 const wfPen=c=>.15+(wfS(c,3)&&c.hp<c.maxHp*.5?.2:0);
 function wfTaste(c){ c.taste=Math.min(wfTasteMax(c),c.taste+1); c.permDmg=c.taste*(c.crystal?.04:wfS(c,1)?.08:.05); if(!c.crystal) c.permDef=c.taste*.05; }
 CHARS.wenfu={ name:'溫芙蕾那', ver:'1.0下半', star:5, elem:'土', gender:'女性', tags:'燒血/輸出/範圍', color:'#d9a066',
@@ -972,6 +973,7 @@ CHARS.wenfu={ name:'溫芙蕾那', ver:'1.0下半', star:5, elem:'土', gender:'
   init:c=>{ c.maxHp=Math.round(c.maxHp*(c.crystal?1.5:1.2)); c.hp=c.crystal?Math.round(c.maxHp/2):c.maxHp; c.taste=0; c.wfSt=0; c.wfTasteUlt=0; },
   res:c=>c.crystal?`一杯之夢 ${['0','I','II','III'][wfStage(c)]} 階・全隊燒血 ${Math.round(state.burnTotal||0)}/${wfNeed(c)[Math.min(2,wfStage(c))]}${wfF(c,4)?`・品嚐 ${c.taste}/12`:''}`:`品嚐 ${c.taste}/${wfTasteMax(c)}`,
   turnStart(c){ c.wfUltGot=false; c.wfTasteUlt=0; wenfuCrys(c); },
+  onCast(self,src,sk){ if(src===self&&sk.attack&&!self.crystal) wfTaste(self); },   // 出手攻擊一次也疊一層，打幾個人都一樣
   onTeamHpLoss(self){ wenfuCrys(self); },
   onHpLoss(c,byEnemy){
     if(c.crystal){
@@ -991,11 +993,11 @@ CHARS.wenfu={ name:'溫芙蕾那', ver:'1.0下半', star:5, elem:'土', gender:'
 
 Object.assign(SKILLS,{
   wS1:{ name:'血紅水', attack:true, desc:()=>`失去當前 10% 生命，單體 攻擊×185% 物理傷害，本次穿透 +15%。`,
-    use(c){ burnHp(c,c.crystal?.2:.1); dealDamage(c,T(),wfSkill(c),{pen:wfPen(c)}); } },
+    use(c){ burnHp(c,c.crystal?.2:.1); const t=T(); dealDamage(c,t,wfSkill(c,2.25),{pen:wfPen(c)}); addBuff(t,{key:'wfWound',name:'重傷',turns:2,good:false}); } },
   wS2:{ name:'水化箭', attack:true, desc:()=>`失去當前 10% 生命，對兩名敵人 攻擊×185% 物理傷害，本次穿透 +15%。`,
-    use(c){ burnHp(c,c.crystal?.2:.1); twoTargets().forEach(t=>dealDamage(c,t,wfSkill(c),{pen:wfPen(c)})); } },
+    use(c){ burnHp(c,c.crystal?.2:.1); twoTargets().forEach(t=>dealDamage(c,t,wfSkill(c,1.95),{pen:wfPen(c)})); } },
   wUlt:{ name:'月色下的歌', attack:true, desc:()=>`全體 攻擊×415% 物理傷害，穿透 +15%，恢復最大生命值 60%。`,
-    use(c){ const m=c.crystal?4.15*(1+(wfF(c,5)?[0,1,2,4]:[0,.75,1.5,3])[wfStage(c)]):wfS(c,5)?6.5:4.15; /* 晶化二：大招倍率 +75／150／300%（流變五 +100／200／400%） */ const pen=wfPen(c), cdb=wfS(c,5)&&c.taste>=wfTasteMax(c)?.5:0; E().forEach(e=>dealDamage(c,e,m,{pen,critDmgBonus:cdb,ult:true,label:'大招'})); heal(c,c,c.maxHp*.6); } },
+    use(c){ const m=c.crystal?4.25*(1+(wfF(c,5)?[0,1,2,4]:[0,.75,1.5,3])[wfStage(c)]):wfS(c,5)?6.5:4.25; /* 晶化二：大招倍率 +75／150／300%（流變五 +100／200／400%） */ const pen=wfPen(c), cdb=wfS(c,5)&&c.taste>=wfTasteMax(c)?.5:0; E().forEach(e=>dealDamage(c,e,m,{pen,critDmgBonus:cdb,ult:true,label:'大招'})); heal(c,c,c.maxHp*.6); } },
 });
 
 ;
@@ -1399,7 +1401,7 @@ CHARS.lody={ name:'洛第', ver:'1.5下半', star:5, elem:'土', gender:'男性'
     <rect x="77" y="96" width="14" height="3.5" fill="#a16207"/><rect x="11" y="96" width="14" height="3.5" fill="#a16207"/>`} };
 
 Object.assign(SKILLS,{
-  loS1:{ name:'第二刀鋒', free:c=>!!(c&&c.crystal), desc:c=>`${c&&c.crystal?'（每回合第一次施放不耗行動點）':''}進入三回合反制狀態：我方被攻擊時，群體反擊 攻擊×(${c&&c.crystal?140:95}% + 復仇×2%) 魔法傷害；每次反擊 +1 層憤怒（攻擊 +3%，上限 5 層）。${c&&c.crystal?'每次反擊為血量最低的隊友回復 攻擊×40%。':''}`,
+  loS1:{ name:'第二刀鋒', free:c=>!!(c&&c.crystal), desc:c=>`${c&&c.crystal?'（每回合第一次施放不佔行動格）':''}進入三回合反制狀態：我方被攻擊時，群體反擊 攻擊×(${c&&c.crystal?140:95}% + 復仇×2%) 魔法傷害；每次反擊 +1 層憤怒（攻擊 +3%，上限 5 層）。${c&&c.crystal?'每次反擊為血量最低的隊友回復 攻擊×40%。':''}`,
     use(c){ addBuff(c,{key:'lodyStance',name:'反制',turns:3,good:true,dispellable:false}); } },
   loS2:{ name:'一斬', attack:true, desc:c=>`全隊獲得 攻擊×(復仇×8%) 護盾，並群體 攻擊×135% 魔法傷害（視為反擊）。${c?`（目前護盾 ${Math.round(stat(c,'atk')*c.rev*.08)}）`:''}`,
     use(c){ const s=stat(c,'atk')*c.rev*.08; aliveAllies().forEach(a=>giveShield(a,s));
@@ -1431,10 +1433,10 @@ const blCrit=c=>c.crystal?.6*Math.min(1,(c.prism||0)/blCap(c)):0;   // 晶化二
 function blRec(c,n){ if(!c.crystal||n<=0) return; c.prism=Math.min(blCap(c),(c.prism||0)+Math.round(n)); blSync(c); }
 function blSync(c){ const v=blCrit(c); aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='blPrism'); if(b) b.mods={critRate:v,critDmg:v}; else addBuff(a,{key:'blPrism',name:'虹稜鏡',turns:9999,good:true,dispellable:false,mods:{critRate:v,critDmg:v}}); }); }
 Object.assign(SKILLS,{
-  blS1:{ name:'辨別自我', free:true, desc:()=>`選擇一名隊友或自身（自動選血量比例最低者）恢復 柏琳娜生命值×50%。本回合首次施放「辨別自我／調劑」不消耗行動點，仍獲得一點大招點（兩技能共用一次）。`,
+  blS1:{ name:'辨別自我', free:true, desc:()=>`選擇一名隊友或自身（自動選血量比例最低者）恢復 柏琳娜生命值×50%。本回合首次施放「辨別自我／調劑」不佔行動格，仍獲得一點大招點（兩技能共用一次）。`,
     use(c){ const t=aliveAllies().sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0]; heal(c,t,c.maxHp*.5);
       if(c.crystal){ addBuff(t,{key:'blAtk',name:'辨別',turns:9999,good:true,mods:{atkPct:.12}}); log(`　${t.name} 攻擊 +12%（晶化三）`); } } },
-  blS2:{ name:'調劑', free:true, desc:()=>`清除我方全體各一層減益。本回合首次施放「辨別自我／調劑」不消耗行動點，仍獲得一點大招點（兩技能共用一次）。`,
+  blS2:{ name:'調劑', free:true, desc:()=>`清除我方全體各一層減益。本回合首次施放「辨別自我／調劑」不佔行動格，仍獲得一點大招點（兩技能共用一次）。`,
     use(c){ aliveAllies().forEach(a=>{ const i=a.buffs.map(b=>!b.good).lastIndexOf(true); if(i>=0){ const b=a.buffs.splice(i,1)[0]; floatText(a,'清除 '+b.name,'info'); } });
       if(c.crystal){ teamBuff({key:'blDr',name:'調劑',turns:9999,good:true,mods:{dr:.2}}); log('　我方全體免傷 +20%（晶化三）'); } } },
   blUlt:{ name:'三稜鏡的背後', attack:true, desc:c=>c&&c.crystal?`對單體造成 柏琳娜生命值×20%＋反射條×30% 魔法傷害，本次攻擊必定爆擊。`:`對單體造成 柏琳娜生命值×15% 魔法傷害，本次攻擊必定爆擊。`,
@@ -1502,7 +1504,7 @@ Object.assign(SKILLS,{
   tpS2:{ name:'一杯之舞', desc:()=>`全隊獲得三回合「超火焰」：攻擊敵人時賦予 3 層燃燒（每人每回合只能觸發一次）。`,
     use(c){ teamBuff({key:'superFlame',name:'超火焰',turns:3,good:true,mods:c.crystal?{critRate:.2,critDmg:.35}:undefined});
       if(c.crystal){ if(!c.effUp){ c.effUp=.1; log(`　${c.name} 薪火效率 +10%`); } log('　超火焰期間我方爆率 +20%、爆傷 +35%（晶化三）'); } } },
-  tpUlt:{ name:'黑夜的光明', attack:true, desc:c=>c&&c.crystal?`（不耗行動點）立刻消耗一半薪火，對敵方全體造成 消耗薪火（最多 70）×35% 攻擊力物理傷害，之後全體敵人 +10 層燃燒；溢出儲存的薪火一口氣返回。`:`對敵方全體造成 燃燒層數×15% 攻擊力物理傷害；之後全體敵人 +5 層燃燒，主目標再 +5 層；接下來三回合敵人每回合開始 +2 層燃燒。`,
+  tpUlt:{ name:'黑夜的光明', attack:true, desc:c=>c&&c.crystal?`（不佔行動格）立刻消耗一半薪火，對敵方全體造成 消耗薪火（最多 70）×35% 攻擊力物理傷害，之後全體敵人 +10 層燃燒；溢出儲存的薪火一口氣返回。`:`對敵方全體造成 燃燒層數×15% 攻擊力物理傷害；之後全體敵人 +5 層燃燒，主目標再 +5 層；接下來三回合敵人每回合開始 +2 層燃燒。`,
     use(c){ const t=T();
       if(c.crystal){ const n=Math.floor(c.fire/2), k=Math.min(70,n), atk=stat(c,'atk'); c.fire-=n;   // 傷害用消耗薪火前的攻擊力
         tpSync(c); log(`🔥 ${c.name} 消耗 ${n} 層薪火（倍率 ${k*35}%）`);
@@ -1657,7 +1659,7 @@ Object.assign(SKILLS,{
     desc:()=>`自身獲得三層視野和一點大招能量：技能傷害 +35%，每次攻擊後 -1 層。`,
     use(c){ c.soVision+=3; addUlt(c,1); floatText(c,'視野 +3・大招 +1','info'); log(`${c.name} 獲得三層視野（目前 ${c.soVision}）`); soVein(c); } },
   soUlt:{ name:'一拳定音', attack:true, keepUlt:true, noRecast:c=>soHeat(c),
-    desc:c=>`單體 攻擊×500% 魔法傷害，自身進入四回合「熱烈」：魔法傷害 +25%、每回合首次技能不消耗行動點、可以行動三次；期間大招點數鎖定不被消耗（也不能再放大招），熱烈結束時清空。放完時依脈絡擴充大招點數格，持續三回合。${c?`（目前脈絡 ${c.vein}）`:''}`,
+    desc:c=>`單體 攻擊×500% 魔法傷害，自身進入四回合「熱烈」：魔法傷害 +25%、每回合首次技能不佔行動格、可以行動三次；期間大招點數鎖定不被消耗（也不能再放大招），熱烈結束時清空。放完時依脈絡擴充大招點數格，持續三回合。${c?`（目前脈絡 ${c.vein}）`:''}`,
     use(c){
       dealDamage(c,T(),5,{type:'magic',ult:true,label:'大招'});
       addBuff(c,{key:'soHeat',name:'熱烈',turns:4,good:true,dispellable:false}); c.heatOn=true;
@@ -1721,25 +1723,41 @@ Object.assign(SKILLS,{
 ;
 'use strict';
 // 水晶迪斯可（2.0上半）
+const DS_MAX=100, dsUltTune=(c,lv)=>1+(adjMult(lv,c)-1)*.5, ADJ_NAME=['','一','二','三','四'];
 CHARS.disco={ name:'水晶迪斯可', ver:'2.0上半', star:5, elem:'光', gender:'女性', tags:'輔助/調節/增益', color:'#e879f9',
   hp:1000, atk:110, def:55, cr:.15, cd:.55,
   passives:[
     ['能量獲取','我方所有技能被賦予「調節」：調節一＝原倍率、調節二＝倍率 ×1.15、調節三＝倍率 ×1.3（調節只持續一回合）。我方以調節二／三施放技能時，迪斯可獲得 1／2 點大招點。'],
     ['夜光迪斯可','黑夜能量超過 10／20／30 時，我方技能與追擊傷害 +15／25／35%。'] ],
-  init:c=>{ c.night=0; c.nightT=0; },
-  res:c=>`黑夜 ${c.night}${c.nightT?`（剩 ${c.nightT} 回）`:''}・增傷 ${pct(discoNight(c))}`,
+  init:c=>{ c.night=0; c.nightT=0; c.dance=0; c.torn=0; c.slip=false; },
+  res:c=>{ const lv=adjLevel(c,'dsUlt'); return `黑夜能量 ${c.night}/${DS_MAX}・技能與追擊 +${pct(discoNight(c))}`+(c.crystal?`・舞蹈 ${c.dance}・大招倍率 ${500+c.torn*25}%・大招調節 ×${dsUltTune(c,lv).toFixed(2)}`:''); },
+  turnStart(c){ c.slip=true; },
+  // 晶化：舞蹈每層 +0.2% 魔法穿透、+0.2% 魔法獨立創傷；自己的調節也作用在大招（效果一半）
+  penMod:(c,type)=>c.crystal&&type==='magic'?Math.min(.9,c.dance*.002):0,
+  dmgMul(c,opt,type){ if(!c.crystal||type!=='magic') return 1; let m=1+c.dance*.002; if(opt.ult){ const lv=adjLevel(c,'dsUlt'); m*=(1+.05*lv)*dsUltTune(c,lv); } return m; },
+  dmgMod:(c,t,opt)=>c.crystal&&opt.ult&&adjLevel(c,'dsUlt')>=2?.25:0,
   skills:['dsS1','dsS2'], ult:'dsUlt',
   look:{hair:['#f5d0fe','#a21caf'],eye:'#c026d3',outfit:'#1e1b4b',trim:'#e879f9',accent:'#fde047',
     front:`<circle cx="84" cy="30" r="9" fill="#cbd5e1" stroke="#64748b"/><path d="M75 30 h18 M84 21 v18 M78 24 l12 12 M90 24 l-12 12" stroke="#f0abfc" stroke-width=".7"/>
     <path d="M84 21 V8" stroke="#94a3b8"/>`} };
 
 Object.assign(SKILLS,{
-  dsS1:{ name:'與我同行', desc:()=>`我方全體爆率 +25%；自身獲得 7 層黑夜能量（持續三回合，再次施放會疊加並重新計算回合）。`,
-    use(c){ teamBuff({key:'discoCr',name:'同行',turns:999,good:true,mods:{critRate:.25}}); c.night+=7; c.nightT=3; floatText(c,'黑夜 +7','info'); } },
-  dsS2:{ name:'不醉不歸', attack:true, desc:()=>`單體 攻擊×195% 魔法傷害，並使我方一號位調節 +1（持續一回合）。`,
-    use(c){ dealDamage(c,T(),1.95,{type:'magic'}); const f=allies[0]; if(f&&f.alive){ f.adj=Math.min(2,(f.adj||0)+1); floatText(f,'調節 +1','info'); } } },
-  dsUlt:{ name:'環狀光線下的狂歡', attack:true, desc:()=>`全體 攻擊×400% 魔法傷害，我方全體調節 +2（本回合），並驅散敵方所有增益。`,
-    use(c){ E().forEach(e=>dealDamage(c,e,4.0,{type:'magic',ult:true,label:'大招'})); aliveAllies().forEach(a=>{ a.adj=2; floatText(a,'調節Ⅲ','info'); }); E().forEach(e=>dispel(e,99)); } },
+  dsS1:{ name:'與我同行', desc:()=>'',
+    use(c){ const was=c.night; c.night=Math.min(DS_MAX,was+(c.crystal?10:7)); c.nightT=3; floatText(c,`黑夜能量 +${c.night-was}`,'info');
+      if(!c.crystal) return teamBuff({key:'discoCr',name:'同行',turns:999,good:true,mods:{critRate:.25}});
+      c.dance+=c.night-was; const k=c.night>30?2:1;
+      aliveAllies().forEach(a=>{ a.buffs=a.buffs.filter(b=>b.key!=='dsJoy'); addBuff(a,{key:'dsJoy',name:'告白之舞',turns:3,good:true,mods:{critRate:.4*k,critDmg:.2*k}}); });
+      addBuff(c,{key:'dsVow',name:'告解',turns:3,good:true}); } },
+  dsS2:{ name:'不醉不歸', attack:true, desc:()=>'',
+    use(c){ dealDamage(c,T(),1.95,{type:'magic'});
+      if(c.crystal) return aliveAllies().forEach(a=>{ a.dsLong=Math.min(3,(a.dsLong||0)+2); a.dsLongT=2; floatText(a,`調節${ADJ_NAME[adjLevel(a,a.skills[0])]}`,'info'); });
+      const f=allies[0]; if(f&&f.alive){ f.adj=Math.min(2,(f.adj||0)+1); floatText(f,'調節 +1','info'); } } },
+  dsUlt:{ name:'環狀光線下的狂歡', attack:true, desc:()=>'',
+    use(c){
+      if(c.crystal){ const n=E().reduce((s,e)=>s+dispel(e,99),0); c.torn=Math.min(4,c.torn+n);   // 每驅散一個增益，倍率永久 +25%（最多 +100%）
+        E().forEach(e=>dealDamage(c,e,5+.25*c.torn,{type:'magic',ult:true,critDmgBonus:.25,label:'大招'}));
+        aliveAllies().forEach(a=>{ a.dsAdj=2; floatText(a,`調節${ADJ_NAME[adjLevel(a,a.skills[0])]}`,'info'); }); return; }
+      E().forEach(e=>dealDamage(c,e,4.0,{type:'magic',ult:true,label:'大招'})); aliveAllies().forEach(a=>{ a.adj=2; floatText(a,'調節三','info'); }); E().forEach(e=>dispel(e,99)); } },
 });
 
 ;
@@ -1886,8 +1904,8 @@ CHARS.michiko={ name:'美智子', ver:'2.2下半', star:5, elem:'土', gender:'�
     if(c.crystal){ if(c.mAdjT>0&&--c.mAdjT===0&&c.mAdj){ log(`🌂 ${c.name} 的調節結束`); c.mAdj=0; } enDeal(); return; }
     if(!c.freeS1||!E().length) return; c.freeS1=false;
     const lv=adjLevel(c,'mcS1'); if(lv<2) return;
-    log(`🌂 ${c.name}【致命溫柔】調節中，額外施放技能1（不耗行動點、不給大招點）`); anim(c,'lunge'); banner('美智子・小雨與拍打（免費）',CHARS.michiko.color);
-    c.casting='skill'; c.curAdj=lv; c.tempMult=adjMult(lv); SKILLS.mcS1.use(c); c.tempMult=0; c.casting=null; adjUsed(c,lv,true);
+    log(`🌂 ${c.name}【致命溫柔】調節中，額外施放技能1（不佔行動格、不給大招點）`); anim(c,'lunge'); banner('美智子・小雨與拍打（免費）',CHARS.michiko.color);
+    c.casting='skill'; c.curAdj=lv; c.tempMult=adjMult(lv,c); SKILLS.mcS1.use(c); c.tempMult=0; c.casting=null; adjUsed(c,lv,true);
   },
   // ---- 晶化：彼岸等待 ----
   onEnergyGain(c){ if(!c.crystal) return; c.mAdj=Math.min(c.mCap,c.mAdj+1); c.mAdjT=2; floatText(c,`調節 ${mcRoman(c.mAdj)}`,'info'); },
@@ -1925,17 +1943,17 @@ function mcCast(c){
 Object.assign(SKILLS,{
   mcC0:fnCardSkill(0), mcC1:fnCardSkill(1),
   mcE1:{ name:'小雨與拍打', ...enCost(2), attack:true,
-    desc:c=>`消耗 2 點全隊能量（不耗行動點）。單體 攻擊×200% 物理傷害（吃調節倍率與增傷）。之後本回合我方每消耗一次能量，下一次技能倍率 +20%（回合結束清空）。${c&&c.mAdj!=null?`（調節 ${mcRoman(c.mAdj)||'無'}・能量 ${state.en}）`:''}`,
+    desc:c=>`消耗 2 點全隊能量（不佔行動格）。單體 攻擊×200% 物理傷害（吃調節倍率與增傷）。之後本回合我方每消耗一次能量，下一次技能倍率 +20%（回合結束清空）。${c&&c.mAdj!=null?`（調節 ${mcRoman(c.mAdj)||'無'}・能量 ${state.en}）`:''}`,
     use(c){ fnSpend(c,2); const m=mcCast(c); dealDamage(c,T(),2.0*m); c.rain=true; } },
   mcE2:{ name:'美人看破', ...enCost(1), enOnce:true,
-    desc:()=>`消耗 1 點全隊能量（不耗行動點）。一卡：每回合只放一次。敵方全體物理防禦 -30%，自身物理傷害 +60%（永久，不疊加）。調節二以上：穿透 +30% 一回合；調節三以上：再驅散敵方所有增益。`,
+    desc:()=>`消耗 1 點全隊能量（不佔行動格）。一卡：每回合只放一次。敵方全體物理防禦 -30%，自身物理傷害 +60%（永久，不疊加）。調節二以上：穿透 +30% 一回合；調節三以上：再驅散敵方所有增益。`,
     use(c){ fnSpend(c,1); const lv=c.mAdj||0; mcCast(c);
       E().forEach(e=>{ addBuff(e,{key:'mcBreak',name:'看破',turns:999,good:false,mods:{physDefDown:.3}}); floatText(e,'物防↓','info'); });
       addBuff(c,{key:'mcPhys',name:'看破',turns:999,good:true,mods:{physDmg:.6}});
       if(lv>=2) addBuff(c,{key:'mcPen',name:'穿透',turns:1,good:true,mods:{pen:.3}});
       if(lv>=3) E().forEach(e=>dispel(e,99)); } },
   mcUltX:{ name:'致命溫柔', freeUlt:true,
-    desc:()=>'（累積消耗能量 12 點可釋放，不耗行動點）進入「彼岸」：回合結束時才對單體造成 攻擊×650% 物理傷害，期間我方每消耗 1 點能量倍率 +20%。不再提供調節；打出後解鎖調節六／七。',
+    desc:()=>'（累積消耗能量 12 點可釋放，不佔行動格）進入「彼岸」：回合結束時才對單體造成 攻擊×650% 物理傷害，期間我方每消耗 1 點能量倍率 +20%。不再提供調節；打出後解鎖調節六／七。',
     use(c){ if(c.higan){ log(`🌂 ${c.name} 已在彼岸中`); return; } c.higan={pts:0}; addBuff(c,{key:'mcHigan',name:'彼岸',turns:1,good:true,dispellable:false}); log(`🌂 ${c.name} 進入【彼岸】，回合結束打出大招`); } },
   mcS1:{ name:'小雨與拍打', attack:true, desc:()=>`單體 攻擊×200% 物理傷害。調節二：倍率 ×1.15，下回合技能1 獲得「調節進化Ⅰ」（至少調節二）。調節三：倍率 ×1.3，下回合所有技能獲得「調節進化Ⅱ」（調節三）。`,
     use(c){ dealDamage(c,T(),2.0); if(c.curAdj===2) c.evoINext=true; if(c.curAdj>=3) c.evoIINext=true; } },
@@ -1944,7 +1962,7 @@ Object.assign(SKILLS,{
       addBuff(c,{key:'mcPhys',name:'看破',turns:999,good:true,mods:{physDmg:.3}});
       if(c.curAdj===2) addBuff(c,{key:'mcPen',name:'穿透',turns:1,good:true,mods:{pen:.15}});
       if(c.curAdj>=3) E().forEach(e=>dispel(e,99)); } },
-  mcUlt:{ name:'致命溫柔', attack:true, desc:()=>`單體 攻擊×650% 物理傷害；下一回合 +1 階調節，回合開始若處在調節下，額外施放一次技能1（不耗行動點、不給大招點）。`,
+  mcUlt:{ name:'致命溫柔', attack:true, desc:()=>`單體 攻擊×650% 物理傷害；下一回合 +1 階調節，回合開始若處在調節下，額外施放一次技能1（不佔行動格、不給大招點）。`,
     use(c){ dealDamage(c,T(),6.5,{ult:true,label:'大招'}); c.adjNext=(c.adjNext||0)+1; c.freeS1=true; } },
 });
 fnCardNames('mcC','michiko');
@@ -2000,7 +2018,7 @@ Object.assign(SKILLS,{
     use(c){ mandyHit(c,T()); } },
   mdS2:{ name:'千兆', desc:()=>`進入三回合狀態：每回合結束為我方注入 10 點力場，並永久提高我方爆傷 5%（最多 25%）；期間我方溢出的爆率轉為爆傷。`,
     use(c){ addBuff(c,{key:'thousand',name:'千兆',turns:3,good:true}); teamBuff({key:'overflow',name:'溢出',turns:3,good:true}); } },
-  mdUlt:{ name:'紅花', freeUlt:true, desc:()=>`不消耗行動點。三階倒數中則延長一回合；把目前的力場點數轉成我方全體爆率（1 點＝0.36%），溢出的爆率轉爆傷。`,
+  mdUlt:{ name:'紅花', freeUlt:true, desc:()=>`不佔行動格。三階倒數中則延長一回合；把目前的力場點數轉成我方全體爆率（1 點＝0.36%），溢出的爆率轉爆傷。`,
     use(c){ const f=state.field; if(f.lock>0){ f.lock++; log('紅花：力場三階倒數延長一回合'); }
       teamBuff({key:'redFlower',name:'紅花',turns:999,good:true,mods:{critRate:f.pts*.0036}}); allies.forEach(a=>{ const b=a.buffs.find(x=>x.key==='redFlower'); if(b) b.mods={critRate:f.pts*.0036}; });
       teamBuff({key:'overflow',name:'溢出',turns:999,good:true}); log(`紅花：我方爆率 +${pct(f.pts*.0036)}`); } },
@@ -2051,10 +2069,10 @@ Object.assign(SKILLS,{
 ;
 'use strict';
 // 米白油畫（2.4下半）
-CHARS.mibai={ name:'米白油畫', ver:'2.4下半', star:5, elem:'水', gender:'女性', tags:'輔助/行動點/爆擊', color:'#fcd9b6',
+CHARS.mibai={ name:'米白油畫', ver:'2.4下半', star:5, elem:'水', gender:'女性', tags:'輔助/行動格/爆擊', color:'#fcd9b6',
   hp:1000, atk:110, def:55, cr:.15, cd:.55,
   passives:[
-    ['藝術氣氛','氣氛達到 10／20／30 層時全隊獲得：10 層 全體增傷 15%；20 層 爆率 +35%；30 層 每回合開始額外一點行動點，且單一角色可以連續行動三次。'],
+    ['藝術氣氛','氣氛達到 10／20／30 層時全隊獲得：10 層 全體增傷 15%；20 層 爆率 +35%；30 層 每回合開始額外一點行動格，且單一角色可以連續行動三次。'],
     ['力場','我方每回合開始獲得 4 層魅力；每當有人施放技能，消耗 2 層魅力為米白油畫提供 2 層氣氛。'] ],
   init:c=>{ c.atmo=0; c.charm=0; c.freeNext=false; },
   res:c=>`氣氛 ${c.atmo}${c.atmo>=30?'（滿）':''}・魅力 ${c.charm}${c.freeNext?'・🆓連續行動':''}`,
@@ -2067,7 +2085,7 @@ CHARS.mibai={ name:'米白油畫', ver:'2.4下半', star:5, elem:'水', gender:'
     <ellipse cx="16" cy="78" rx="10" ry="7" fill="#fef3c7" stroke="#c2410c"/><circle cx="12" cy="76" r="1.8" fill="#ef4444"/><circle cx="17" cy="74" r="1.8" fill="#3b82f6"/><circle cx="20" cy="79" r="1.8" fill="#22c55e"/>`} };
 
 Object.assign(SKILLS,{
-  mbS1:{ name:'透視', desc:()=>`自身獲得五層氣氛；我方爆傷 +35%、爆率 +25%，持續三回合，期間溢出爆率轉爆傷。米白油畫下一次施放技能不消耗行動點（連續行動）。`,
+  mbS1:{ name:'透視', desc:()=>`自身獲得五層氣氛；我方爆傷 +35%、爆率 +25%，持續三回合，期間溢出爆率轉爆傷。米白油畫下一次施放技能不佔行動格（連續行動）。`,
     use(c){ mibaiAtmo(c,5); teamBuff({key:'perspect',name:'透視',turns:3,good:true,mods:{critDmg:.35,critRate:.25}}); teamBuff({key:'overflow',name:'溢出',turns:3,good:true}); c.freeNext=true; } },
   mbS2:{ name:'入侵思考', attack:true, desc:()=>`單體 攻擊×175% 魔法傷害，敵人獲得兩回合「靈感提取」：我方每次攻擊它，米白油畫 +2 層氣氛。`,
     use(c){ const t=T(); dealDamage(c,t,1.75,{type:'magic'}); addBuff(t,{key:'inspire',name:'靈感提取',turns:2,good:false}); } },
@@ -2412,7 +2430,7 @@ Object.assign(SKILLS,{
 // 堀萊斯（2.8下半）男性・餘暉／輔助
 // 不會隨機的骰子：本回合餘暉曾疊到 6／13／20 層時，我方全體攻擊 +10／22／40%（當回合）；餘暉每第 3 的倍數發穿透 +50%
 // 保障機制：餘暉發射清空後返還 10%（無條件進位）；堀萊斯在場時餘暉上限 +5
-// 控制棋：之後兩回合行動點 +1；兩回合內，站在堀萊斯前方的隊友每放一次技能注入三點餘暉，後方隊友放技能則當回合我方餘暉傷害 +15%
+// 控制棋：之後兩回合行動格 +1；兩回合內，站在堀萊斯前方的隊友每放一次技能注入三點餘暉，後方隊友放技能則當回合我方餘暉傷害 +15%
 // 滅：兩名敵人 攻擊×175% 魔法傷害，注入三點餘暉
 // 多方視角：本回合餘暉每打出一發，倍率遞增 1%；餘暉爆率 +25%（以堀萊斯的爆傷計算）
 const HO_STEPS=[[20,.4],[13,.22],[6,.1]];
@@ -2434,9 +2452,9 @@ CHARS.horace={ name:'堀萊斯', ver:'2.8下半', star:5, elem:'光', gender:'�
     ['不會隨機的骰子','我方餘暉疊到 6／13／20 層時，我方全體攻擊 +10／22／40%（當回合）。餘暉每打到第 3 的倍數發時穿透 +50%。<br>堀萊斯在場時也會開啟餘暉：我方共用的獨立輸出，我方回合結束時每一點打一次 全隊平均攻擊×95%。'],
     ['保障機制','餘暉清空時返還 10% 的餘暉點數；堀萊斯在場時餘暉上限永久 +5。'] ],
   init:c=>{ c.apTurns=0; },
-  res:c=>`餘暉 ${state.glow}/${glowCap()}${c.apTurns?`・行動點 +1（剩 ${c.apTurns} 回合）`:''}${hasBuff(c,'hrChess')?'・控制棋':''}${hasBuff(c,'hrUlt')?'・多方視角':''}`,
+  res:c=>`餘暉 ${state.glow}/${glowCap()}${c.apTurns?`・行動格 +1（剩 ${c.apTurns} 回合）`:''}${hasBuff(c,'hrChess')?'・控制棋':''}${hasBuff(c,'hrUlt')?'・多方視角':''}`,
   turnStart(c){
-    if(c.apTurns>0){ c.apTurns--; state.ap++; state.turnAP++; floatText(c,'行動點 +1','info'); log(`♟ ${c.name}【控制棋】本回合行動點 +1`); }
+    if(c.apTurns>0){ c.apTurns--; state.ap++; state.turnAP++; floatText(c,'行動格 +1','info'); log(`♟ ${c.name}【控制棋】本回合行動格 +1`); }
   },
   onCast(self,user,sk,isUlt){
     if(isUlt||user===self||!hasBuff(self,'hrChess')) return;
@@ -2451,7 +2469,7 @@ CHARS.horace={ name:'堀萊斯', ver:'2.8下半', star:5, elem:'光', gender:'�
     <path d="M10 76 L14 70 L18 76 L16 78 L18 86 L10 86 L12 78Z" fill="#fcd34d" stroke="#92400e" stroke-width=".7"/>`} };
 
 Object.assign(SKILLS,{
-  hrS1:{ name:'控制棋', desc:()=>`之後兩回合，我方行動點 +1。兩回合內：站在堀萊斯前方的隊友每放一次技能，額外注入三點餘暉；後方隊友放技能時，當回合我方全體餘暉傷害 +15%。`,
+  hrS1:{ name:'控制棋', desc:()=>`之後兩回合，我方行動格 +1。兩回合內：站在堀萊斯前方的隊友每放一次技能，額外注入三點餘暉；後方隊友放技能時，當回合我方全體餘暉傷害 +15%。`,
     use(c){ c.apTurns=2; addBuff(c,{key:'hrChess',name:'控制棋',turns:2,good:true}); floatText(c,'控制棋','info'); } },
   hrS2:{ name:'滅', attack:true, desc:()=>`對兩名敵人 攻擊×175% 魔法傷害，為我方注入三點餘暉。`,
     use(c){ twoTargets().forEach(t=>dealDamage(c,t,1.75,{type:'magic'})); addGlow(3,c); } },
@@ -2464,8 +2482,8 @@ Object.assign(SKILLS,{
 // 渡冥歌（2.9上半）暗系 男性・力場／輔助／增益
 // 輓歌：力場每階所需點數 -10（20／55／90），上限 100 不變；每升一階我方獲得波紋曲（攻擊 +15%，兩回合，重複取得延長，最多五回合）
 // 渡河：力場每溢出兩點轉一層電波魂（最多 50 層）：我方爆率 +2%、爆傷 +1%／層；溢出的爆率 1:1 轉大招傷害（最多 20%）
-// 冥界：我方兩回合暗助（大招不耗行動點）；自身疊 12 點反斗，力場退回一階時直接 +12 點並移除反斗；注入 8 點力場
-// 黑手：全體 攻擊×185% 魔法，力場 1／2／3 階倍率 +10／20／40%，電波魂 1:1 轉技能傷害；注入 8 點力場
+// 冥界：我方兩回合暗助（大招不佔行動格）；自身疊 12 點反斗，力場退回一階時直接 +12 點並移除反斗；注入 8 點力場
+// 黑手：全體 攻擊×225% 魔法，力場 1／2／3 階倍率 +20／40／80%，電波魂 1:1 轉技能傷害；注入 8 點力場
 // 渡鴉散聚離帶苦：三回合內不獲得大招點；每回合開始自動打出冥界＋黑手；力場三階倒數額外 +1 回合
 const dmRipple=()=>aliveAllies().forEach(a=>{
   const b=a.buffs.find(x=>x.key==='dmRipple');
@@ -2500,12 +2518,12 @@ CHARS.duming={ name:'渡冥歌', ver:'2.9上半', star:5, elem:'暗', gender:'�
     <path d="M8 74 q4 -6 8 0 q4 6 8 0" stroke="#a78bfa" stroke-width="1.1" fill="none"/><path d="M8 82 q4 -6 8 0 q4 6 8 0" stroke="#6d28d9" stroke-width="1.1" fill="none"/>`} };
 
 Object.assign(SKILLS,{
-  dmS1:{ name:'冥界', desc:()=>`我方進入兩回合「暗助」：大招不再消耗行動點。自身疊加 12 點反斗：力場退回一階時直接 +12 點並移除反斗。注入八點力場。`,
+  dmS1:{ name:'冥界', desc:()=>`我方進入兩回合「暗助」：大招不再佔行動格。自身疊加 12 點反斗：力場退回一階時直接 +12 點並移除反斗。注入八點力場。`,
     use(c){ addBuff(c,{key:'dmDark',name:'暗助',turns:2,good:true}); c.fandou=12; floatText(c,'暗助・反斗 12','info'); addField(8); } },
   dmS2:{ name:'黑手', attack:true, desc:()=>`全體 攻擊×185% 魔法傷害；力場一／二／三階時倍率 +10／20／40%；電波魂每層 +1% 技能傷害。注入八點力場。`,
-    use(c){ const m=1.85*(1+[0,.1,.2,.4][fieldStage()]), b=(state.dmSoul||0)*.01;
+    use(c){ const m=2.25*(1+[0,.2,.4,.8][fieldStage()]), b=(state.dmSoul||0)*.01;
       E().forEach(e=>dealDamage(c,e,m,{type:'magic',dmgBonus:b})); addField(8); } },
-  dmUlt:{ name:'渡鴉散聚離帶苦', desc:()=>`持續三回合：期間不再獲得大招點數；每回合開始自動打出 冥界＋黑手（不耗行動點、不給大招點）；力場三階倒數額外 +1 回合。`,
+  dmUlt:{ name:'渡鴉散聚離帶苦', desc:()=>`持續三回合：期間不再獲得大招點數；每回合開始自動打出 冥界＋黑手（不佔行動格、不給大招點）；力場三階倒數額外 +1 回合。`,
     use(c){ addBuff(c,{key:'dmUlt',name:'渡鴉',turns:4,good:true,dispellable:false});
       if(state.field.lock>0){ state.field.lock++; log(`🐦‍⬛ ${c.name} 力場倒數 +1 回合`); } else c.lockBonus=true;
       banner('渡冥歌・渡鴉散聚離帶苦',CHARS.duming.color,true); } },
@@ -2569,20 +2587,20 @@ Object.assign(SKILLS,{
       let g=n===1?14:Math.min(20,n*8); if(fieldStage()>=1) g+=14;
       addField(g); floatText(c,`力場 +${g}`,'info'); } },
   hoUlt:{ name:'入侵腦細胞', attack:true,
-    desc:()=>`獲得 24 點力場，並進入三回合「入侵」：自身攻擊視為全屬性克制（傷害 +20%），技能傷害也吃得到大招增傷。放完大招後自動施放一次技能1（不耗行動點、不給大招點）。`,
+    desc:()=>`獲得 24 點力場，並進入三回合「入侵」：自身攻擊視為全屬性克制（傷害 +20%），技能傷害也吃得到大招增傷。放完大招後自動施放一次技能1（不佔行動格、不給大招點）。`,
     use(c){ addField(24); addBuff(c,{key:'invade',name:'入侵',turns:3,good:true}); log(`🧠 ${c.name}【入侵腦細胞】力場 +24，進入入侵狀態`);
       hollowAuto(c,'大招後'); } },
 });
 
 ;
 'use strict';
-// 芬妮（2.9下半）——能量卡角色：用行動點打能量卡存能量，技能改用能量施放
+// 芬妮（2.9下半）——能量卡角色：用行動格打能量卡存能量，技能改用能量施放
 // 能量與能量卡全隊共用，系統在 js/systems/energy.js
 CHARS.fanny={ name:'芬妮', ver:'2.9下半', star:5, elem:'水', gender:'女性', tags:'副輸出/能量點數', color:'#38bdf8',
   hp:1000, atk:115, def:50, cr:.15, cd:.6,
   energyCard:true, ultCost:10, ultMax:30,   // 大招靠「累積消耗能量點」：滿 10 點可放
   passives:[
-    ['水與平衡','無法直接釋放技能1、2，改由「能量技能序列」自動施放：部署能量卡角色數～角色數×2 張技能，由左到右消耗全隊共用的能量，放完一輪還有能量就從頭再來。每回合提供兩張 1～4 點能量卡給全隊共用，打出要花 1 行動點，不算任何角色的技能次數。我方打出偶數點：全體攻擊 +25%（一回合）；打出奇數點：自身爆傷 +40%。'],
+    ['水與平衡','無法直接釋放技能1、2，改由「能量技能序列」自動施放：部署能量卡角色數～角色數×2 張技能，由左到右消耗全隊共用的能量，放完一輪還有能量就從頭再來。每回合提供兩張 1～4 點能量卡給全隊共用，打出要花 1 行動格，不算任何角色的技能次數。我方打出偶數點：全體攻擊 +25%（一回合）；打出奇數點：自身爆傷 +40%。'],
     ['以水重塑','每回合開始，若全隊能量卡總點數低於「能量卡角色數×3」，改寫其中一張，使它不會是 1 點。'] ],
   init:c=>{ c.cards=[0,0]; c.cardUsed=[true,true]; },
   res:c=>`${enRes()}・大招 ${Math.min(c.ult,10)}/10${hasBuff(c,'fnEcho')?'・再現':''}${hasBuff(c,'fnSync')?'・協調':''}`,
@@ -2602,15 +2620,15 @@ function fnWrath(c,echo){
 Object.assign(SKILLS,{
   fnC0:fnCardSkill(0), fnC1:fnCardSkill(1),
   fnS1:{ name:'水換', ...enCost(2), enOnce:true,
-    desc:c=>`消耗 2 點全隊能量（不耗行動點）。一卡：每回合只放一次。我方全體爆率 +35%，並依本回合打出的能量點數（最多 12）×3% 獲得穿透，持續兩回合。${c?`（能量 ${state.en}・本回打出 ${state.enPlayed}）`:''}`,
+    desc:c=>`消耗 2 點全隊能量（不佔行動格）。一卡：每回合只放一次。我方全體爆率 +35%，並依本回合打出的能量點數（最多 12）×3% 獲得穿透，持續兩回合。${c?`（能量 ${state.en}・本回打出 ${state.enPlayed}）`:''}`,
     use(c){ fnSpend(c,2); const pen=Math.min(12,state.enPlayed)*.03;
       teamBuff({key:'fnSwap',name:'水換',turns:2,good:true,mods:{critRate:.35,pen}}); log(`　我方爆率 +35%、穿透 +${pct(pen)}（兩回合）`); } },
   fnS2:{ name:'水怒', ...enCost(3), attack:true,
-    desc:c=>`消耗 3 點全隊能量（不耗行動點）。群體 基礎攻擊×205% 魔法傷害；本回合使用的能量超過「能量卡角色數×2」時倍率提高 45%。${c&&hasBuff(c,'fnEcho')?'（再現中：釋放後自動再放一次）':''}`,
+    desc:c=>`消耗 3 點全隊能量（不佔行動格）。群體 基礎攻擊×205% 魔法傷害；本回合使用的能量超過「能量卡角色數×2」時倍率提高 45%。${c&&hasBuff(c,'fnEcho')?'（再現中：釋放後自動再放一次）':''}`,
     use(c){ fnSpend(c,3); fnWrath(c,false);
       if(hasBuff(c,'fnEcho')&&E().length){ log(`💧 ${c.name}【再現】水怒自動再放一次`); fnWrath(c,true); } } },
   fnUlt:{ name:'浪潮之息', attack:true, freeUlt:true,
-    desc:()=>`（累積消耗能量 10 點可釋放，不耗行動點）全體 攻擊×500% 魔法傷害；我方獲得兩回合「協調」（分配的能量卡 +1 點），且自身獲得兩回合「再現」（期間每次釋放技能2 都自動再放一次）。`,
+    desc:()=>`（累積消耗能量 10 點可釋放，不佔行動格）全體 攻擊×500% 魔法傷害；我方獲得兩回合「協調」（分配的能量卡 +1 點），且自身獲得兩回合「再現」（期間每次釋放技能2 都自動再放一次）。`,
     use(c){ E().forEach(e=>dealDamage(c,e,5,{type:'magic',ult:true,label:'大招'}));
       teamBuff({key:'fnSync',name:'協調',turns:2,good:true}); addBuff(c,{key:'fnEcho',name:'再現',turns:2,good:true,dispellable:false}); log('　我方獲得協調（能量卡 +1 點），水怒獲得再現，皆兩回合'); } },
 });
@@ -2693,7 +2711,7 @@ CHARS.haina={ name:'海納', ver:'3.0下半', star:5, elem:'暗', gender:'女性
     ['黑砂','四個位置腳下各有核石，我方位移到新位置時拾取：攻擊力 +50%（一回合），原位置重新生成一顆核石。'],
     ['幸運','自己或隊友每被位移一次獲得一層換新：自身爆擊率 +1%、爆傷 +2%（最多 25 層）。每累積五次，隨機一個位置的核石翻倍。'] ],
   init:c=>{ c.luck=0; c.shiftN=0; },
-  res:c=>`核石 ${c.ult}・換新 ${c.luck}/25・腳下 ${(state.cores||[]).join('/')}${shiftAP()?'・行動點 +1':''}`,
+  res:c=>`核石 ${c.ult}・換新 ${c.luck}/25・腳下 ${(state.cores||[]).join('/')}${shiftAP()?'・行動格 +1':''}`,
   turnStart(c){ if(shiftAP()) teamBuff({key:'hnPen',name:'絕對機率',turns:1,good:true,mods:{pen:.25}}); },
   onShift(c,moved){
     c.luck=Math.min(25,c.luck+moved.length); c.permCritRate=c.luck*.01; c.permCritDmg=c.luck*.02;
@@ -2710,7 +2728,7 @@ Object.assign(SKILLS,{
     proj:s=>{ if(s.ult>2) s.ult-=2; },
     use(c){ teamBuff({key:'hnOdds',name:'相對機率',turns:2,good:true,mods:{skillDmg:.25,ultDmg:.25}}); shiftMove(c,1);
       if(c.ult>2){ addCore(c,-2); const me=lineIdx(c); state.cores=state.cores.map((n,i)=>i===me?n:n+1+Math.floor(Math.random()*2)); log(`　場上核石：${state.cores.join('／')}`); } } },
-  hnS2:{ name:'絕對機率', noUlt:true, desc:()=>'自身向後兩格，被擠動的隊友各得三顆核石。下回合起兩回合內，我方行動點 +1、全體穿透 +25%。',
+  hnS2:{ name:'絕對機率', noUlt:true, desc:()=>'自身向後兩格，被擠動的隊友各得三顆核石。下回合起兩回合內，我方行動格 +1、全體穿透 +25%。',
     use(c){ shiftMove(c,-2).forEach(a=>{ if(a!==c) addCore(a,3); });
       if(state.hnTo<=state.turn) state.hnFrom=state.turn+1; state.hnTo=state.turn+2; } },
   hnUlt:{ name:'幸運星', attack:true, desc:()=>'（不用大招點，消耗九顆核石）對單體造成 攻擊×700% 物理傷害，全隊隨機位移。之後兩回合拾取核石額外 +1 顆，持有核石的隊友獲得幸運星：攻擊後隨機前後位移一格，物理傷害 +25%。',
@@ -2733,7 +2751,7 @@ const mxHeal=(c,m)=>aliveAllies().forEach(a=>heal(c,a,stat(c,'atk')*m));
 CHARS.moss={ name:'摩斯', ver:'3.1上半', star:5, elem:'土', gender:'男性', tags:'能量點數/治療', color:'#b08d57',
   hp:1050, atk:112, def:60, cr:.1, cd:.5, energyCard:true, ultCost:6, ultMax:18,   // 大招：累積消耗 6 點能量
   passives:[
-    ['回聲','無法直接釋放技能1、2，改由「能量技能序列」自動施放：部署能量卡角色數～角色數×2 張技能，由左到右消耗全隊共用的能量，放完一輪還有能量就從頭再來。每回合提供兩張 1～4 點能量卡給全隊共用，打出要花 1 行動點，不算任何角色的技能次數。我方每消耗 1 點能量，自身治療量 +1%（最多 30%）；我方每次獲得治療，能量角色傷害 +10%（一回合，不疊加）。'],
+    ['回聲','無法直接釋放技能1、2，改由「能量技能序列」自動施放：部署能量卡角色數～角色數×2 張技能，由左到右消耗全隊共用的能量，放完一輪還有能量就從頭再來。每回合提供兩張 1～4 點能量卡給全隊共用，打出要花 1 行動格，不算任何角色的技能次數。我方每消耗 1 點能量，自身治療量 +1%（最多 30%）；我方每次獲得治療，能量角色傷害 +10%（一回合，不疊加）。'],
     ['破解','我方打出的能量點數累積到 15／30／45／60 時，全體攻擊力 +3／6／9／12%。'] ],
   init:c=>{ c.cards=[0,0]; c.cardUsed=[true,true]; c.enSpent=0; c.enTotal=0; c.enTier=0; c.healUp=0; },
   res:c=>`${enRes()}・大招 ${Math.min(c.ult,6)}/6・累積 ${c.enTotal}/60・治療 +${pct(c.healUp)}`,
@@ -2746,11 +2764,11 @@ CHARS.moss={ name:'摩斯', ver:'3.1上半', star:5, elem:'土', gender:'男性'
 const mxSkill=o=>({ ...enCost(2), ...o });
 Object.assign(SKILLS,{
   mxC0:fnCardSkill(0), mxC1:fnCardSkill(1),
-  mxS1:mxSkill({ name:'加密', desc:c=>`消耗 2 點全隊能量（不耗行動點）。我方全體生命上限 +8%（兩回合），並回復 攻擊×100% 生命。${c?`（能量 ${state.en}）`:''}`,
+  mxS1:mxSkill({ name:'加密', desc:c=>`消耗 2 點全隊能量（不佔行動格）。我方全體生命上限 +8%（兩回合），並回復 攻擊×100% 生命。${c?`（能量 ${state.en}）`:''}`,
     use(c){ fnSpend(c,2); teamBuff({key:'mxHp',name:'加密',turns:2,good:true,mods:{hpPct:.08}}); recalcAllHp(); mxHeal(c,1); } }),
-  mxS2:mxSkill({ name:'解密', desc:c=>`消耗 2 點全隊能量（不耗行動點）。敵方全體對我方傷害 -20%、防禦 -10%，整場有效。${c?`（能量 ${state.en}）`:''}`,
+  mxS2:mxSkill({ name:'解密', desc:c=>`消耗 2 點全隊能量（不佔行動格）。敵方全體對我方傷害 -20%、防禦 -10%，整場有效。${c?`（能量 ${state.en}）`:''}`,
     use(c){ fnSpend(c,2); E().forEach(e=>addBuff(e,{key:'mxWeak',name:'解密',turns:9999,good:false,mods:{dmgPct:-.2,defPct:-.1}})); } }),
-  mxUlt:{ name:'摩斯電碼', attack:true, freeUlt:true, desc:()=>'（累積消耗能量 6 點可釋放，不耗行動點）對單體造成 攻擊×400% 物理傷害。三回合內我方每消耗一次能量，全體回復 攻擊×35% 生命。',
+  mxUlt:{ name:'摩斯電碼', attack:true, freeUlt:true, desc:()=>'（累積消耗能量 6 點可釋放，不佔行動格）對單體造成 攻擊×400% 物理傷害。三回合內我方每消耗一次能量，全體回復 攻擊×35% 生命。',
     use(c){ dealDamage(c,T(),4,{ult:true,label:'大招'}); addBuff(c,{key:'mxUlt',name:'摩斯電碼',turns:3,good:true,dispellable:false}); } },
 });
 fnCardNames('mxC','moss');
@@ -2802,7 +2820,7 @@ const BY_CRYS={
   green:{n:'綠水晶',d:'水晶掌控所需的累積薪火 −5 層',col:'#22c55e'},
   blue:{n:'藍水晶',d:'薪火上限 +30 層',col:'#3b82f6'},
   purple:{n:'紫水晶',d:'每釋放 3 次水晶掌控，再追擊一次',col:'#a855f7'} };
-let byPick=(()=>{ try{ const v=JSON.parse(localStorage.getItem('apwar.beryl')); return Array.isArray(v)&&v.length===2&&v.every(k=>BY_CRYS[k])?v:['red','blue']; }catch(e){ return ['red','blue']; } })();
+let byPick=(()=>{ try{ const v=JSON.parse(localStorage.getItem('w3022.beryl')); return Array.isArray(v)&&v.length===2&&v.every(k=>BY_CRYS[k])?v:['red','blue']; }catch(e){ return ['red','blue']; } })();
 const byHas=(c,k)=>(c.crys||[]).includes(k);
 // 薪火上限 80；隊上每多一名薪火角色 +20；藍水晶 +30
 const byCap=c=>fireCap();   // 全隊共用薪火上限（js/systems/v16.js）
@@ -2846,15 +2864,15 @@ function berylDeath(e){
   const t=left.slice().sort((x,y)=>(x.burn||0)-(y.burn||0))[0];
   log(`💎 ${b.name}【破碎水晶】把 ${e.name} 的 ${n} 層燃燒轉移到 ${t.name}`); react(()=>addBurn(t,n,b));
 }
-// 水晶重亮：手牌最左邊的特殊卡，不占行動點、不排進行動序列，按下立刻生效
+// 水晶重亮：手牌最左邊的特殊卡，不佔行動格、不排進行動序列，按下立刻生效
 function byRelight(c){ const n=c.relightReady||0; c.relightReady=0; if(!n||!c.alive) return;
   const k=Math.min(c.fire,n); c.fire-=k; c.fireAcc+=k;
   log(`💎 ${c.name}【水晶重亮】${n===50?'高':n===30?'中':'低'}：清除 ${k} 層薪火，算進水晶掌控`); floatText(c,`水晶重亮 −${k}`,'info');
   byTry(c); if(typeof flush==='function') flush(); render(); }
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=findAlly('beryl'); return c&&c.relightReady>0&&state.phase==='plan'; },
+  who:'beryl', ok:()=>{ const c=findAlly('beryl'); return c&&c.relightReady>0&&state.phase==='plan'; },
   html:()=>{ const c=findAlly('beryl'), n=c.relightReady, lv=n===50?'高':n===30?'中':'低';
-    return `<button class="card spcard by-relight lv${lv==='高'?3:lv==='中'?2:1}" title="水晶重亮（${lv}）：清除 ${n} 層薪火並算進水晶掌控的累積。不占行動點。"><span class="spgem"></span><b>水晶重亮</b><small>${lv}・清除 ${n} 層</small><em>特殊</em></button>`; },
+    return `<button class="card spcard by-relight lv${lv==='高'?3:lv==='中'?2:1}" title="水晶重亮（${lv}）：清除 ${n} 層薪火並算進水晶掌控的累積。不佔行動格。"><span class="spgem"></span><b>水晶重亮</b><small>${lv}・清除 ${n} 層</small><em>特殊</em></button>`; },
   use:()=>byRelight(findAlly('beryl')) });
 
 // 開場選兩顆水晶
@@ -2900,7 +2918,7 @@ function byPicker(c){
   ok.onclick=()=>{
     if(sel.length!==2) return;
     c.crys=sel.slice(); byPick=sel.slice();
-    try{ localStorage.setItem('apwar.beryl',JSON.stringify(byPick)); }catch(e){}
+    try{ localStorage.setItem('w3022.beryl',JSON.stringify(byPick)); }catch(e){}
     m.classList.remove('show'); log(`💎 ${c.name}【水晶之心】選擇 ${sel.map(k=>BY_CRYS[k].n).join('＋')}`); render();
     previousFocus?.focus({preventScroll:true});
   };
@@ -2921,7 +2939,7 @@ CHARS.beryl={ name:'貝利爾', ver:'3.2限定', star:5, elem:'光', gender:'女
     c.fireTurn=0; c.coinSpent=0; c.byCut=c.byCutNext; c.byCutNext=0;
     if(c.overNext){ const n=byS(c)>=3?4:3; c.overNext=false; log(`💰 ${c.name}【超出預算】貨幣 +${n}`); floatText(c,`貨幣 +${n}`,'info'); byCoin(c,n); }
     if(byHas(c,'red')) byGain(c,10,'紅水晶',true);
-    c.relightReady=c.relight; c.relight=0;   // 水晶重亮：本回合可用的特殊卡（不占行動點）
+    c.relightReady=c.relight; c.relight=0;   // 水晶重亮：本回合可用的特殊卡（不佔行動格）
     if(window.BOT_RUN&&c.relightReady) byRelight(c);
   },
   endTurn(c){
@@ -2972,7 +2990,7 @@ function balDream(c){
   adjLevel=function(c,key){ let lv=base(c,key);
     if(c.id==='balloon'&&balAdj(c,key)) lv=Math.max(lv,2);
     else if(c.id!=='michiko'&&allies.some(a=>a.id==='balloon'&&a.alive&&balUlt(a))) lv=Math.max(lv,2);
-    return Math.min(3,lv); }; })();
+    return Math.min(dsSteps(c)?4:3,lv); }; })();
 
 CHARS.balloon={ name:'甜心氣球', ver:'3.2下半', star:5, elem:'暗', gender:'女性', tags:'輔助/增益/調節', color:'#f0abfc',
   hp:1000, atk:110, def:55, cr:.1, cd:.5,
@@ -3002,7 +3020,7 @@ Object.assign(SKILLS,{
     use(c){ const k=balK(c,'balS2');
       E().forEach(e=>{ dealDamage(c,e,2,{type:'magic'}); if(e.alive) addBuff(e,{key:'balBlack',name:'黑氣球',turns:2,good:false,mods:{magDefDown:.1*k,dmgPct:-.1*k}}); });
       if(k>1) log(`🎈 黑氣球調節 ×${k}：敵人魔防 -${10*k}%、傷害 -${10*k}%`); } },
-  balUlt:{ name:'歡樂氣球', desc:()=>`自身進入兩回合「歡樂氣球」：兩個技能必定有調節，且調節效果從兩倍變成四倍；我方全體也獲得調節二效果。期間每回合可以打出一張特殊卡「甜心氣球」（不占行動點），給一名隊友一點大招點。結束後返還一點大招點。`,
+  balUlt:{ name:'歡樂氣球', desc:()=>`自身進入兩回合「歡樂氣球」：兩個技能必定有調節，且調節效果從兩倍變成四倍；我方全體也獲得調節二效果。期間每回合可以打出一張特殊卡「甜心氣球」（不佔行動格），給一名隊友一點大招點。結束後返還一點大招點。`,
     use(c){ addBuff(c,{key:'balUlt',name:'歡樂氣球',turns:2,good:true,dispellable:false}); c.balCard=true; c.balBack=true; balDream(c);
       banner('甜心氣球・歡樂氣球',CHARS.balloon.color,true); log(`🎈 ${c.name} 進入【歡樂氣球】：兩技能必定調節（四倍）、全隊調節二`); } },
 });
@@ -3010,9 +3028,9 @@ Object.assign(SKILLS,{
 // 特殊卡「甜心氣球」：給玩家點選的隊友；沒選就給大招點最接近滿的隊友（還沒滿的）一點大招點
 const balCardTarget=c=>{ const s=state.allyTarget; return s&&s!==c&&s.alive&&allies.includes(s)&&s.ult<ultCap(s)?s:aliveAllies().filter(a=>a!==c&&a.ult<ultCap(a)).sort((a,b)=>(b.ult/ultCost(b))-(a.ult/ultCost(a)))[0]; };
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=findAlly('balloon'); return c&&c.balCard&&state.phase==='plan'&&!!balCardTarget(c); },
+  who:'balloon', ok:()=>{ const c=findAlly('balloon'); return c&&c.balCard&&state.phase==='plan'&&!!balCardTarget(c); },
   html:()=>{ const t=balCardTarget(findAlly('balloon'));
-    return `<button class="card spcard bal-card" title="甜心氣球：給 ${t?t.name:'隊友'} 一點大招點。不占行動點。"><span class="spgem"></span><b>甜心氣球</b><small>${t?t.name:''} 大招 +1</small><em>特殊</em></button>`; },
+    return `<button class="card spcard bal-card" title="甜心氣球：給 ${t?t.name:'隊友'} 一點大招點。不佔行動格。"><span class="spgem"></span><b>甜心氣球</b><small>${t?t.name:''} 大招 +1</small><em>特殊</em></button>`; },
   use:()=>{ const c=findAlly('balloon'), t=balCardTarget(c); if(!c||!t) return; c.balCard=false; addUlt(t,1);
     if(typeof vfxOn==='function'&&vfxOn()) CHARFX.balloon?.card?.(c,t);
     floatText(t,'大招點 +1','info'); log(`🎈 特殊卡【甜心氣球】${t.name} 大招點 +1`); fixPlan(); render(); } });
@@ -3123,10 +3141,10 @@ CHARS.lucis={ name:'露西絲', ver:'3.3下半', star:5, elem:'光', gender:'女
   res:c=>`${enRes()}・武神之怒 ${c.wrath/2|0}%（${c.wrath} 層）・光力 ${lcLv(c,'light')}・火力 ${lcLv(c,'fire')}${c.eternal?`・能量永續 ${c.eternal}`:''}`,
   turnStart(c){
     enDeal(); c.light=1; c.fire=1; c.skills=CHARS.lucis.skills;
-    if(c.eternal>0){ c.eternal--;   // 懲罰執行【能量永續】：手牌多兩張能量卡（只在這回合）＋1 行動點
+    if(c.eternal>0){ c.eternal--;   // 懲罰執行【能量永續】：手牌多兩張能量卡（只在這回合）＋1 行動格
       const v=[fnCardVal(c),fnCardVal(c)]; c.cards.push(...v); c.cardUsed.push(false,false); c.skills=['lcC0','lcC1','lcC2','lcC3','lcS1','lcS2'];
-      state.ap++; state.turnAP++; floatText(c,'能量卡 +2・行動點 +1','info');
-      log(`⚡ ${c.name}【能量永續】額外能量卡 ${v.join('、')} 點，行動點 +1（剩 ${c.eternal} 回合）`); }
+      state.ap++; state.turnAP++; floatText(c,'能量卡 +2・行動格 +1','info');
+      log(`⚡ ${c.name}【能量永續】額外能量卡 ${v.join('、')} 點，行動格 +1（剩 ${c.eternal} 回合）`); }
   },
   onEnergySpend(c,who,n){ c.wrath=Math.min(LC_MAX,c.wrath+n); c.light+=n; },
   onCast(c,who,sk){ if(sk&&sk.energy) c.fire++; },
@@ -3144,11 +3162,11 @@ Object.assign(SKILLS,{
       const seq=enSeq(), i=seq.findIndex(q=>q.key==='lcS1'), nx=seq[(i+1)%seq.length];
       if(nx&&nx.key!=='lcS1'){ addBuff(nx.c,{key:'lcGlory',name:'血之榮光',turns:1,good:true,mods:{atkPct:.18}}); log(`　右邊的【${SKILLS[nx.key].name}】：${nx.c.name} 攻擊 +18%（一回合）`); } } },
   lcS2:{ name:'懲罰執行', ...enCost(2), enOnce:true,
-    desc:()=>'消耗 2 點全隊能量。一卡：每回合只放一次。光力、火力 +2 級（兩回合）；我方獲得兩回合「能量永續」：每回合開始手牌額外生成兩張能量卡，並 +1 行動點。',
+    desc:()=>'消耗 2 點全隊能量。一卡：每回合只放一次。光力、火力 +2 級（兩回合）；我方獲得兩回合「能量永續」：每回合開始手牌額外生成兩張能量卡，並 +1 行動格。',
     use(c){ fnSpend(c,2); addBuff(c,{key:'lcPunish',name:'懲罰執行',turns:2,good:true,dispellable:false}); c.eternal=2;
       log(`⚡ ${c.name}【懲罰執行】光力、火力 +2 級（兩回合），能量永續兩回合`); } },
   lcUlt:{ name:'荷普多的憤怒', attack:true, freeUlt:true,
-    desc:c=>`（累積消耗能量 10 點可釋放，不耗行動點）群體 攻擊×(600%＋武神之怒層數×3%) 魔法傷害；敵人獲得三回合「瓦解心智」：物理、魔法防禦 -20%。我方能量技能爆率 +35%、爆傷 +60%，持續三回合。${c?`（目前倍率 ${600+c.wrath*3}%）`:''}`,
+    desc:c=>`（累積消耗能量 10 點可釋放，不佔行動格）群體 攻擊×(600%＋武神之怒層數×3%) 魔法傷害；敵人獲得三回合「瓦解心智」：物理、魔法防禦 -20%。我方能量技能爆率 +35%、爆傷 +60%，持續三回合。${c?`（目前倍率 ${600+c.wrath*3}%）`:''}`,
     use(c){ const m=6+c.wrath*.03;
       E().forEach(e=>{ dealDamage(c,e,m,{type:'magic',ult:true,label:'大招'}); if(e.alive) addBuff(e,{key:'lcBreak',name:'瓦解心智',turns:3,good:false,mods:{physDefDown:.2,magDefDown:.2}}); });
       addBuff(c,{key:'lcHope',name:'荷普多的憤怒',turns:3,good:true,dispellable:false});
@@ -3226,7 +3244,7 @@ Object.assign(SKILLS,{
 //         馬克辛的大招傷害 +0.6%×目標層數
 // 異錯卡：每疊一次碎花常 +1 鱗片；鱗片 15/25/35/45/55/65/75 → 每回合開始發 1~7 張特殊卡「苦苦片」
 //         有碎花常的敵人處於「幽夢」：受到我方大招與追擊傷害 +25%
-// 苦苦片：不耗行動點、視作大招；基礎攻擊×50%（大招後兩回合 65%）魔法傷害，目標每層碎花常 +1% 傷害
+// 苦苦片：不佔行動格、視作大招；基礎攻擊×50%（大招後兩回合 65%）魔法傷害，目標每層碎花常 +1% 傷害
 const MX_MAX=200, MX_TH=[15,25,35,45,55,65,75];
 const mxOn=()=>allies.find(a=>a.id==='maxin'&&a.alive);
 const mxCards=c=>MX_TH.filter(t=>c.scale>=t).length;
@@ -3270,9 +3288,9 @@ Object.assign(SKILLS,{
 
 // 特殊卡「苦苦片」
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=findAlly('maxin'); return c&&c.kk>0&&state.phase==='plan'&&!!T(); },
+  who:'maxin', ok:()=>{ const c=findAlly('maxin'); return c&&c.kk>0&&state.phase==='plan'&&!!T(); },
   html:()=>{ const c=findAlly('maxin'), t=T(), p=hasBuff(c,'mxUltB')?65:50;
-    return `<button class="card spcard mx-card" title="苦苦片：不占行動點，視作大招。對 ${t?t.name:'目標'} 造成 基礎攻擊×${p}% 魔法傷害，每層碎花常 +1% 傷害。"><span class="spgem"></span><b>苦苦片 ×${c.kk}</b><small>${t?`${t.name} 碎花 ${t.mxF||0}`:''}</small><em>特殊</em></button>`; },
+    return `<button class="card spcard mx-card" title="苦苦片：不佔行動格，視作大招。對 ${t?t.name:'目標'} 造成 基礎攻擊×${p}% 魔法傷害，每層碎花常 +1% 傷害。"><span class="spgem"></span><b>苦苦片 ×${c.kk}</b><small>${t?`${t.name} 碎花 ${t.mxF||0}`:''}</small><em>特殊</em></button>`; },
   use:()=>{ const c=findAlly('maxin'), t=T(); if(!c||!t||c.kk<=0) return; c.kk--;
     if(typeof vfxOn==='function'&&vfxOn()) CHARFX.maxin?.card?.(c,t);
     dealDamage(c,t,hasBuff(c,'mxUltB')?.65:.5,{type:'magic',ult:true,base:c.atk,dmgBonus:.01*(t.mxF||0),label:'苦苦片'});
@@ -3341,7 +3359,7 @@ Object.assign(SKILLS,{
 'use strict';
 // 可可妮特（3.5下半）火系 女性・薪火／輔助／增益
 // 使用者的設計：薪火輔助，大招可以複製技能三次；其餘參考《重返未來：1999》洛倫茲蝴蝶改寫，數值由 Claude 依本作換算。
-// 大招 → 下回合開始選一名角色的一個技能，得到三張複製品（排進行動序列，不耗行動點與行動次數、不給大招點，沒用完回合結束消失）
+// 大招 → 下回合開始選一名角色的一個技能，得到三張複製品（排進行動序列，不佔行動格與行動次數、不給大招點，沒用完回合結束消失）
 const COCO_COPY=3;
 const cocoOn=()=>allies.find(a=>a.id==='coconette'&&a.alive);
 const cocoMates=()=>fireChars().filter(a=>a.alive);
@@ -3392,13 +3410,13 @@ Object.assign(SKILLS,{
       const n=t.ccTurn===state.turn?t.ccTook*cocoEcho():0; if(t.alive&&n>=1) dealDamage(c,t,1,{base:n,flat:true,trueDmg:true,noCrit:true,extra:true,label:'回甘'}); } },
   ccS2:{ name:'分你一口', desc:()=>`自己與全體薪火隊友獲得三回合「始動之焰」：每次攻擊命中敵人時，多附加 1 層燃燒，且爆擊傷害 +35%。並獲得 10 層薪火。`,
     use(c){ cocoMates().forEach(a=>addBuff(a,{key:'ccWing',name:'始動之焰',turns:3,good:true,mods:{critDmg:.35}})); cocoFire(c,10,'分你一口'); } },
-  ccUlt:{ name:'三份甜點', freeUlt:true, desc:()=>`不消耗行動點。下回合開始時，選擇我方任一角色的一個技能，獲得三張複製品：施放時不耗行動點、不占技能次數，也不給大招點。每打出一張，可可妮特大招點 +1。沒用完的在回合結束消失。每回合限一次的技能和能量技能不能複製。`,
+  ccUlt:{ name:'三份甜點', freeUlt:true, desc:()=>`不佔行動格。下回合開始時，選擇我方任一角色的一個技能，獲得三張複製品：施放時不佔行動格、不占技能次數，也不給大招點。每打出一張，可可妮特大招點 +1。沒用完的在回合結束消失。每回合限一次的技能和能量技能不能複製。`,
     use(c){ c.ccNext=true; floatText(c,'下回合複製 ×3','info'); } },
 });
 
 // ---------- 複製品：選擇與排程 ----------
 const cocoCan=k=>{ const s=SKILLS[k]; return s&&!s.energy&&!s.noAct&&!s.oncePerTurn&&!s.planOk&&s.cardIdx==null; };
-const cocoLeft=c=>c&&c.print&&c.print.a.alive?c.print.n-state.plan.filter(p=>p.free==='copy').length:0;
+const cocoLeft=c=>c&&c.print&&c.print.a.alive?c.print.n:0;
 function cocoUse(a){   // battle.js doAction 施放複製品時呼叫
   const c=allies.find(x=>x.id==='coconette'); if(!c||!c.print) return; c.print.n--;
   if(c.alive){ addUlt(c,1); floatText(c,'大招點 +1','info'); }   // 大招自循環
@@ -3417,13 +3435,13 @@ function cocoPicker(c){
   m.querySelector('.ccno').onclick=close; m.classList.add('show');
 }
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=findAlly('coconette'); return c&&c.ccReady&&state.phase==='plan'; },
+  who:'coconette', ok:()=>{ const c=findAlly('coconette'); return c&&c.ccReady&&state.phase==='plan'; },
   html:()=>`<button class="card spcard cc-card" title="選一個技能，獲得三張複製品"><span class="spgem"></span><b>三份甜點</b><small>選擇要複製的技能</small><em>特殊</em></button>`,
   use:()=>{ const c=findAlly('coconette'); if(c&&c.ccReady&&state.phase==='plan') cocoPicker(c); } },{
-  ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
-  html:()=>{ const c=findAlly('coconette'), p=c.print; return `<button class="card spcard cc-card" title="複製品：排進行動，不耗行動點"><span class="spgem"></span><b>${SKILLS[p.key].name}</b><small>${p.a.name}・剩 ${cocoLeft(c)}</small><em>複製</em></button>`; },
+  who:'coconette', ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
+  html:()=>{ const c=findAlly('coconette'), p=c.print; return `<button class="card spcard cc-card" title="複製品：排進行動，不佔行動格"><span class="spgem"></span><b>${SKILLS[p.key].name}</b><small>${p.a.name}・剩 ${cocoLeft(c)}</small><em>複製</em></button>`; },
   use:()=>{ const c=findAlly('coconette'); if(state.phase!=='plan'||cocoLeft(c)<=0) return; const at=state.allyTarget;
-    state.plan.push({c:c.print.a,kind:'skill',key:c.print.key,target:T(),ally:at&&at.alive&&allies.includes(at)?at:null,free:'copy'}); fixPlan(); render(); } });
+    playCard(c.print.a,'skill',c.print.key,T(),at&&at.alive&&allies.includes(at)?at:null,true); } });
 
 ;
 'use strict';
@@ -3445,7 +3463,7 @@ function yxCure(t,n,k,why){
 function yxLow(t){ if(t.yxGrass>0&&t.hp>0&&t.hp<t.maxHp*.4) yxCure(t,1,1,'生命低於 40%'); }
 // 致命傷（core.js、v16.js 的倒下判定）
 function yxSave(t){ if(!(t.yxGrass>0)||!yxIn()) return false; t.hp=1; floatText(t,'百草護命','info'); yxCure(t,t.yxGrass,.5,'擋下致命傷'); return true; }
-// 解毒：從下回合起三回合，行動點 +1、每人可以行動三次
+// 解毒：從下回合起三回合，行動格 +1、每人可以行動三次
 const yxDetox=()=>{ const c=findAlly('yushuxin'); return !!c&&state.turn>=c.yxFrom&&state.turn<=c.yxTo; };
 
 CHARS.yushuxin={ name:'雨書欣', ver:'3.6上半', star:5, elem:'木', gender:'女性', tags:'中毒/治療/輔助', color:'#4fb477',
@@ -3468,8 +3486,8 @@ Object.assign(SKILLS,{
     use(c){ E().forEach(e=>{ dealDamage(c,e,1.75); addPoison(e,2,2,c); });
       teamBuff({key:'yxS1',name:'草藥',turns:2,good:true,mods:{poisonDmg:.15,dr:.15}});
       aliveAllies().forEach(a=>{ a.yxGrass=YX_GRASS; floatText(a,`百草 ${YX_GRASS}`,'info'); }); } },
-  yxS2:{ name:'解毒', desc:()=>'下回合開始，每回合行動點 +1，我方每人可以連續行動三次，持續三回合。',
-    use(c){ if(!yxDetox()) c.yxFrom=state.turn+1; c.yxTo=state.turn+3; floatText(c,'解毒','info'); log(`🍵 ${c.name}【解毒】到第 ${c.yxTo} 回合：行動點 +1，每人可以行動三次`); } },
+  yxS2:{ name:'解毒', desc:()=>'下回合開始，每回合行動格 +1，我方每人可以連續行動三次，持續三回合。',
+    use(c){ if(!yxDetox()) c.yxFrom=state.turn+1; c.yxTo=state.turn+3; floatText(c,'解毒','info'); log(`🍵 ${c.name}【解毒】到第 ${c.yxTo} 回合：行動格 +1，每人可以行動三次`); } },
   yxUlt:{ name:'自然之力', attack:true, desc:()=>'全體 攻擊×600% 物理傷害，並立刻結算敵方中毒（方赫的領域內不會消耗）。我方獲得「毒性理解」三回合：中毒傷害 +25%、中毒爆傷 +35%。',
     use(c){ E().forEach(e=>dealDamage(c,e,6,{ult:true,label:'大招'})); E().forEach(e=>poisonSettle(e));
       teamBuff({key:'yxUlt',name:'毒性理解',turns:3,good:true,mods:{poisonDmg:.25,poisonCd:.35}}); } },
@@ -3479,7 +3497,7 @@ Object.assign(SKILLS,{
 'use strict';
 // 克拉拉（3.6下半）水系 女性・大招／副C／輔助（Claude 設計，機制參考《重返未來：1999》虛構集與她的狂想）
 // 樂譜：隊友放大招時累積，單體大招 → 獨奏 clSolo、其餘 → 合奏 clEns；每次固定 4 層（免費大招也算），各最多 20 層
-// 安可曲 clCard：特殊卡，不耗行動點，讓大招點最高的隊友立刻免費放一次大招（層數 ×2）
+// 安可曲 clCard：特殊卡，不佔行動格，讓大招點最高的隊友立刻免費放一次大招（層數 ×2）
 const CL_MAX=20;
 const clOn=()=>findAlly('clara');
 const clSingle=u=>{ let t=''; try{ t=String(SKILLS[u.ultKey].desc(u)); }catch(e){} return /單體/.test(t); };
@@ -3502,14 +3520,14 @@ async function clEncore(c){
   state.phase='plan'; fixPlan(); render();
 }
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=clOn(); return !!c&&c.clCard>0&&state.phase==='plan'&&!!clMate(c); },
-  html:()=>`<button class="card spcard" title="不耗行動點，隊友立刻免費放大招"><span class="spgem"></span><b>安可曲</b><small>${clMate(clOn()).name}・大招</small><em>特殊</em></button>`,
+  who:'clara', ok:()=>{ const c=clOn(); return !!c&&c.clCard>0&&state.phase==='plan'&&!!clMate(c); },
+  html:()=>`<button class="card spcard" title="不佔行動格，隊友立刻免費放大招"><span class="spgem"></span><b>安可曲</b><small>${clMate(clOn()).name}・大招</small><em>特殊</em></button>`,
   use:()=>{ const c=clOn(); if(c) clEncore(c); } });
 
 CHARS.clara={ name:'克拉拉', ver:'3.6下半', star:5, elem:'水', gender:'女性', tags:'大招/副C/輔助', color:'#5aa9e6',
   hp:1000, atk:120, def:52, cr:.15, cd:.6, ultMax:8,
   passives:[
-    ['自動演奏','大招點上限變為 8，入場獲得三點大招點與一張「安可曲」。隊友放單體大招時獲得獨奏、放其他大招時獲得合奏：每次固定四層（免費的大招也算），各最多 20 層。隊友每放一次大招，自身大招點 +1（每回合最多四點）。<br>安可曲（特殊卡，最多持有一張）：不耗行動點，讓大招點最高的隊友立刻放一次大招，不消耗他的大招點。這次獲得的樂譜加倍，自身大招點再 +1。'],
+    ['自動演奏','大招點上限變為 8，入場獲得三點大招點與一張「安可曲」。隊友放單體大招時獲得獨奏、放其他大招時獲得合奏：每次固定四層（免費的大招也算），各最多 20 層。隊友每放一次大招，自身大招點 +1（每回合最多四點）。<br>安可曲（特殊卡，最多持有一張）：不佔行動格，讓大招點最高的隊友立刻放一次大招，不消耗他的大招點。這次獲得的樂譜加倍，自身大招點再 +1。'],
     ['尾聲','一次大招消耗十層以上樂譜時，下回合開始獲得一張安可曲。每消耗一層，自身大招傷害 +1%，最多 +40%（整場）。<br>每消耗一層獨奏或合奏，自身物理創傷（造成的物理傷害）+1%，最多 +100%（整場，當次大招立即生效）。<br>入場時，自身攻擊力 +35%（永久）。'] ],
   init:c=>{ Object.assign(c,{clSolo:0,clEns:0,clCard:1,clTail:false,clTale:0,clWound:0,clTurn:-1,clGot:0,clEnc:false}); c.ult=3; },
   res:c=>`獨奏 ${c.clSolo}/20・合奏 ${c.clEns}/20・大招傷害 +${c.clTale}%・物理創傷 +${c.clWound}%${c.clCard?'・安可曲':c.clTail?'・下回合安可曲':''}`,
@@ -3631,7 +3649,7 @@ CHARS.agnes={ name:'伊格妮絲', ver:'3.7下半', star:5, elem:'火', gender:'
     front:`<rect x="78" y="66" width="14" height="18" rx="4" fill="#ffd9a0" stroke="#8a4b16"/><path d="M85 70 q5 6 0 11 q-5 -5 0 -11z" fill="#f97316"/><path d="M80 66 q5 -7 10 0" stroke="#8a4b16" fill="none"/>`} };
 
 Object.assign(SKILLS,{
-  agS1:{ name:'點燈', free:()=>!!egOn(), desc:()=>'注入 6 點餘暉。指定一名隊友（沒指定時給照鷺鷥）持燈兩回合：攻擊時染色 1 → 3 點，每放一次技能再注入 2 點餘暉。照鷺鷥在場時，每回合第一次施放不耗行動點。',
+  agS1:{ name:'點燈', free:()=>!!egOn(), desc:()=>'注入 6 點餘暉。指定一名隊友（沒指定時給照鷺鷥）持燈兩回合：攻擊時染色 1 → 3 點，每放一次技能再注入 2 點餘暉。照鷺鷥在場時，每回合第一次施放不佔行動格。',
     use(c){ addGlow(6,c); const u=state.allyPick||egOn()||aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
       addBuff(u,{key:'agLamp',name:'持燈',turns:2,good:true}); floatText(u,'持燈','info'); } },
   agS2:{ name:'照路', attack:true, desc:()=>'群體 攻擊×150% 魔法傷害。兩回合內，餘暉與光羽對牠們穿透 +30%、爆擊傷害 +40%。',
@@ -3718,7 +3736,7 @@ Object.assign(SKILLS,{
 // 礦脈 e.lnWeld（全場只有一個目標）：被我方攻擊時萊諾 +1 琥珀光；魔法攻擊再 +1，且目標魔法防禦 -1%（最多 -50%）
 // 裂隙 e.lnK：崩岩命中時消耗一層，觸發該力場階數的額外效果
 // 鑽掘 c.lnSew：剩餘回合數（可疊加），每次我方回合結束自動打一次「崩岩」（lnStrike）
-const LN_A=60, LN_V=240, LN_K=.03;   // LN_K 是照使用者要的強度（超過貝利爾、追上毒隊）調的，不要自行下修
+const LN_A=60, LN_V=240, LN_K=.008;   // LN_K 是照使用者定的 3.9 傷害標準（約 700 萬）調的
 // 改層數一律走 lnSet，攻擊加成才會同步
 function lnSet(c,a,v){ a=Math.min(LN_A,a); v=Math.min(LN_V,v); c.permAtk=(c.permAtk||0)+.003*(a+v-c.lnA-c.lnV); c.lnA=a; c.lnV=v; }
 const lnArc=(c,n)=>lnSet(c,c.lnA+n,c.lnV);
@@ -3777,11 +3795,75 @@ Object.assign(SKILLS,{
 
 ;
 'use strict';
+// 雷可恩（3.9下半）木系 男性・力場／追擊／物理
+// 電荷 c.rkCharge（上限 80，塑造一 100）：每回合開始 +5；我方每注入 20 點力場再 +5
+// 蓄電 c.rkJar（最多 3）：雙方行動結束後全部放掉——每層一輪碎鐵（2＋力場階數 下），全部打完後每層一發磁爆，共用同一份電荷
+// 磁充力 state.rkForce（最多 25）：首次放磁瓶充能後，每注入 10 點力場 +1，全隊物傷 +4%／層
+// 超時代發電 c.rkVolt（最多 60）：每次追擊 +1，全隊技能與大招傷害 +1%／層
+const RK_JARS=3, RK_FORCE=25, RK_VOLT=60;
+const rkS=(c,n)=>(c.shape||0)>=n, rkMax=c=>rkS(c,1)?100:80, rkFlow=c=>hasBuff(c,'rkCond')?(rkS(c,3)?.5:.3):0;
+const rkStore=(c,n)=>{ c.rkCharge=Math.min(rkMax(c),c.rkCharge+n); };
+function rkJar(c){ if(c.rkJar>=RK_JARS){ rkStore(c,10); floatText(c,'電荷 +10','info'); } else { c.rkJar++; floatText(c,`蓄電 ${c.rkJar} 層`,'info'); } }
+const rkStack=(key,name,mods)=>aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key===key); if(b) b.mods=mods; else addBuff(a,{key,name,turns:9999,good:true,dispellable:false,mods}); });
+// 磁爆通換術：大招、追擊、技能互相享有另外兩類的增益，衰減 50%（塑造五 25%）；本來就吃得到的不重複算
+const rkKeep=c=>hasBuff(c,'rkSwap')?(rkS(c,5)?.75:.5):0;
+function rkBorrow(c,sort){
+  const own={skill:mod(c,'skillDmg'),ult:mod(c,'ultDmg')+teamUltDmg()+dmUltOver(c),chase:mod(c,'chaseDmg')+rkFlow(c)}, d=findAlly('disco');
+  let v=0; for(const k in own) if(k!==sort) v+=own[k];
+  if(d&&sort==='ult') v+=discoNight(d); if(findAlly('hollow')&&sort!=='skill') v+=.15; return v;
+}
+CHARS.raykon={ name:'雷可恩', ver:'3.9下半', star:5, elem:'木', gender:'男性', tags:'力場/追擊/物理', color:'#f1be2d',
+  hp:1000, atk:122, def:55, cr:.15, cd:.6, passives:[['磁電體質',''],['轉換場','']],
+  init:c=>Object.assign(c,{rkCharge:0,rkJar:0,rkFed:0,rkPour:0,rkOpen:false,rkForce:0,rkVolt:0,rkFired:0}),
+  res:c=>`${fieldTxt()}・電荷 ${c.rkCharge}/${rkMax(c)}・蓄電 ${c.rkJar}/${RK_JARS}${c.rkOpen?`・磁充力 ${c.rkForce}/${RK_FORCE}`:''}・超時代發電 ${c.rkVolt}/${RK_VOLT}`,
+  battleStart:c=>addField(rkS(c,4)?20:10),
+  turnStart:c=>rkStore(c,5),
+  onField(c,n){
+    c.rkFed+=n; rkStore(c,Math.floor(c.rkFed/20)*5); c.rkFed%=20;
+    if(!c.rkOpen) return;
+    c.rkPour+=n; c.rkForce=Math.min(RK_FORCE,c.rkForce+Math.floor(c.rkPour/10)); c.rkPour%=10;
+    if(c.rkForce) rkStack('rkForce','磁充力',{physDmg:(rkS(c,4)?.05:.04)*c.rkForce});
+  },
+  onChase(c,src){ if(src!==c||c.rkVolt>=RK_VOLT) return; c.rkVolt++; rkStack('rkVolt','超時代發電',{skillDmg:.01*c.rkVolt,ultDmg:.01*c.rkVolt}); },
+  dmgMod(c,t,opt){ const sort=opt.chase?'chase':opt.ult?'ult':c.casting==='skill'&&!opt.extra?'skill':''; if(!sort) return 0; const k=rkKeep(c); return (sort==='chase'?rkFlow(c):0)+(k?k*rkBorrow(c,sort):0); },
+  async endTurn(c){
+    const jars=c.rkJar; if(!jars||!E().length) return; c.rkJar=0;
+    const st=fieldStage(), k=Math.floor(c.rkCharge/10), up=rkS(c,2); c.rkCharge=0; c.rkFired=state.turn;
+    if(rkS(c,1)){ c.rkCharge=k*3; c.rkJar=1; floatText(c,'剩磁','info'); }
+    const o={chase:true,critRateBonus:st>=2?.2:0,pen:st>=3?.3:0}, cd=()=>rkKeep(c)*mod(c,'ultCd'), step=ms=>new Promise(r=>setTimeout(r,ms*(state.speed||1)));
+    const rounds=jars*(2+st), acts=['rk:pluck','rk:sweep','rk:drop']; let shots=0;
+    log(`🧲 ${c.name} 釋放 ${jars} 層蓄電：碎鐵 ×${rounds}、磁爆 ×${jars}（電荷 ${k*10}）`); banner(`${c.name}・碎鐵`,CHARS.raykon.color,false);
+    for(let j=0;j<rounds&&E().length&&c.alive;j++){
+      stagePlay(c,acts[j%3]); await step(110);
+      dealDamage(c,T(),up?2+.4*k:1.5+.3*k,{...o,critDmgBonus:cd(),label:'碎鐵'}); shots++; chaseEvent(c); render(); await step(190); await flush();
+    }
+    const jam=st>=3?.3*Math.min(15,shots):0, m=jam+(up?4.5+1.1*k:3+.8*k);   // 磁場干擾
+    for(let j=0;j<jars&&E().length&&c.alive;j++){
+      if(!j) banner(`${c.name}・磁爆`,CHARS.raykon.color,false);
+      stagePlay(c,'rk:grip'); await step(300);
+      (st>=3?E():[T()]).forEach(t=>dealDamage(c,t,m,{...o,critDmgBonus:cd(),label:'磁爆'})); chaseEvent(c); render(); await step(500); await flush();
+    }
+  },
+  roundEnd:c=>addField(rkS(c,4)?10:5),
+  skills:['rkS1','rkS2'], ult:'rkUlt',
+  look:{hair:['#f1be2d','#414d58'],eye:'#4cdef5',outfit:'#414d58',trim:'#4cdef5',accent:'#ffc86a',short:true,front:''} };
+
+Object.assign(SKILLS,{
+  rkS1:{ name:'懸針', attack:true, desc:()=>'',
+    use(c){ dealDamage(c,T(),rkS(c,3)?3.5:2.5,{critDmgBonus:rkKeep(c)*mod(c,'ultCd')}); addBuff(c,{key:'rkCond',name:'導電',turns:3,good:true}); addField(10); } },
+  rkS2:{ name:'磁瓶充能', desc:()=>'',
+    use(c){ c.rkOpen=true; teamBuff({key:'rkMag',name:'萬磁',turns:3,good:true,mods:{ultDmg:.15,atkPct:.2}}); rkStore(c,rkS(c,3)?25:15); rkJar(c); addField(10); } },
+  rkUlt:{ name:'萬鐵歸位', attack:true, desc:()=>'',
+    use(c){ dealDamage(c,T(),rkS(c,5)?30:20,{ult:true,label:'大招'}); addBuff(c,{key:'rkSwap',name:'磁爆通換術',turns:3,good:true}); rkStore(c,10); rkJar(c); addField(20); } },
+});
+
+;
+'use strict';
 // 選角畫面的排列順序；新增角色時記得在這裡加上 id，並在 index.html 加上 <script>
 const CHAR_ORDER=['marugu','wenfu','baimo','mors','ussi','bard','morse','mary','mitalan','crow','marin','lody',
   'berlina','karl','tephe','dobalina','semira','sos','pearl','napo','disco','fangh','fur','lindsay','gauss','michiko',
   'flower','mandy','limobai','mibai','lolita','samik','mick','melanie','sarah',
-  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin','clara','cain','agnes','jupiter','leno'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
+  'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin','clara','cain','agnes','jupiter','leno','raykon'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
 
 // 技能代號不能和別的角色重複，否則後載入的會蓋掉前面的（柏琳娜曾被貝兒蓋掉）
 (function(){ const own={}; CHAR_ORDER.forEach(id=>[...CHARS[id].skills,CHARS[id].ult].forEach(k=>{ if(own[k]) console.error(`技能代號重複：${k}（${own[k]}、${id}）`); if(!SKILLS[k]) console.error(`找不到技能：${k}（${id}）`); own[k]=id; })); })();
@@ -3789,7 +3871,7 @@ const CHAR_ORDER=['marugu','wenfu','baimo','mors','ussi','bard','morse','mary','
 ;
 'use strict';
 // ====================== 養成：角色等級、專屬武器、關卡難度 ======================
-// 存在 localStorage『apwar.growth』：dust 星塵、lv 角色等級、wp 武器等級（以武器的原主人 id 記）、eq 誰裝了哪把、tier／open 各關目前與已解鎖的難度
+// 存在 localStorage『w3022.growth』：dust 星塵、lv 角色等級、wp 武器等級（以武器的原主人 id 記）、eq 誰裝了哪把、tier／open 各關目前與已解鎖的難度
 const GROWTH={
   maxLv:60, maxWp:10, maxTier:10, gift:1000000, giftId:'g1',   // giftId 換一個新的字串，所有存檔就會再各領一次 gift
   hp:1.5, atk:1.5, def:.8,                        // 滿級時的增幅：生命、攻擊 +150%，防禦 +80%
@@ -3809,7 +3891,7 @@ const WP_MAIN={atk:'攻擊',hp:'生命',def:'防禦'};
 // ---------- 存檔 ----------
 const growInt=(v,a,b)=>Math.max(a,Math.min(b,Math.floor(Number(v))||a));
 let grow=(function(){
-  let s=null; try{ s=JSON.parse(localStorage.getItem('apwar.growth')); }catch(e){}
+  let s=null; try{ s=JSON.parse(localStorage.getItem('w3022.growth')); }catch(e){}
   s=s&&typeof s==='object'?s:{};
   const g={dust:growInt(s.dust,0,1e9),lv:{...s.lv},wp:{...s.wp},eq:{...s.eq},tier:{...s.tier},open:{...s.open},gift:s.gift||''};
   if(g.gift!==GROWTH.giftId){ g.gift=GROWTH.giftId; g.dust+=GROWTH.gift; }
@@ -3817,7 +3899,7 @@ let grow=(function(){
   const held=CHAR_ORDER.map(id=>g.eq[id]||id); if(new Set(held).size!==held.length||held.some(w=>!CHAR_ORDER.includes(w))) g.eq={};
   return g;
 })();
-function growSave(){ try{ localStorage.setItem('apwar.growth',JSON.stringify(grow)); }catch(e){} }
+function growSave(){ try{ localStorage.setItem('w3022.growth',JSON.stringify(grow)); }catch(e){} }
 const lvOf=id=>growInt(grow.lv[id],1,GROWTH.maxLv);
 const weaponOf=id=>grow.eq[id]||id;                              // 這個角色裝的武器（預設自己的）
 const wpHolder=w=>CHAR_ORDER.find(id=>weaponOf(id)===w);
@@ -3954,6 +4036,8 @@ const WEAPONS={
     turn(c,p){ const o=aliveAllies().filter(a=>a!==c), a=o.length&&pick(o); wpSay(c,a?`照亮 ${a.name}`:''); [c,a].forEach(u=>u&&addBuff(u,{key:'wpDisco',name:'聚光',turns:1,good:true,mods:{skillDmg:.22*p}})); }},
   leno:{n:'地核鑽機',m:'atk',s:'dmgPct',r:'critDmg',fx:'鑽探',t:p=>`每回合第一次施放攻擊技能或大招後，對目標補上一鑽：攻擊×${wpPct(.8*p)} 魔法傷害，並注入 ${wpInt(3*p)} 點力場。`,
     cast(c,p,q,sk){ const t=T(); if(!t||!sk.attack||!wpLim(c,'a')) return; wpSay(c,'補上一鑽'); wpHit(c,t,.8*p,{type:'magic'}); addField(wpInt(3*p)); }},
+  raykon:{n:'磁電瓶',m:'atk',s:'dmgPct',r:'critDmg',fx:'餘電',t:p=>`每回合結束時，若本回合發動過磁爆，獲得 ${wpInt(4*p)} 點電荷。`,
+    end(c,p){ if(c.id!=='raykon'||c.rkFired!==state.turn) return; wpSay(c,`電荷 +${wpInt(4*p)}`); rkStore(c,wpInt(4*p)); }},
   jupiter:{n:'沼心木杖',m:'atk',s:'dotDmg',r:'critRate',fx:'淤積',t:p=>`敵人身上的中毒每結算一次，自己造成的燃燒／中毒傷害 +${wpPct(.02*p)}，最多 8 層（整場）。`,
     dyn:(c,p,q)=>({dotDmg:(q.n||0)*.02*p})},   // 層數在 wpPoison() 累積
   fangh:{n:'催化燒瓶',m:'atk',s:'dotDmg',r:'pen',fx:'滲透',t:p=>`全隊攻擊力 +${wpPct(.08*p)}。自己造成傷害時給目標 2 層中毒，持續兩回合，每回合對同一個敵人只觸發一次。`,
@@ -3973,8 +4057,8 @@ const WEAPONS={
     ahit(c,p,q,src,t){ if(!t.alive) return; const g=t.hp/t.maxHp, n=g<.25?3:g<.5?2:g<.75?1:0; t.wpGate=t.wpGate||0; if(n<=t.wpGate) return; const k=n-t.wpGate; t.wpGate=n; wpSay(c,`${t.name} 跌破門檻`); for(let i=0;i<k;i++) wpHit(c,t,1.1*p,{type:'magic'}); }},
   limobai:{n:'舞龍長棍',m:'atk',s:'chaseDmg',r:'pen',fx:'趁亂',t:p=>`我方每賦予敵人 4 次負面狀態，追加一擊 攻擊×${wpPct(.9*p)}，自己穿透 +${wpPct(.02*p)}（最多 5 層，整場有效）。`,
     debuff(c,p,q){ q.n=(q.n||0)+1; if(q.n<4) return; q.n=0; q.k=Math.min(5,(q.k||0)+1); wpSay(c,`穿透 ${q.k} 層`); wpHit(c,T(),.9*p); }, dyn:(c,p,q)=>({pen:(q.k||0)*.02*p})},
-  mibai:{n:'混色調色盤',m:'atk',s:'critRate',r:'critDmg',fx:'靈感',t:p=>`我方每施放 ${wpInt(17-5*p)} 次技能或大招，下回合行動點 +1。`,
-    acast(c,p,q){ q.n=(q.n||0)+1; }, turn(c,p,q){ const k=wpInt(17-5*p); if((q.n||0)<k) return; q.n-=k; state.ap++; state.turnAP=state.ap; wpSay(c,'行動點 +1'); }},
+  mibai:{n:'混色調色盤',m:'atk',s:'critRate',r:'critDmg',fx:'靈感',t:p=>`我方每施放 ${wpInt(17-5*p)} 次技能或大招，下回合行動格 +1。`,
+    acast(c,p,q){ q.n=(q.n||0)+1; }, turn(c,p,q){ const k=wpInt(17-5*p); if((q.n||0)<k) return; q.n-=k; state.ap++; state.turnAP=state.ap; wpSay(c,'行動格 +1'); }},
   lolita:{n:'陰陽鬼牌',m:'hp',s:'healPct',r:'ultDmg',fx:'還魂',t:p=>`自己受到致命傷時不會倒下，回復到 ${wpPct(Math.min(.9,.4*p))} 生命。每場一次。`,
     save(c,p,q){ if(q.used) return 0; q.used=true; return Math.min(.9,.4*p); }},
   samik:{n:'再現留聲機',m:'atk',s:'ultDmg',r:'critRate',fx:'回放',t:p=>`自己每放 2 次大招，回放一次：對敵方全體造成 攻擊×${wpPct(1.5*p)}。`,
@@ -4092,9 +4176,9 @@ function edMobHit(m,n){   // 隨從受到的傷害：扣牠的血，同時計入
   if(!state.edBroke&&enemies.every(x=>!x.edMob||x.hp<=0)){ state.edBroke=true;
     addBuff(b,{key:'edBroke',name:'破陣',turns:2,good:false,dispellable:false,mods:{dmgTaken:.25}}); floatText(b,'破陣','info'); log(`⚔ 三隻隨從全滅【破陣】：${b.name} 受到的傷害 +25%，持續到下回合結束`); }
 }
-let edCase=0; try{ edCase=Math.max(0,Math.min(ED_CASES.length-1,+localStorage.getItem('apwar.edCase')||0)); }catch(err){}
+let edCase=0; try{ edCase=Math.max(0,Math.min(ED_CASES.length-1,+localStorage.getItem('w3022.edCase')||0)); }catch(err){}
 const edCur=()=>ED_CASES[edCase]||ED_CASES[0];
-function edSetCase(i){ edCase=(i+ED_CASES.length)%ED_CASES.length; try{ localStorage.setItem('apwar.edCase',edCase); }catch(err){}
+function edSetCase(i){ edCase=(i+ED_CASES.length)%ED_CASES.length; try{ localStorage.setItem('w3022.edCase',edCase); }catch(err){}
   STAGES.endless.waves=[[edCur().id,...edMobKeys()]]; STAGES.endless.name='怪異調查・'+edCur().name; if(stageKey==='endless') setStage('endless'); }
 // 評級：依積分（群怪案件一次打四個，門檻 ×3）
 const ED_RANKS=[['SSS+',2500000],['SSS',1600000],['SS',1000000],['S',600000],['A',300000],['B',100000],['C',0]];
@@ -4129,7 +4213,7 @@ function endlessAct(e){
 }
 
 // ---------- 最高紀錄（前 5 名，存在這台裝置） ----------
-const edKey=()=>edCase?'apwar.endless.'+edCur().id:'apwar.endless';
+const edKey=()=>edCase?'w3022.endless.'+edCur().id:'w3022.endless';
 function endlessRecords(){ try{ const r=JSON.parse(localStorage.getItem(edKey())||'[]'); return Array.isArray(r)?r.filter(x=>x&&x.score>0):[]; }catch(e){ return []; } }
 const endlessBest=()=>(endlessRecords()[0]||{score:0}).score;
 function edBest(i){ const o=edCase; edCase=i; const b=endlessBest(); edCase=o; return b; }
@@ -4176,9 +4260,9 @@ const STAGES={
   endless:{ name:'怪異調查・積分', waves:[ ['eternal'] ], hp:1, atk:1 },
 };
 let stageKey='normal';
-try{ const k=STAGES[localStorage.getItem('apwar.stage')]; if(k&&!k.hidden) stageKey=localStorage.getItem('apwar.stage'); }catch(e){}
+try{ const k=STAGES[localStorage.getItem('w3022.stage')]; if(k&&!k.hidden) stageKey=localStorage.getItem('w3022.stage'); }catch(e){}
 const WAVES=[];
-function setStage(k){ stageKey=k; WAVES.length=0; STAGES[k].waves.forEach(w=>WAVES.push(w)); if(!STAGES[k].hidden) try{ localStorage.setItem('apwar.stage',k); }catch(e){} }
+function setStage(k){ stageKey=k; WAVES.length=0; STAGES[k].waves.forEach(w=>WAVES.push(w)); if(!STAGES[k].hidden) try{ localStorage.setItem('w3022.stage',k); }catch(e){} }
 edBoot(); setStage(stageKey);
 function makeFoe(k,n,wave){
   const st=STAGES[stageKey], d=ENEMY_DEFS[k], t=tierOf(stageKey), hk=(d.noScale?1:st.hp)*GROWTH.foeHp(t), ak=(d.noScale?1:st.atk)*GROWTH.foeAtk(t);   // t＝難度
@@ -4209,7 +4293,7 @@ function intentOf(e){
 ;
 'use strict';
 // ====================== 征途：4 章 24 關，三星評價 ======================
-// 關卡用 STAGES.camp 這個隱藏關卡跑，選關時把波次與倍率換成那一關的；星數存在 localStorage『apwar.camp』
+// 關卡用 STAGES.camp 這個隱藏關卡跑，選關時把波次與倍率換成那一關的；星數存在 localStorage『w3022.camp』
 const CAMP=[
   { n:'星海遺跡', bg:'ruins', rule:null, nodes:[
     ['墜星碼頭',[['slime','slime']]], ['碎月長廊',[['slime','slime','slime'],['knight','slime']]], ['無聲拱門',[['lantern','slime'],['knight','lantern']]],
@@ -4225,7 +4309,7 @@ const CAMP=[
     ['沉沒王座',[['coral','lantern','coral'],['coral','leviathan','lantern']]], ['吞月之夜',[['priest','boss','priest'],['abyss']]], ['月蝕君王',[['knight','priest','knight'],['forgelord','leviathan'],['eclipseking']]] ] },
 ];
 const campIdx=(c,i)=>c*6+i, campId=(c,i)=>`${c+1}-${i+1}`;
-let campStars={}; try{ const s=JSON.parse(localStorage.getItem('apwar.camp')||'{}'); if(s&&typeof s==='object') campStars=s; }catch(e){}
+let campStars={}; try{ const s=JSON.parse(localStorage.getItem('w3022.camp')||'{}'); if(s&&typeof s==='object') campStars=s; }catch(e){}
 const starOf=(c,i)=>growInt(campStars[campId(c,i)],0,3);
 const campOpen=(c,i)=>campIdx(c,i)===0||(i?starOf(c,i-1):starOf(c-1,5))>0;       // 前一關過了就開
 const campTotal=()=>CAMP.reduce((s,_,c)=>s+[0,1,2,3,4,5].reduce((t,i)=>t+starOf(c,i),0),0);
@@ -4247,7 +4331,7 @@ STAGES.camp={ name:'征途', hidden:true, waves:[['slime']], hp:1, atk:1,
   // 星：通關／沒人倒下／回合數內。首次通關雙倍，每顆新的星再給一份
   reward(win){ const [c,i]=campAt, pay=campPay(c,i); if(!win) return {n:pay*.25*state.wave/WAVES.length};
     const got=[true,allies.every(a=>a.alive),state.turn<=campTurns(c,i)], n=got.filter(Boolean).length, old=starOf(c,i), first=!old;
-    if(n>old){ campStars[campId(c,i)]=n; try{ localStorage.setItem('apwar.camp',JSON.stringify(campStars)); }catch(e){} }
+    if(n>old){ campStars[campId(c,i)]=n; try{ localStorage.setItem('w3022.camp',JSON.stringify(campStars)); }catch(e){} }
     return {n:pay+(first?pay*2:0)+Math.max(0,n-old)*500,
       extra:`<div class="starRow">${['通關','無人倒下',`${campTurns(c,i)} 回合內`].map((t,k)=>`<span class="${got[k]?'on':''}"><i>★</i>${t}</span>`).join('')}</div>${first?'<em>首次通關獎勵</em>':''}`}; },
 };
@@ -4255,7 +4339,7 @@ STAGES.camp={ name:'征途', hidden:true, waves:[['slime']], hp:1, atk:1,
 ;
 'use strict';
 // ====================== 星軌迷宮：10 層隨機冒險，每戰後三選一祝福 ======================
-// 一趟冒險存在 localStorage『apwar.maze』，中途關掉可以接著走；生命會帶到下一層
+// 一趟冒險存在 localStorage『w3022.maze』，中途關掉可以接著走；生命會帶到下一層
 const MAZE_TOP=10;   // 星軌迷宮的層數；其他迷宮見 MAZES
 // r：稀有度 1 藍／2 紫／3 金；mods 直接疊成增益，其餘是特殊效果（見 mazeHas 的使用處）
 const BLESS={
@@ -4265,16 +4349,16 @@ const BLESS={
   heal:{n:'水瓶之淚',r:1,t:'每回合開始全隊回復 5% 生命',regen:.05}, shield:{n:'月暈護壁',r:2,t:'每場戰鬥開始獲得 20% 生命的護盾',shield:.2},
   pen:{n:'破曉之針',r:2,t:'防禦穿透 +18%',mods:{pen:.18}}, dr:{n:'靜默星域',r:2,t:'受到的傷害 -15%',mods:{dr:.15}}, all:{n:'銀河共振',r:2,t:'所有傷害 +20%',mods:{dmgPct:.2}},
   start:{n:'先驅者',r:2,t:'每場戰鬥開始全隊大招點 +2',ult:2}, after:{n:'星塵繃帶',r:2,t:'每次戰鬥勝利回復 15% 生命',after:.15},
-  ap:{n:'第六顆星',r:3,t:'每回合行動點 +1',ap:1,max:1}, glass:{n:'燃盡之星',r:3,t:'所有傷害 +45%，受到的傷害 +15%',mods:{dmgPct:.45,dr:-.15}}, trinity:{n:'三位一體',r:3,t:'攻擊 +15%、爆擊率 +10%、爆傷 +25%',mods:{atkPct:.15,critRate:.1,critDmg:.25}},
+  ap:{n:'第六顆星',r:3,t:'每回合行動格 +1',ap:1,max:1}, glass:{n:'燃盡之星',r:3,t:'所有傷害 +45%，受到的傷害 +15%',mods:{dmgPct:.45,dr:-.15}}, trinity:{n:'三位一體',r:3,t:'攻擊 +15%、爆擊率 +10%、爆傷 +25%',mods:{atkPct:.15,critRate:.1,critDmg:.25}},
 };
 const MZ_DOOR={ fight:['戰鬥','一般敵人，勝利後選一個祝福'], elite:['強敵','敵人更強，勝利後必出紫色以上的祝福'], rest:['星光泉','不戰鬥，全隊回復 40% 生命'], boss:['首領','這一層的守門人'],
   event:['命運之門','不戰鬥，遇到一件隨機事件：寶箱、祭壇、商人……'] };
 const MZ_FOES=[['slime','slime','knight'],['emberwolf','emberwolf','slime'],['lantern','knight','lantern'],['coral','slime','slime'],['priest','knight','slime'],['emberwolf','priest','emberwolf'],['coral','lantern','priest'],['knight','knight','priest']];
 const MZ_BOSS={5:['forgelord','leviathan','boss'],10:['eclipseking']};
-let maze=null; try{ /* m：迷宮代號（舊存檔沒有＝star） */ const m=JSON.parse(localStorage.getItem('apwar.maze')||'null'); if(m&&Array.isArray(m.team)&&m.team.length&&m.team.length<=TEAM_SIZE&&m.team.every(id=>CHARS[id])) maze=m; }catch(e){}
-let mazeBest=0; try{ mazeBest=growInt(localStorage.getItem('apwar.mazeBest'),0,MAZE_TOP); }catch(e){}
-let mazeBests={}; try{ mazeBests=JSON.parse(localStorage.getItem('apwar.mazeBests')||'{}')||{}; }catch(e){}
-function mazeSave(){ try{ maze?localStorage.setItem('apwar.maze',JSON.stringify(maze)):localStorage.removeItem('apwar.maze'); localStorage.setItem('apwar.mazeBest',mazeBest); localStorage.setItem('apwar.mazeBests',JSON.stringify(mazeBests)); }catch(e){} }
+let maze=null; try{ /* m：迷宮代號（舊存檔沒有＝star） */ const m=JSON.parse(localStorage.getItem('w3022.maze')||'null'); if(m&&Array.isArray(m.team)&&m.team.length&&m.team.length<=TEAM_SIZE&&m.team.every(id=>CHARS[id])) maze=m; }catch(e){}
+let mazeBest=0; try{ mazeBest=growInt(localStorage.getItem('w3022.mazeBest'),0,MAZE_TOP); }catch(e){}
+let mazeBests={}; try{ mazeBests=JSON.parse(localStorage.getItem('w3022.mazeBests')||'{}')||{}; }catch(e){}
+function mazeSave(){ try{ maze?localStorage.setItem('w3022.maze',JSON.stringify(maze)):localStorage.removeItem('w3022.maze'); localStorage.setItem('w3022.mazeBest',mazeBest); localStorage.setItem('w3022.mazeBests',JSON.stringify(mazeBests)); }catch(e){} }
 // maze：{team,floor,hp:{id:0~1},bless:{key:層數},doors,offer,dust}；offer 有值＝正在選祝福
 function mazeNew(m='star'){ maze={m,team:[...picked],floor:1,hp:Object.fromEntries(picked.map(id=>[id,1])),bless:{},curse:{},wins:0,doors:null,offer:null,dust:0}; mazeDoors(); mazeSave(); }
 function mazeDoors(){ if(maze.m&&maze.m!=='star') return mzDoors2(); const f=maze.floor;
@@ -4338,7 +4422,7 @@ const MAZE_ORDER=Object.keys(MAZES);
 const mzCfg=()=>MAZES[maze&&maze.m]||MAZES.star;
 // 詛咒：n 層疊加
 const CURSE={
-  frail:{n:'脆弱',t:'受到的傷害 +15%'}, slow:{n:'遲緩',t:'每場戰鬥第一回合行動點 -1'}, bleed:{n:'失血',t:'每回合開始失去 3% 生命'},
+  frail:{n:'脆弱',t:'受到的傷害 +15%'}, slow:{n:'遲緩',t:'每場戰鬥第一回合行動格 -1'}, bleed:{n:'失血',t:'每回合開始失去 3% 生命'},
   fury:{n:'敵人狂暴',t:'敵人傷害 +15%'}, thick:{n:'厚皮',t:'敵人生命 +20%'}, dull:{n:'鈍化',t:'爆擊率 -10%'},
 };
 const mzCurse=k=>maze&&maze.curse&&maze.curse[k]||0;
@@ -4359,7 +4443,7 @@ Object.assign(BLESS,{
   combo:{n:'連擊印記',r:2,x:1,t:'每回合每施放一個技能，該回合所有傷害 +6%（疊加）'},
   overkill:{n:'溢傷轉移',r:2,x:1,t:'擊殺時，溢出的傷害轉給隨機一名敵人',max:1},
   coin:{n:'雙面硬幣',r:3,x:1,t:'每次攻擊 50% 傷害 ×2、50% 傷害 ×0.6',max:1},
-  seventh:{n:'第七顆星',r:3,x:1,t:'每回合行動點 +1，但受到的傷害 +20%',ap:1,max:1},
+  seventh:{n:'第七顆星',r:3,x:1,t:'每回合行動格 +1，但受到的傷害 +20%',ap:1,max:1},
   purify:{n:'淨化之光',r:1,x:1,t:'移除一個詛咒，全隊回復 20% 生命',max:9,take(){ mzCleanse(); mazeHeal(.2); return false; }},
 });
 const mzB=k=>maze&&maze.bless&&maze.bless[k]||0;
@@ -4436,13 +4520,13 @@ const _mzHook=hook; hook=function(name,...a){ _mzHook(name,...a);
 ;
 'use strict';
 // ====================== 每日任務與成就 ======================
-// track(事件,次數) 累計；存在 localStorage『apwar.quest』。事件：win 勝場、ult 大招、kill 擊倒、floor 迷宮層數、clear 迷宮通關、login 登入天數
+// track(事件,次數) 累計；存在 localStorage『w3022.quest』。事件：win 勝場、ult 大招、kill 擊倒、floor 迷宮層數、clear 迷宮通關、login 登入天數
 const DAILY=[['login',1,1500,'今天來報到'],['win',2,2500,'贏得 2 場戰鬥'],['ult',10,2000,'施放 10 次大招'],['kill',20,2000,'擊倒 20 個敵人'],['floor',3,3000,'攻略迷宮 3 層']];
 const FEATS=[['login',7,10000,'累積登入 7 天'],['win',10,5000,'累積 10 勝'],['win',50,20000,'累積 50 勝'],['win',200,60000,'累積 200 勝'],['ult',100,8000,'施放 100 次大招'],['ult',1000,50000,'施放 1,000 次大招'],
   ['kill',100,6000,'擊倒 100 個敵人'],['kill',1000,40000,'擊倒 1,000 個敵人'],['floor',30,15000,'攻略迷宮 30 層'],['clear',1,20000,'星軌迷宮通關'],['star',18,10000,'征途 18 顆星'],['star',45,30000,'征途 45 顆星'],['star',72,80000,'征途 72 顆星（全滿）']];
 const today=()=>{ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); };
-let quest=(()=>{ let q=null; try{ q=JSON.parse(localStorage.getItem('apwar.quest')); }catch(e){} q=q&&typeof q==='object'?q:{}; return {day:q.day||'',now:{...q.now},all:{...q.all},got:{...q.got},feat:{...q.feat}}; })();
-function questSave(){ try{ localStorage.setItem('apwar.quest',JSON.stringify(quest)); }catch(e){} }
+let quest=(()=>{ let q=null; try{ q=JSON.parse(localStorage.getItem('w3022.quest')); }catch(e){} q=q&&typeof q==='object'?q:{}; return {day:q.day||'',now:{...q.now},all:{...q.all},got:{...q.got},feat:{...q.feat}}; })();
+function questSave(){ try{ localStorage.setItem('w3022.quest',JSON.stringify(quest)); }catch(e){} }
 function questDay(){ if(quest.day===today()) return; quest.day=today(); quest.now={}; quest.got={}; track('login',1); }
 function track(k,n){ if(quest.day!==today()&&k!=='login') questDay(); quest.now[k]=(quest.now[k]||0)+n; quest.all[k]=(quest.all[k]||0)+n; questSave(); }
 const questVal=(feat,k)=>k==='star'?campTotal():(feat?quest.all:quest.now)[k]||0;
@@ -4450,6 +4534,191 @@ const questReady=feat=>(feat?FEATS:DAILY).filter(([k,n],i)=>questVal(feat,k)>=n&
 function questClaim(feat,i){ const q=(feat?FEATS:DAILY)[i], box=feat?quest.feat:quest.got; if(!q||box[q[0]+q[1]]||questVal(feat,q[0])<q[1]) return 0;
   box[q[0]+q[1]]=1; grow.dust+=q[2]; growSave(); questSave(); return q[2]; }
 questDay();
+
+;
+'use strict';
+// 每張牌：p＝花幾點、aim＝拉到誰身上（foe 敵人／ally 隊友／self 哪裡都行）、crop＝牌面取立繪的哪一塊（x,y,寬,高，比例）
+// 由 Godot 版 data/heroes 匯出；沒列到的牌：技能 2 點、大招 3 點、能量卡 1 點
+const CARD22={
+ rkS1:{p:2,fx:'單體',aim:'foe',crop:[0.712, 0.026, 0.257, 0.243]},
+ rkS2:{p:1,fx:'增益',aim:'self',crop:[0.28, 0.43, 0.227, 0.215]},
+ rkUlt:{p:3,fx:'單體',aim:'foe'},
+ agS1:{p:2,fx:'增益',aim:'ally',crop:[0.104, 0.567, 0.231, 0.203]},
+ agS2:{p:2,fx:'群體',aim:'foe',crop:[0.654, 0.15, 0.231, 0.203]},
+ agUlt:{p:3,fx:'增益',aim:'self'},
+ arS1:{p:2,fx:'單體',aim:'foe',crop:[0.169, 0.183, 0.229, 0.223]},
+ arS2:{p:2,fx:'群體',aim:'foe',crop:[0.02, 0.417, 0.229, 0.223]},
+ arUlt:{p:3,fx:'群體',aim:'foe'},
+ bmS1:{p:1,fx:'增益',aim:'ally',crop:[0.69, 0.15, 0.255, 0.247]},
+ bmS2:{p:2,fx:'治療',aim:'ally',crop:[0.09, 0.15, 0.255, 0.247]},
+ bmUlt:{p:3,fx:'群體',aim:'foe'},
+ balS1:{p:1,fx:'增益',aim:'ally',crop:[0.005, 0.267, 0.302, 0.297]},
+ balS2:{p:2,fx:'群體',aim:'foe',crop:[0.624, 0.15, 0.302, 0.297]},
+ balUlt:{p:3,fx:'增益',aim:'self'},
+ bdS1:{p:2,fx:'單體',aim:'foe',crop:[0.011, 0.283, 0.289, 0.26]},
+ bdS2:{p:2,fx:'群體',aim:'foe',crop:[0.626, 0.183, 0.289, 0.26]},
+ bdUlt:{p:3,fx:'單體',aim:'foe'},
+ beS1:{p:2,fx:'單體',aim:'foe',crop:[0.637, 0.233, 0.264, 0.257]},
+ beS2:{p:1,fx:'治療',aim:'self',crop:[0.09, 0.233, 0.264, 0.257]},
+ beUlt:{p:3,fx:'單體',aim:'foe'},
+ blS1:{p:2,fx:'治療',aim:'ally',crop:[0.072, 0.683, 0.36, 0.217]},
+ blS2:{p:1,fx:'增益',aim:'ally',crop:[0.072, 0.467, 0.36, 0.217]},
+ blUlt:{p:3,fx:'單體',aim:'foe'},
+ byS1:{p:1,fx:'增益',aim:'self',crop:[0.109, 0.183, 0.212, 0.187]},
+ byS2:{p:2,fx:'單體',aim:'foe',crop:[0.734, 0.417, 0.212, 0.187]},
+ byUlt:{p:3,fx:'群體',aim:'foe'},
+ kzS1:{p:2,fx:'單體',aim:'foe',crop:[0.142, 0.567, 0.244, 0.233]},
+ kzS2:{p:1,fx:'增益',aim:'ally',crop:[0.685, 0.633, 0.188, 0.177]},
+ kzUlt:{p:3,fx:'單體',aim:'foe'},
+ clS1:{p:2,fx:'單體',aim:'foe',crop:[0.077, 0.617, 0.194, 0.183]},
+ clS2:{p:1,fx:'增益',aim:'ally',crop:[0.638, 0.483, 0.194, 0.183]},
+ clUlt:{p:3,fx:'群體',aim:'foe'},
+ ccS1:{p:2,fx:'單體',aim:'foe',crop:[0.643, 0.683, 0.227, 0.203]},
+ ccS2:{p:2,fx:'增益',aim:'self',crop:[0.049, 0.633, 0.227, 0.203]},
+ ccUlt:{p:3,fx:'增益',aim:'self'},
+ ctS1:{p:2,fx:'防護',aim:'ally',crop:[0.02, 0.383, 0.206, 0.197]},
+ ctS2:{p:2,fx:'單體',aim:'foe',crop:[0.171, 0.117, 0.206, 0.197]},
+ ctUlt:{p:3,fx:'防護',aim:'foe'},
+ crS1:{p:2,fx:'單體',aim:'foe',crop:[0.13, 0.333, 0.239, 0.213]},
+ crS2:{p:1,fx:'增益',aim:'ally',crop:[0.62, 0.2, 0.239, 0.213]},
+ crUlt:{p:3,fx:'增益',aim:'self'},
+ dsS1:{p:2,fx:'增益',aim:'ally',crop:[0.618, 0.067, 0.261, 0.25]},
+ dsS2:{p:2,fx:'單體',aim:'foe',crop:[0.116, 0.217, 0.261, 0.25]},
+ dsUlt:{p:3,fx:'群體',aim:'foe'},
+ dbS1:{p:2,fx:'單體',aim:'foe',crop:[0.691, 0.6, 0.27, 0.233]},
+ dbS2:{p:1,fx:'增益',aim:'ally',crop:[0.045, 0.6, 0.27, 0.233]},
+ dbUlt:{p:3,fx:'增益',aim:'ally'},
+ dmS1:{p:2,fx:'增益',aim:'self',crop:[0.091, 0.317, 0.249, 0.237]},
+ dmS2:{p:2,fx:'群體',aim:'foe',crop:[0.675, 0.517, 0.249, 0.237]},
+ dmUlt:{p:3,fx:'增益',aim:'self'},
+ egS1:{p:2,fx:'單體',aim:'foe',crop:[0.731, 0.533, 0.203, 0.193]},
+ egS2:{p:2,fx:'群體',aim:'foe',crop:[0.655, 0.2, 0.203, 0.193]},
+ egUlt:{p:3,fx:'增益',aim:'self'},
+ fhS1:{p:2,fx:'單體',aim:'foe',crop:[0.02, 0.55, 0.333, 0.237]},
+ fhS2:{p:2,fx:'削弱',aim:'foe',crop:[-0.048, 0.1, 0.333, 0.237]},
+ fhUlt:{p:3,fx:'群體',aim:'foe'},
+ fnS1:{p:0,fx:'群體',aim:'ally',crop:[0.662, 0.4, 0.254, 0.247]},
+ fnS2:{p:0,fx:'群體',aim:'foe',crop:[0.114, 0.4, 0.254, 0.247]},
+ fnUlt:{p:3,fx:'群體',aim:'foe'},
+ flS1:{p:2,fx:'單體',aim:'foe',crop:[0.637, 0.183, 0.259, 0.24]},
+ flS2:{p:2,fx:'防護',aim:'ally',crop:[0.067, 0.2, 0.259, 0.24]},
+ flUlt:{p:3,fx:'群體',aim:'foe'},
+ fuS1:{p:2,fx:'防護',aim:'ally',crop:[0.088, 0.717, 0.28, 0.26]},
+ fuS2:{p:2,fx:'單體',aim:'foe',crop:[0.399, 0.8, 0.28, 0.26]},
+ fuUlt:{p:3,fx:'防護',aim:'ally'},
+ gsS1:{p:2,fx:'單體',aim:'foe',crop:[0.092, 0.267, 0.26, 0.247]},
+ gsS2:{p:1,fx:'增益',aim:'self',crop:[0.628, 0.333, 0.26, 0.247]},
+ gsUlt:{p:3,fx:'群體',aim:'foe'},
+ hnS1:{p:2,fx:'增益',aim:'ally',crop:[0.04, 0.4, 0.255, 0.247]},
+ hnS2:{p:1,fx:'增益',aim:'self',crop:[0.64, 0.417, 0.255, 0.247]},
+ hnUlt:{p:3,fx:'單體',aim:'foe'},
+ hoS1:{p:2,fx:'群體',aim:'foe',crop:[0.078, 0.533, 0.257, 0.223]},
+ hoS2:{p:2,fx:'群體',aim:'foe',crop:[0.693, 0.6, 0.257, 0.223]},
+ hoUlt:{p:3,fx:'增益',aim:'self'},
+ hrS1:{p:1,fx:'增益',aim:'self',crop:[0.066, 0.3, 0.263, 0.25]},
+ hrS2:{p:2,fx:'群體',aim:'foe',crop:[0.672, 0.283, 0.263, 0.25]},
+ hrUlt:{p:3,fx:'增益',aim:'self'},
+ jsS1:{p:2,fx:'增益',aim:'foe',crop:[0.567, 0.083, 0.373, 0.363]},
+ jsS2:{p:1,fx:'單體',aim:'self',crop:[0.617, 0.45, 0.373, 0.363]},
+ jsUlt:{p:3,fx:'群體',aim:'foe'},
+ jpS1:{p:2,fx:'單體',aim:'foe',crop:[0.043, 0.017, 0.255, 0.233]},
+ jpS2:{p:2,fx:'單體',aim:'foe',crop:[0.122, 0.3, 0.255, 0.233]},
+ jpUlt:{p:3,fx:'增益',aim:'self'},
+ kaS1:{p:2,fx:'單體',aim:'foe',crop:[0.605, 0.267, 0.355, 0.26]},
+ kaS2:{p:2,fx:'單體',aim:'foe',crop:[-0.053, 0.5, 0.355, 0.26]},
+ kaUlt:{p:3,fx:'削弱',aim:'self'},
+ lnS1:{p:2,fx:'單體',aim:'foe',crop:[0.005, 0.075, 0.361, 0.348]},
+ lnS2:{p:1,fx:'增益',aim:'foe',crop:[0.659, 0.443, 0.332, 0.32]},
+ lnUlt:{p:3,fx:'單體',aim:'foe'},
+ lmS1:{p:2,fx:'單體',aim:'foe',crop:[0.01, 0.6, 0.272, 0.267]},
+ lmS2:{p:2,fx:'單體',aim:'foe',crop:[0.678, 0.45, 0.272, 0.267]},
+ lmUlt:{p:3,fx:'增益',aim:'self'},
+ lsS1:{p:2,fx:'單體',aim:'foe',crop:[0.02, 0.267, 0.34, 0.24]},
+ lsS2:{p:2,fx:'群體',aim:'foe',crop:[-0.014, 0.583, 0.34, 0.24]},
+ lsUlt:{p:3,fx:'群體',aim:'foe'},
+ loS1:{p:2,fx:'群體',aim:'self',crop:[0.609, 0.233, 0.233, 0.227]},
+ loS2:{p:2,fx:'群體',aim:'foe',crop:[0.114, 0.45, 0.233, 0.227]},
+ loUlt:{p:3,fx:'群體',aim:'foe'},
+ loliS1:{p:1,fx:'增益',aim:'ally',crop:[0.715, 0.4, 0.265, 0.257]},
+ loliS2:{p:2,fx:'治療',aim:'ally',crop:[0.065, 0.517, 0.265, 0.257]},
+ loliUlt:{p:3,fx:'增益',aim:'ally'},
+ lcS1:{p:0,fx:'增益',aim:'self',crop:[0.223, 0.267, 0.193, 0.187]},
+ lcS2:{p:0,fx:'增益',aim:'self',crop:[0.149, 0.067, 0.193, 0.187]},
+ lcUlt:{p:3,fx:'群體',aim:'foe'},
+ mdS1:{p:2,fx:'單體',aim:'foe',crop:[0.065, 0.45, 0.293, 0.26]},
+ mdS2:{p:2,fx:'增益',aim:'self',crop:[0.663, 0.283, 0.293, 0.26]},
+ mdUlt:{p:3,fx:'增益',aim:'self'},
+ maS1:{p:2,fx:'防護',aim:'ally',crop:[0.606, 0.317, 0.246, 0.24]},
+ maS2:{p:2,fx:'單體',aim:'foe',crop:[0.039, 0.3, 0.246, 0.24]},
+ maUlt:{p:3,fx:'群體',aim:'foe'},
+ mS1:{p:2,fx:'單體',aim:'foe',crop:[0.55, 0.03, 0.44, 0.42]},
+ mS2:{p:1,fx:'增益',aim:'self',crop:[0.0, 0.5, 0.36, 0.35]},
+ mUlt:{p:3,fx:'單體',aim:'foe'},
+ mrS1:{p:2,fx:'增益',aim:'ally',crop:[0.07, 0.35, 0.27, 0.24]},
+ mrS2:{p:2,fx:'群體',aim:'foe',crop:[0.638, 0.267, 0.27, 0.24]},
+ mrUlt:{p:3,fx:'增益',aim:'ally'},
+ xnS1:{p:2,fx:'單體',aim:'foe',crop:[0.657, 0.417, 0.192, 0.183]},
+ xnS2:{p:1,fx:'增益',aim:'self',crop:[0.076, 0.633, 0.192, 0.183]},
+ xnUlt:{p:3,fx:'群體',aim:'foe'},
+ meS1:{p:1,fx:'增益',aim:'self',crop:[0.163, 0.083, 0.233, 0.227]},
+ meS2:{p:2,fx:'增益',aim:'foe',crop:[0.658, 0.167, 0.233, 0.227]},
+ meUlt:{p:3,fx:'增益',aim:'self'},
+ mbS1:{p:1,fx:'增益',aim:'ally',crop:[0.657, 0.267, 0.274, 0.267]},
+ mbS2:{p:2,fx:'單體',aim:'foe',crop:[0.06, 0.383, 0.274, 0.267]},
+ mbUlt:{p:3,fx:'群體',aim:'foe'},
+ mcE1:{p:2,fx:'單體',aim:'foe',crop:[0.69, 0.617, 0.265, 0.257]},
+ mcS1:{p:2,fx:'單體',aim:'foe',crop:[0.69, 0.617, 0.265, 0.257]},
+ mcE2:{p:2,fx:'削弱',aim:'foe',crop:[0.315, 0.8, 0.265, 0.257]},
+ mcS2:{p:2,fx:'削弱',aim:'foe',crop:[0.315, 0.8, 0.265, 0.257]},
+ mcUltX:{p:3,fx:'單體',aim:'foe'},
+ mcUlt:{p:3,fx:'單體',aim:'foe'},
+ mkS1:{p:2,fx:'增益',aim:'self',crop:[0.046, 0.517, 0.291, 0.247]},
+ mkS2:{p:2,fx:'單體',aim:'foe',crop:[0.389, 0.833, 0.291, 0.247]},
+ mkUlt:{p:3,fx:'單體',aim:'foe'},
+ miS1:{p:2,fx:'單體',aim:'foe',crop:[0.02, 0.5, 0.218, 0.207]},
+ miS2:{p:1,fx:'增益',aim:'self',crop:[0.249, 0.383, 0.218, 0.207]},
+ miUlt:{p:3,fx:'增益',aim:'self'},
+ msS1:{p:2,fx:'單體',aim:'foe',crop:[0.613, 0.833, 0.304, 0.247]},
+ msS2:{p:2,fx:'削弱',aim:'foe',crop:[-0.042, 0.25, 0.304, 0.247]},
+ msUlt:{p:3,fx:'群體',aim:'foe'},
+ moS1:{p:2,fx:'單體',aim:'self',crop:[0.223, 0.25, 0.234, 0.223]},
+ moS2:{p:1,fx:'增益',aim:'ally',crop:[0.706, 0.183, 0.234, 0.223]},
+ moUlt:{p:3,fx:'群體',aim:'self'},
+ mxUlt:{p:3,fx:'單體',aim:'foe'},
+ nbS1:{p:2,fx:'防護',aim:'ally',crop:[0.086, 0.367, 0.274, 0.26]},
+ nbS2:{p:2,fx:'群體',aim:'foe',crop:[0.645, 0.383, 0.274, 0.26]},
+ nbUlt:{p:3,fx:'群體',aim:'ally'},
+ prS1:{p:2,fx:'單體',aim:'foe',crop:[0.091, 0.233, 0.268, 0.257]},
+ prS2:{p:1,fx:'增益',aim:'self',crop:[0.697, 0.267, 0.268, 0.257]},
+ prUlt:{p:3,fx:'群體',aim:'foe'},
+ skS1:{p:2,fx:'單體',aim:'foe',crop:[0.63, 0.217, 0.249, 0.217]},
+ skS2:{p:2,fx:'單體',aim:'foe',crop:[0.575, 0.85, 0.249, 0.217]},
+ skUlt:{p:3,fx:'群體',aim:'foe'},
+ saS1:{p:2,fx:'群體',aim:'ally',crop:[0.141, 0.05, 0.263, 0.25]},
+ saS2:{p:2,fx:'單體',aim:'foe',crop:[0.318, 0.35, 0.263, 0.25]},
+ saUlt:{p:3,fx:'群體',aim:'foe'},
+ smS1:{p:2,fx:'單體',aim:'foe',crop:[0.518, 0.8, 0.251, 0.24]},
+ smS2:{p:2,fx:'群體',aim:'foe',crop:[0.116, 0.8, 0.251, 0.24]},
+ smUlt:{p:3,fx:'增益',aim:'self'},
+ soS1:{p:2,fx:'單體',aim:'foe',crop:[0.097, 0.283, 0.276, 0.247]},
+ soS2:{p:1,fx:'增益',aim:'self',crop:[0.638, 0.533, 0.276, 0.247]},
+ soUlt:{p:3,fx:'單體',aim:'foe'},
+ stS1:{p:2,fx:'增益',aim:'self',crop:[0.015, 0.567, 0.244, 0.233]},
+ stS2:{p:2,fx:'單體',aim:'foe',crop:[0.675, 0.65, 0.244, 0.233]},
+ stUlt:{p:3,fx:'防護',aim:'self'},
+ tpS1:{p:2,fx:'單體',aim:'foe',crop:[0.115, 0.133, 0.265, 0.257]},
+ tpS2:{p:1,fx:'增益',aim:'self',crop:[0.665, 0.333, 0.265, 0.257]},
+ tpUlt:{p:3,fx:'群體',aim:'foe'},
+ usS1:{p:2,fx:'單體',aim:'foe',crop:[0.015, 0.2, 0.26, 0.247]},
+ usS2:{p:2,fx:'群體',aim:'foe',crop:[0.031, 0.483, 0.332, 0.313]},
+ usUlt:{p:3,fx:'單體',aim:'foe'},
+ wS1:{p:2,fx:'單體',aim:'foe',crop:[0.145, 0.2, 0.205, 0.197]},
+ wS2:{p:2,fx:'群體',aim:'foe',crop:[0.52, 0.85, 0.205, 0.197]},
+ wUlt:{p:3,fx:'群體',aim:'foe'},
+ yxS1:{p:2,fx:'群體',aim:'foe',crop:[0.107, 0.25, 0.225, 0.193]},
+ yxS2:{p:1,fx:'增益',aim:'self',crop:[0.022, 0.483, 0.225, 0.193]},
+ yxUlt:{p:3,fx:'群體',aim:'foe'},
+};
 
 ;
 'use strict';
@@ -4469,57 +4738,99 @@ let allies=[], enemies=[];
 // ====================== 行動 ======================
 const isFreeSk=(c,key,s)=>{ const f=SKILLS[key]&&SKILLS[key].free; return typeof f==='function'?!!f(c,s):!!f; };
 function ultFree(c){ return !!SKILLS[c.ultKey].freeUlt||(c.id==='tephe'&&c.crystal)||allies.some(u=>u.id==='duming'&&u.alive&&hasBuff(u,'dmDark'))||(c.id==='ussi'&&c.crystal)||allies.some(u=>u.id==='ussi'&&u.crystal&&u.alive&&u.critLayers>=5); }
-function freeFor(c,kind,key,s){ if(kind==='ult') return ultFree(c)?'ult':null; if(SKILLS[key].energy) return 'energy';   // 芬妮：用能量施放，不耗行動點
-  if(s.freeNext) return 'next'; if(isFreeSk(c,key,s)&&!s.free) return 'first'; return null; }
+function freeFor(c,kind,key,s){ if(kind==='ult') return ultFree(c)?'ult':dsSlip(c); if(SKILLS[key].energy) return 'energy';   // 芬妮：用能量施放，不佔行動格
+  if(c.id==='marugu'&&c.lucky>0) return 'lucky'; if(s.freeNext) return 'next'; if(isFreeSk(c,key,s)&&!s.free) return 'first'; return dsSlip(c); }
+// 晶化水晶迪斯可【告解】：大招與卡牌點數各 -1，每回合第一張不佔格（點數照付）
+const dsVow=c=>c.id==='disco'&&hasBuff(c,'dsVow'), dsSlip=c=>dsVow(c)&&c.slip?'slip':null;
 
-// ---------- 排程：先把行動排好，再一起施放 ----------
-// 依目前排程推算每個角色的狀態（技能次數、大招點、是否睡著、免費行動是否用掉）
-const lastCard=plan=>plan.reduce((r,p,i)=>p.kind==='skill'&&SKILLS[p.key].cardIdx!=null?i:r,-1);
-function fixPlan(){   // 移掉已經付不起的大招
-  for(let b;(b=projection().bad)>=0;){ const [p]=state.plan.splice(b,1); toast(`${p.c.name} 的大招點不夠了，已移出排程`); }
+// ---------- 插卡：行動軸＋全隊共用點數，出一張就生效一張（3022） ----------
+// state.axis：這回合的行動軸 [{mine, foe, by}]；state.at：輪到第幾格；state.pts／rolled：還剩／擲到幾點
+// state.ap：行動軸上還剩幾格「我」。角色機制直接改 state.ap（行動格 ±1）就好，syncAxis 會補上或拿掉格子與點數
+const ROLL=[10,16], ROLL_EXTRA=3, ULT_PTS=3;
+const AXIS={1:['我我我敵我我我','我我敵我我我我'],2:['我我敵我敵我我我','我我敵我我敵我我'],3:['我敵我我敵我敵我我','我我敵我敵我我敵我'],4:['我敵我敵我我敵我敵我','我我敵我敵我敵我敵我']};
+function buildAxis(){
+  const acts=[]; for(let k=0;k<2;k++) E().forEach(e=>{ if(endlessActs(e)>k) acts.push(e); });
+  const n=acts.length, foe={mine:false}; let line=AXIS[n]&&AXIS[n][(state.turn-1)%2];
+  if(!line){ line=''; for(let i=0,k=0;i<TEAM_AP;i++){ line+='我'; while(k<n&&(k+1)*TEAM_AP/(n+1)<=i+1){ line+='敵'; k++; } } }
+  let k=0; state.axis=[...line].map(c=>c==='我'?{mine:true}:{...foe,foe:acts[k++]}); state.at=0;
+  state.rolled=state.pts=ROLL[0]+Math.floor(Math.random()*(ROLL[1]-ROLL[0]+1));
 }
-function projection(){
-  const pj=new Map(), ma=maxActs(), en=enProj();
+const slotsLeft=()=>state.axis.slice(state.at).filter(s=>s.mine).length;
+function syncAxis(){
+  for(let d=Math.max(0,state.ap)-slotsLeft();d;d+=d>0?-1:1){
+    if(d>0){ state.axis.push({mine:true,more:true}); state.pts+=ROLL_EXTRA; state.rolled+=ROLL_EXTRA; }
+    else { let i=state.axis.length-1; while(!state.axis[i].mine) i--; state.axis.splice(i,1); state.pts=Math.max(1,state.pts-ROLL_EXTRA); state.rolled=Math.max(1,state.rolled-ROLL_EXTRA); }
+  }
+}
+const myTurn=()=>state.phase==='plan';
+const fixPlan=()=>{};                       // 舊版排程用的，角色檔案還會呼叫
+function projection(){                      // 目前狀態（每個角色的次數、大招點、是否睡著、免費行動是否用掉）與能量序列的推算
+  const pj=new Map(), en=enProj(); let hits={};
   allies.forEach(a=>{ const s={acts:a.actions,ult:a.ult,sleep:!!a.sleep,emp:hasBuff(a,'mitaEmp'),free:!!a.freeUsed,freeNext:!!a.freeNext};
     if(CHARS[a.id].projInit) CHARS[a.id].projInit(a,s,en); pj.set(a,s); });
-  // 能量序列在最後一張能量卡之後施放（沒排能量卡則最先施放）
-  let ap=state.ap, hits={}, bad=-1; const lastE=lastCard(state.plan), seq=()=>{ if(state.phase==='plan') hits=enSim(en,pj); };
-  if(lastE<0) seq();
-  for(const [i,p] of state.plan.entries()){
-    const s=pj.get(p.c);
-    if(p.kind==='ult'&&bad<0&&s.ult<ultCost(p.c)) bad=i;   // 大招點不夠了（序列被往後推）
-    if(p.free==='first') s.free=true; else if(p.free==='next') s.freeNext=false; else if(!p.free) ap--;   // copy：可可妮特的複製品，不耗行動、不給大招點
-    if(p.kind==='ult'){ if(SKILLS[p.c.ultKey].drain) s.ult=0; else if(!SKILLS[p.c.ultKey].keepUlt) s.ult-=ultCost(p.c); s.ulted=true; if(p.c.ultKey==='soUlt') s.heat=true; if(p.c.ultKey==='miUlt') s.emp=true; }
-    else { const sk=SKILLS[p.key]; const cp=p.free==='copy'; if(!sk.energy&&!sk.noAct&&!cp) s.acts++; if(!sk.noUlt&&!cp) s.ult=Math.min(ultCap(p.c),s.ult+1+(sk.ultGain||0)); if(sk.proj) sk.proj(s,p); if(p.key==='miS2'&&!s.emp) s.sleep=true; if(p.key==='mbS1') s.freeNext=true; }
-    if(i===lastE) seq();
+  if(myTurn()) hits=enSim(en,new Map([...pj].map(([a,s])=>[a,{...s}])));
+  return {pj,hits,en:state.en||0};
+}
+// 這張牌要花幾點。大招就算「免費」也照付點數，只是不占行動格；渡冥歌【暗助】讓全隊大招 −2
+function cardPts(c,kind,key,free){
+  if(free&&free!=='ult'&&free!=='slip') return 0; const off=dsVow(c)?1:0;
+  if(kind==='ult') return Math.max(0,ULT_PTS-(allies.some(u=>u.id==='duming'&&u.alive&&hasBuff(u,'dmDark'))?2:0)-off);
+  return SKILLS[key].cardIdx!=null?1:Math.max(0,(CARD22[key]?.p??2)-off);
+}
+const cardAim=(c,kind,key)=>{ const k=kind==='ult'?c.ultKey:key, sk=SKILLS[k]; return sk.cardIdx!=null?'self':CARD22[k]?.aim||(sk.attack?'foe':'self'); };
+// 現在為什麼不能出這張；空字串＝可以
+function whyNot(c,kind,key){
+  if(!myTurn()) return '還沒輪到我方'; if(!c.alive) return `${c.name} 倒下了`; if(kind!=='ult'&&SKILLS[key].energy) return '能量技能會自動施放';
+  const s=projection().pj.get(c), usk=SKILLS[c.ultKey], ksk=SKILLS[kind==='ult'?c.ultKey:key], free=freeFor(c,kind,key,s);
+  if(s.sleep) return `${c.name} 睡著了`;
+  if(ksk.planOk&&!ksk.planOk(c,s)) return '這張現在不能用';
+  if(kind==='ult'){ if(usk.auto) return '這個大招會自動施放'; if(usk.noRecast&&usk.noRecast(c)) return '效果還在，不能重放'; if(s.ult<ultCost(c)) return '大招點還沒滿'; }
+  else { if(!ksk.energy&&!ksk.noAct&&free!=='lucky'&&s.acts>=maxActs(c)) return `${c.name} 這回合出手 ${maxActs(c)} 次了`; if(ksk.oncePerTurn&&c.onceUsed===state.turn+':'+key) return '這張每回合只能用一次'; }
+  if(ksk.canUse&&!ksk.canUse(c)) return '這張現在不能用';
+  if(!free&&state.ap<1) return '行動格用完了';
+  if(cardPts(c,kind,key,free)>state.pts) return '點數不夠';
+  return '';
+}
+const canPlan=(c,kind,key)=>!whyNot(c,kind,key);
+const canAddAny=()=>aliveAllies().some(c=>c.skills.some(k=>canPlan(c,'skill',k))||canPlan(c,'ult'))||SPECIAL_CARDS.some(s=>s.ok());
+
+// 出一張牌：立刻生效，再往下走行動軸
+async function playCard(c,kind,key,target,ally,copy){
+  const no=copy?(myTurn()?'':'還沒輪到我方'):whyNot(c,kind,key); if(no){ toast(no); return false; }
+  const free=copy?'copy':freeFor(c,kind,key,projection().pj.get(c)), p={c,kind,key,target:target||T(),ally:ally||null,free,pts:cardPts(c,kind,key,free)};
+  state.phase='exec'; state.execQueue=[p]; state.execIdx=0;
+  await doAction(p);
+  state.execQueue=null; syncAxis();
+  if(kind!=='ult'&&SKILLS[key].cardIdx!=null) await enRun();
+  await walkAxis(); return true;
+}
+async function skipSlot(){                  // 跳過這一格；行動軸已經走完就是結束回合
+  if(!myTurn()) return; state.phase='exec';
+  if(state.axis[state.at]){ state.axis[state.at].by='skip'; state.at++; state.ap--; }
+  await walkAxis();
+}
+// 往下走：敵人的格子自己跑，輪到我方就停下來等出牌
+async function walkAxis(){
+  for(;;){
+    if(state.phase==='over') return;
+    if(!aliveAllies().length) return gameOver(false);
+    if(!E().length) return waveCleared();
+    const s=state.axis[state.at];
+    if(s&&!s.mine){ await foeSlot(s); continue; }
+    state.phase='plan'; state.acting=null;
+    if(canAddAny()){ render(); return; }     // 走到底了但還有免費的牌：停一下，按「結束回合」才收尾
+    state.phase='exec';
+    if(s){ s.by='skip'; state.at++; state.ap--; continue; }
+    return endRound();
   }
-  return {pj,ap,ma,hits,bad,en:en.e};
 }
-function canPlan(c,kind,key){
-  if(state.phase!=='plan'||!c.alive||(kind!=='ult'&&SKILLS[key].energy)) return false;   // 能量技能只走序列（js/systems/energy.js）
-  const {pj,ap,ma}=projection(), s=pj.get(c);
-  if(s.sleep) return false;
-  const usk=SKILLS[c.ultKey], ksk=SKILLS[kind==='ult'?c.ultKey:key];
-  if(ksk.planOk&&!ksk.planOk(c,s,state.plan[state.plan.length-1])) return false;   // 角色自訂條件（芬妮的能量、能量卡不能連打）
-  if(kind==='ult') return !usk.auto&&!(usk.noRecast&&(usk.noRecast(c)||s.ulted))&&s.ult>=ultCost(c)&&(ap>=1||ultFree(c));
-  if(!ksk.energy&&!ksk.noAct&&s.acts>=(s.heat?Math.max(3,maxActs(c)):maxActs(c))) return false;
-  if(SKILLS[key].oncePerTurn&&(c.onceUsed===state.turn+':'+key||state.plan.some(p=>p.c===c&&p.key===key))) return false;
-  return ap>=1||!!freeFor(c,kind,key,s);
-}
-const canAddAny=()=>aliveAllies().some(c=>c.skills.some(k=>canPlan(c,'skill',k))||canPlan(c,'ult'));
-const planReady=()=>state.phase==='plan'&&state.plan.length>0&&(plannedAP()>=state.ap||!canAddAny());
-const plannedAP=()=>state.plan.filter(p=>!p.free).length;
-function addPlan(c,kind,key){
-  if(!canPlan(c,kind,key)) return;
-  const s=projection().pj.get(c);
-  const at=state.allyTarget; state.plan.push({c,kind,key,target:T(),ally:at&&at.alive&&allies.includes(at)?at:null,free:freeFor(c,kind,key,s)}); fixPlan(); render();
-}
-function removePlan(i){
-  if(state.phase!=='plan') return;
-  const rest=state.plan.filter((_,k)=>k!==i); state.plan=[];
-  rest.forEach(p=>{ if(p.free==='copy'||canPlan(p.c,p.kind,p.key)) state.plan.push(p); });   // 移除後重新檢查後面的排程
-  fixPlan();
-  render();
+async function foeSlot(s){
+  const e=s.foe; state.at++; if(!e||!e.alive) return;
+  state.phase='enemy'; state.acting=e; render(); await wait(320);
+  if(e.stun&&endlessHas(e,'edFree')){ e.stun=false; floatText(e,'免疫控制','info'); }
+  if(e.stun||e.stunTurn===state.turn){ e.stun=false; e.stunTurn=state.turn; floatText(e,'💫無法行動','info'); log(`${e.name} 被控制，無法行動`,'en'); render(); await wait(380); }
+  else { enemyAct(e); render(); await wait(480); await flush(); }
+  state.acting=null; syncAxis();
 }
 
 // ---------- 依序施放 ----------
@@ -4527,9 +4838,9 @@ async function doAction(p){
   const c=p.c;
   if(!c.alive||!E().length) return;
   const isUlt=p.kind==='ult', key=isUlt?c.ultKey:p.key, sk=SKILLS[key];
-  const free=(p.free==='first'&&!c.freeUsed)||(p.free==='next'&&c.freeNext)||(p.free==='ult')||(p.free==='energy')||(p.free==='copy');
-  const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||p.free==='copy'||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
-  if(!ok){ log(`（${c.name}【${sk.name}】無法施放，跳過）`); return; }
+  const free=(p.free==='first'&&!c.freeUsed)||(p.free==='next'&&c.freeNext)||(p.free==='ult')||(p.free==='energy')||(p.free==='copy')||(p.free==='lucky'&&c.lucky>0)||(p.free==='slip'&&!!c.slip);
+  const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||p.free==='copy'||p.free==='lucky'||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
+  if(!ok){ p.off=true; log(`（${c.name}【${sk.name}】無法施放）`); return; }
   if(p.target&&p.target.alive) state.target=enemies.indexOf(p.target);
   state.acting=c; c.castKey=key; state.actSeq=(state.actSeq||0)+1; render();
   if(isUlt) await playUltCast(c,sk);
@@ -4540,16 +4851,17 @@ async function doAction(p){
     await wait(300);
   }
   if(p.free==='copy') cocoUse(c);
-  if(!free) state.ap--; else if(p.free==='first') c.freeUsed=true; else if(p.free==='next') c.freeNext=false;
+  state.pts=Math.max(0,state.pts-(p.pts||0));
+  if(!free){ state.ap--; if(state.axis[state.at]?.mine) state.axis[state.at++].by=c.id; } else if(p.free==='first') c.freeUsed=true; else if(p.free==='next') c.freeNext=false; else if(p.free==='lucky') mgLucky(c); if(c.slip) c.slip=false;
   if(c.afterlight>0){ addGlow(c.afterlight,c); log(`${c.name} 的 ${c.afterlight} 點餘光轉為餘暉`); c.afterlight=0; }
   const d0=state.debuffSeq||0;
   if(sk.attack&&c.apb>0){ c.apb--; c.castPen=.32; }
   let lv=1;
   if(isUlt){ track('ult',1); if(!sk.keepUlt) c.ult-=ultCost(c); c.casting='ult'; log(`★ ${c.name} 施放大招【${sk.name}】`); }
   else {
-    if(!sk.energy&&!sk.noAct&&p.free!=='copy') c.actions++; if(!sk.noUlt&&p.free!=='copy') addUlt(c,1); lv=adjLevel(c,key); c.curAdj=lv; c.casting='skill';
-    let tmul=adjMult(lv);
-    log(`▶ ${sk.noAct?'全隊':c.name} 施放【${sk.name}】${sk.energy?`（能量 ${sk.energy}）`:p.free==='copy'?'（複製品）':free?'（免費）':''}${lv>1?`（調節${lv===2?'二':'三'}：倍率 ×${tmul}）`:''}`);
+    if(!sk.energy&&!sk.noAct&&p.free!=='copy'&&p.free!=='lucky') c.actions++; if(!sk.noUlt&&p.free!=='copy') addUlt(c,1); lv=adjLevel(c,key); c.curAdj=lv; c.casting='skill';
+    let tmul=adjMult(lv,c);
+    log(`▶ ${sk.noAct?'全隊':c.name} 施放【${sk.name}】${sk.energy?`（能量 ${sk.energy}）`:p.free==='copy'?'（複製品）':free?'（免費）':''}${lv>1?`（調節${ADJ_NAME[lv]}：倍率 ×${tmul.toFixed(2)}）`:''}`);
     if(sk.attack&&c.upB>0){ c.upB--; tmul*=1.2; bulletUsed(c); log('（升級子彈：倍率 +20%）'); }
     c.tempMult=tmul;
   }
@@ -4575,20 +4887,10 @@ function playUltCast(c,sk){
   const fx=CHARFX[c.id];
   return wait(fx?.windup?.(c)||fx?.ultWait||1000);
 }
-async function runPlan(){
-  if(!planReady()) return;
-  state.phase='exec'; $('tip').classList.remove('show');
-  const plan=state.plan.slice(); state.plan=[]; state.execQueue=plan; render();
-  const lastE=lastCard(plan); state.execIdx=-1; if(lastE<0) await enRun();
-  for(let i=0;i<plan.length;i++){
-    if(!E().length||!aliveAllies().length) break;
-    state.execIdx=i; await doAction(plan[i]);
-    if(i===lastE) await enRun();
-  }
-  state.execQueue=null;
-  if(!aliveAllies().length) return gameOver(false);
-  if(!E().length) return waveCleared();
-  // 我方回合結束效果（蜜塔蘭、烏鴉）
+// 行動軸走完：能量序列、我方收尾、餘暉、燃燒、狀態倒數
+async function endRound(){
+  state.phase='exec'; render();
+  await enRun();
   for(const a of aliveAllies()){
     const h=CHARS[a.id].endTurn;
     if(h&&a.alive&&E().length){
@@ -4603,7 +4905,12 @@ async function runPlan(){
   state.acting=null;
   if(E().length) await glowFire();
   if(!E().length) return waveCleared();
-  await enemyPhase();
+  state.phase='enemy'; burnDecay(); render();
+  await roundEnd();
+  if(!aliveAllies().length) return gameOver(false);
+  tickBuffs(allies); tickBuffs(enemies);
+  if(!E().length) return waveCleared();
+  await startPlayerTurn();
 }
 async function waveCleared(){ state.phase='wave'; track('kill',enemies.length); state.acting=null; render(); await wait(700); return nextWave(); }
 async function nextWave(){
@@ -4614,7 +4921,7 @@ async function nextWave(){
   spawnWave(state.wave);
   banner(`第 ${state.wave+1} 波`,'#f5d99a',true);
   if(WAVES[state.wave].includes('abyss')) say('「深淵吞月者登場！單體六萬血、會越打越痛，血掉一半還會暴怒。爆發隊的時間到了。」'); else
-  say(WAVES[state.wave].some(k=>ENEMY_DEFS[k].boss&&k!=='boss')?`「${enemies.find(e=>e.boss).name}登場！注意看牠頭上的意圖，大招那回合要先準備。」`:WAVES[state.wave].includes('boss')?'「王出來了，月蝕魔像會疊增益、存大招能量。驅散跟偷大招點的角色該上工了。」':'「下一波！行動點規劃要開始吃腦了。」');
+  say(WAVES[state.wave].some(k=>ENEMY_DEFS[k].boss&&k!=='boss')?`「${enemies.find(e=>e.boss).name}登場！注意看牠頭上的意圖，大招那回合要先準備。」`:WAVES[state.wave].includes('boss')?'「王出來了，月蝕魔像會疊增益、存大招能量。驅散跟偷大招點的角色該上工了。」':'「下一波！行動格規劃要開始吃腦了。」');
   await startPlayerTurn(true);
 }
 
@@ -4625,12 +4932,12 @@ async function startPlayerTurn(advance=true){
   if(advance) state.turn++;
   if(state.turn>1) edRespawn();
   const mb=findAlly('mibai');
-  state.phase='start'; state.ap=TEAM_AP+(mb&&mb.atmo>=30?1:0)+(yxDetox()?1:0)+shiftAP()+mazeAP(); rollIntent(); state.turnAP=state.ap; state.plan=[];
+  state.phase='start'; state.ap=TEAM_AP+(mb&&mb.atmo>=30?1:0)+(yxDetox()?1:0)+shiftAP()+mazeAP(); rollIntent(); state.turnAP=state.ap; state.plan=[]; buildAxis(); syncAxis();
   state.lostTurn=0; state.glowCapBonus=0;
-  if(mb&&mb.atmo>=30) log('🎨 米白油畫【藝術氣氛】本回合額外 +1 行動點');
+  if(mb&&mb.atmo>=30) log('🎨 米白油畫【藝術氣氛】本回合多一格行動');
   state.lastActor=null;
   allies.forEach(a=>{ a.wt={}; a.actions=0; a.freeUsed=false; a.lostThisTurn=0; a.afterlight=0; a.flameUsed=false; a.adjUltGot=false;
-    a.adj=a.adjNext||0; a.adjNext=0; a.evoI=!!a.evoINext; a.evoII=!!a.evoIINext; a.evoINext=a.evoIINext=false; });
+    a.adj=a.adjNext||0; a.adjNext=0; a.dsAdj=0; if(a.dsLong&&!--a.dsLongT) a.dsLong=0; a.evoI=!!a.evoINext; a.evoII=!!a.evoIINext; a.evoINext=a.evoIINext=false; });
   log(`═══ 第 ${state.turn} 回合 ═══`,'turn');
   mazeTurn(); render(); await wait(300);
   // 美妙子彈
@@ -4638,7 +4945,7 @@ async function startPlayerTurn(advance=true){
   await flush();
   // 武器的回合開始機制（先於角色被動，加成才吃得到）
   for(const a of aliveAllies()) if(wpHas(a,'turn')&&E().length){ const f=fxCount; wpRun(a,'turn'); render(); if(fxCount!==f) await wait(260); await flush(); }
-  // 回合開始的被動（先發制人、花槍術……）
+  // 回合開始的被動（子彈、花槍術……）
   for(const a of aliveAllies()){
     const h=CHARS[a.id].turnStart;
     if(h&&a.alive&&E().length){ const f=fxCount; state.acting=a; render(); h(a); render(); if(fxCount!==f) await wait(480); await flush(); }
@@ -4646,27 +4953,8 @@ async function startPlayerTurn(advance=true){
   state.acting=null;
   if(!aliveAllies().length) return gameOver(false);
   if(!E().length) return waveCleared();
-  edRespawn();
-  state.phase='plan'; render();
-}
-async function enemyPhase(){
-  state.phase='enemy'; render();
-  burnDecay(); render();
-  for(const e of enemies){
-    if(!e.alive) continue;
-    state.acting=e; render(); await wait(320);
-    if(e.stun&&endlessHas(e,'edFree')){ e.stun=false; floatText(e,'免疫控制','info'); }
-    if(e.stun){ e.stun=false; floatText(e,'💫無法行動','info'); log(`${e.name} 被控制，無法行動`,'en'); render(); await wait(380); continue; }
-    for(let k=endlessActs(e);k>0&&e.alive&&aliveAllies().length;k--){ enemyAct(e); render(); await wait(480); await flush(); }
-    if(!aliveAllies().length){ state.acting=null; return gameOver(false); }
-    if(!E().length) break;
-  }
-  state.acting=null;
-  await roundEnd();
-  if(!aliveAllies().length) return gameOver(false);
-  tickBuffs(allies); tickBuffs(enemies);
-  if(!E().length) return waveCleared();
-  await startPlayerTurn();
+  edRespawn(); syncAxis();
+  await walkAxis();
 }
 function enemyHit(e,a,mult,debuff){
   if(!a||!a.alive) return;
@@ -4761,7 +5049,7 @@ function gameOver(win){
       <b>✨ 餘暉（全隊共用）</b><br>⚔️ 傷害：${Math.round(state.glowDealt||0).toLocaleString()}</div>`;
   stats+='</div>';
   $('ovText').innerHTML=win
-    ?`隊伍【${team}】用了 ${state.turn} 回合打穿【${STAGES[stageKey].name}】三波。主播：「這行動點分配我給過！」${stats}`
-    :`隊伍【${team}】撐到第 ${state.wave+1} 波、第 ${state.turn} 回合。主播：「配隊跟行動點都再想想，下一把重來。」${stats}`;
+    ?`隊伍【${team}】用了 ${state.turn} 回合打穿【${STAGES[stageKey].name}】三波。主播：「這行動格分配我給過！」${stats}`
+    :`隊伍【${team}】撐到第 ${state.wave+1} 波、第 ${state.turn} 回合。主播：「配隊跟行動格都再想想，下一把重來。」${stats}`;
   $('overlay').classList.add('show');
 }

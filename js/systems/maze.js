@@ -1,6 +1,6 @@
 'use strict';
 // ====================== 星軌迷宮：10 層隨機冒險，每戰後三選一祝福 ======================
-// 一趟冒險存在 localStorage『apwar.maze』，中途關掉可以接著走；生命會帶到下一層
+// 一趟冒險存在 localStorage『w3022.maze』，中途關掉可以接著走；生命會帶到下一層
 const MAZE_TOP=10;   // 星軌迷宮的層數；其他迷宮見 MAZES
 // r：稀有度 1 藍／2 紫／3 金；mods 直接疊成增益，其餘是特殊效果（見 mazeHas 的使用處）
 const BLESS={
@@ -10,16 +10,16 @@ const BLESS={
   heal:{n:'水瓶之淚',r:1,t:'每回合開始全隊回復 5% 生命',regen:.05}, shield:{n:'月暈護壁',r:2,t:'每場戰鬥開始獲得 20% 生命的護盾',shield:.2},
   pen:{n:'破曉之針',r:2,t:'防禦穿透 +18%',mods:{pen:.18}}, dr:{n:'靜默星域',r:2,t:'受到的傷害 -15%',mods:{dr:.15}}, all:{n:'銀河共振',r:2,t:'所有傷害 +20%',mods:{dmgPct:.2}},
   start:{n:'先驅者',r:2,t:'每場戰鬥開始全隊大招點 +2',ult:2}, after:{n:'星塵繃帶',r:2,t:'每次戰鬥勝利回復 15% 生命',after:.15},
-  ap:{n:'第六顆星',r:3,t:'每回合行動點 +1',ap:1,max:1}, glass:{n:'燃盡之星',r:3,t:'所有傷害 +45%，受到的傷害 +15%',mods:{dmgPct:.45,dr:-.15}}, trinity:{n:'三位一體',r:3,t:'攻擊 +15%、爆擊率 +10%、爆傷 +25%',mods:{atkPct:.15,critRate:.1,critDmg:.25}},
+  ap:{n:'第六顆星',r:3,t:'每回合行動格 +1',ap:1,max:1}, glass:{n:'燃盡之星',r:3,t:'所有傷害 +45%，受到的傷害 +15%',mods:{dmgPct:.45,dr:-.15}}, trinity:{n:'三位一體',r:3,t:'攻擊 +15%、爆擊率 +10%、爆傷 +25%',mods:{atkPct:.15,critRate:.1,critDmg:.25}},
 };
 const MZ_DOOR={ fight:['戰鬥','一般敵人，勝利後選一個祝福'], elite:['強敵','敵人更強，勝利後必出紫色以上的祝福'], rest:['星光泉','不戰鬥，全隊回復 40% 生命'], boss:['首領','這一層的守門人'],
   event:['命運之門','不戰鬥，遇到一件隨機事件：寶箱、祭壇、商人……'] };
 const MZ_FOES=[['slime','slime','knight'],['emberwolf','emberwolf','slime'],['lantern','knight','lantern'],['coral','slime','slime'],['priest','knight','slime'],['emberwolf','priest','emberwolf'],['coral','lantern','priest'],['knight','knight','priest']];
 const MZ_BOSS={5:['forgelord','leviathan','boss'],10:['eclipseking']};
-let maze=null; try{ /* m：迷宮代號（舊存檔沒有＝star） */ const m=JSON.parse(localStorage.getItem('apwar.maze')||'null'); if(m&&Array.isArray(m.team)&&m.team.length&&m.team.length<=TEAM_SIZE&&m.team.every(id=>CHARS[id])) maze=m; }catch(e){}
-let mazeBest=0; try{ mazeBest=growInt(localStorage.getItem('apwar.mazeBest'),0,MAZE_TOP); }catch(e){}
-let mazeBests={}; try{ mazeBests=JSON.parse(localStorage.getItem('apwar.mazeBests')||'{}')||{}; }catch(e){}
-function mazeSave(){ try{ maze?localStorage.setItem('apwar.maze',JSON.stringify(maze)):localStorage.removeItem('apwar.maze'); localStorage.setItem('apwar.mazeBest',mazeBest); localStorage.setItem('apwar.mazeBests',JSON.stringify(mazeBests)); }catch(e){} }
+let maze=null; try{ /* m：迷宮代號（舊存檔沒有＝star） */ const m=JSON.parse(localStorage.getItem('w3022.maze')||'null'); if(m&&Array.isArray(m.team)&&m.team.length&&m.team.length<=TEAM_SIZE&&m.team.every(id=>CHARS[id])) maze=m; }catch(e){}
+let mazeBest=0; try{ mazeBest=growInt(localStorage.getItem('w3022.mazeBest'),0,MAZE_TOP); }catch(e){}
+let mazeBests={}; try{ mazeBests=JSON.parse(localStorage.getItem('w3022.mazeBests')||'{}')||{}; }catch(e){}
+function mazeSave(){ try{ maze?localStorage.setItem('w3022.maze',JSON.stringify(maze)):localStorage.removeItem('w3022.maze'); localStorage.setItem('w3022.mazeBest',mazeBest); localStorage.setItem('w3022.mazeBests',JSON.stringify(mazeBests)); }catch(e){} }
 // maze：{team,floor,hp:{id:0~1},bless:{key:層數},doors,offer,dust}；offer 有值＝正在選祝福
 function mazeNew(m='star'){ maze={m,team:[...picked],floor:1,hp:Object.fromEntries(picked.map(id=>[id,1])),bless:{},curse:{},wins:0,doors:null,offer:null,dust:0}; mazeDoors(); mazeSave(); }
 function mazeDoors(){ if(maze.m&&maze.m!=='star') return mzDoors2(); const f=maze.floor;

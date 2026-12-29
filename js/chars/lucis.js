@@ -33,10 +33,10 @@ CHARS.lucis={ name:'露西絲', ver:'3.3下半', star:5, elem:'光', gender:'女
   res:c=>`${enRes()}・武神之怒 ${c.wrath/2|0}%（${c.wrath} 層）・光力 ${lcLv(c,'light')}・火力 ${lcLv(c,'fire')}${c.eternal?`・能量永續 ${c.eternal}`:''}`,
   turnStart(c){
     enDeal(); c.light=1; c.fire=1; c.skills=CHARS.lucis.skills;
-    if(c.eternal>0){ c.eternal--;   // 懲罰執行【能量永續】：手牌多兩張能量卡（只在這回合）＋1 行動點
+    if(c.eternal>0){ c.eternal--;   // 懲罰執行【能量永續】：手牌多兩張能量卡（只在這回合）＋1 行動格
       const v=[fnCardVal(c),fnCardVal(c)]; c.cards.push(...v); c.cardUsed.push(false,false); c.skills=['lcC0','lcC1','lcC2','lcC3','lcS1','lcS2'];
-      state.ap++; state.turnAP++; floatText(c,'能量卡 +2・行動點 +1','info');
-      log(`⚡ ${c.name}【能量永續】額外能量卡 ${v.join('、')} 點，行動點 +1（剩 ${c.eternal} 回合）`); }
+      state.ap++; state.turnAP++; floatText(c,'能量卡 +2・行動格 +1','info');
+      log(`⚡ ${c.name}【能量永續】額外能量卡 ${v.join('、')} 點，行動格 +1（剩 ${c.eternal} 回合）`); }
   },
   onEnergySpend(c,who,n){ c.wrath=Math.min(LC_MAX,c.wrath+n); c.light+=n; },
   onCast(c,who,sk){ if(sk&&sk.energy) c.fire++; },
@@ -54,11 +54,11 @@ Object.assign(SKILLS,{
       const seq=enSeq(), i=seq.findIndex(q=>q.key==='lcS1'), nx=seq[(i+1)%seq.length];
       if(nx&&nx.key!=='lcS1'){ addBuff(nx.c,{key:'lcGlory',name:'血之榮光',turns:1,good:true,mods:{atkPct:.18}}); log(`　右邊的【${SKILLS[nx.key].name}】：${nx.c.name} 攻擊 +18%（一回合）`); } } },
   lcS2:{ name:'懲罰執行', ...enCost(2), enOnce:true,
-    desc:()=>'消耗 2 點全隊能量。一卡：每回合只放一次。光力、火力 +2 級（兩回合）；我方獲得兩回合「能量永續」：每回合開始手牌額外生成兩張能量卡，並 +1 行動點。',
+    desc:()=>'消耗 2 點全隊能量。一卡：每回合只放一次。光力、火力 +2 級（兩回合）；我方獲得兩回合「能量永續」：每回合開始手牌額外生成兩張能量卡，並 +1 行動格。',
     use(c){ fnSpend(c,2); addBuff(c,{key:'lcPunish',name:'懲罰執行',turns:2,good:true,dispellable:false}); c.eternal=2;
       log(`⚡ ${c.name}【懲罰執行】光力、火力 +2 級（兩回合），能量永續兩回合`); } },
   lcUlt:{ name:'荷普多的憤怒', attack:true, freeUlt:true,
-    desc:c=>`（累積消耗能量 10 點可釋放，不耗行動點）群體 攻擊×(600%＋武神之怒層數×3%) 魔法傷害；敵人獲得三回合「瓦解心智」：物理、魔法防禦 -20%。我方能量技能爆率 +35%、爆傷 +60%，持續三回合。${c?`（目前倍率 ${600+c.wrath*3}%）`:''}`,
+    desc:c=>`（累積消耗能量 10 點可釋放，不佔行動格）群體 攻擊×(600%＋武神之怒層數×3%) 魔法傷害；敵人獲得三回合「瓦解心智」：物理、魔法防禦 -20%。我方能量技能爆率 +35%、爆傷 +60%，持續三回合。${c?`（目前倍率 ${600+c.wrath*3}%）`:''}`,
     use(c){ const m=6+c.wrath*.03;
       E().forEach(e=>{ dealDamage(c,e,m,{type:'magic',ult:true,label:'大招'}); if(e.alive) addBuff(e,{key:'lcBreak',name:'瓦解心智',turns:3,good:false,mods:{physDefDown:.2,magDefDown:.2}}); });
       addBuff(c,{key:'lcHope',name:'荷普多的憤怒',turns:3,good:true,dispellable:false});

@@ -29,7 +29,7 @@ CHARS.lody={ name:'洛第', ver:'1.5下半', star:5, elem:'土', gender:'男性'
     <rect x="77" y="96" width="14" height="3.5" fill="#a16207"/><rect x="11" y="96" width="14" height="3.5" fill="#a16207"/>`} };
 
 Object.assign(SKILLS,{
-  loS1:{ name:'第二刀鋒', free:c=>!!(c&&c.crystal), desc:c=>`${c&&c.crystal?'（每回合第一次施放不耗行動點）':''}進入三回合反制狀態：我方被攻擊時，群體反擊 攻擊×(${c&&c.crystal?140:95}% + 復仇×2%) 魔法傷害；每次反擊 +1 層憤怒（攻擊 +3%，上限 5 層）。${c&&c.crystal?'每次反擊為血量最低的隊友回復 攻擊×40%。':''}`,
+  loS1:{ name:'第二刀鋒', free:c=>!!(c&&c.crystal), desc:c=>`${c&&c.crystal?'（每回合第一次施放不佔行動格）':''}進入三回合反制狀態：我方被攻擊時，群體反擊 攻擊×(${c&&c.crystal?140:95}% + 復仇×2%) 魔法傷害；每次反擊 +1 層憤怒（攻擊 +3%，上限 5 層）。${c&&c.crystal?'每次反擊為血量最低的隊友回復 攻擊×40%。':''}`,
     use(c){ addBuff(c,{key:'lodyStance',name:'反制',turns:3,good:true,dispellable:false}); } },
   loS2:{ name:'一斬', attack:true, desc:c=>`全隊獲得 攻擊×(復仇×8%) 護盾，並群體 攻擊×135% 魔法傷害（視為反擊）。${c?`（目前護盾 ${Math.round(stat(c,'atk')*c.rev*.08)}）`:''}`,
     use(c){ const s=stat(c,'atk')*c.rev*.08; aliveAllies().forEach(a=>giveShield(a,s));

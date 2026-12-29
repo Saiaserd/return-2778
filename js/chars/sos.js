@@ -43,7 +43,7 @@ Object.assign(SKILLS,{
     desc:()=>`自身獲得三層視野和一點大招能量：技能傷害 +35%，每次攻擊後 -1 層。`,
     use(c){ c.soVision+=3; addUlt(c,1); floatText(c,'視野 +3・大招 +1','info'); log(`${c.name} 獲得三層視野（目前 ${c.soVision}）`); soVein(c); } },
   soUlt:{ name:'一拳定音', attack:true, keepUlt:true, noRecast:c=>soHeat(c),
-    desc:c=>`單體 攻擊×500% 魔法傷害，自身進入四回合「熱烈」：魔法傷害 +25%、每回合首次技能不消耗行動點、可以行動三次；期間大招點數鎖定不被消耗（也不能再放大招），熱烈結束時清空。放完時依脈絡擴充大招點數格，持續三回合。${c?`（目前脈絡 ${c.vein}）`:''}`,
+    desc:c=>`單體 攻擊×500% 魔法傷害，自身進入四回合「熱烈」：魔法傷害 +25%、每回合首次技能不佔行動格、可以行動三次；期間大招點數鎖定不被消耗（也不能再放大招），熱烈結束時清空。放完時依脈絡擴充大招點數格，持續三回合。${c?`（目前脈絡 ${c.vein}）`:''}`,
     use(c){
       dealDamage(c,T(),5,{type:'magic',ult:true,label:'大招'});
       addBuff(c,{key:'soHeat',name:'熱烈',turns:4,good:true,dispellable:false}); c.heatOn=true;

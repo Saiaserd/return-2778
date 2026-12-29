@@ -1,7 +1,7 @@
 'use strict';
 // 可可妮特（3.5下半）火系 女性・薪火／輔助／增益
 // 使用者的設計：薪火輔助，大招可以複製技能三次；其餘參考《重返未來：1999》洛倫茲蝴蝶改寫，數值由 Claude 依本作換算。
-// 大招 → 下回合開始選一名角色的一個技能，得到三張複製品（排進行動序列，不耗行動點與行動次數、不給大招點，沒用完回合結束消失）
+// 大招 → 下回合開始選一名角色的一個技能，得到三張複製品（排進行動序列，不佔行動格與行動次數、不給大招點，沒用完回合結束消失）
 const COCO_COPY=3;
 const cocoOn=()=>allies.find(a=>a.id==='coconette'&&a.alive);
 const cocoMates=()=>fireChars().filter(a=>a.alive);
@@ -52,13 +52,13 @@ Object.assign(SKILLS,{
       const n=t.ccTurn===state.turn?t.ccTook*cocoEcho():0; if(t.alive&&n>=1) dealDamage(c,t,1,{base:n,flat:true,trueDmg:true,noCrit:true,extra:true,label:'回甘'}); } },
   ccS2:{ name:'分你一口', desc:()=>`自己與全體薪火隊友獲得三回合「始動之焰」：每次攻擊命中敵人時，多附加 1 層燃燒，且爆擊傷害 +35%。並獲得 10 層薪火。`,
     use(c){ cocoMates().forEach(a=>addBuff(a,{key:'ccWing',name:'始動之焰',turns:3,good:true,mods:{critDmg:.35}})); cocoFire(c,10,'分你一口'); } },
-  ccUlt:{ name:'三份甜點', freeUlt:true, desc:()=>`不消耗行動點。下回合開始時，選擇我方任一角色的一個技能，獲得三張複製品：施放時不耗行動點、不占技能次數，也不給大招點。每打出一張，可可妮特大招點 +1。沒用完的在回合結束消失。每回合限一次的技能和能量技能不能複製。`,
+  ccUlt:{ name:'三份甜點', freeUlt:true, desc:()=>`不佔行動格。下回合開始時，選擇我方任一角色的一個技能，獲得三張複製品：施放時不佔行動格、不占技能次數，也不給大招點。每打出一張，可可妮特大招點 +1。沒用完的在回合結束消失。每回合限一次的技能和能量技能不能複製。`,
     use(c){ c.ccNext=true; floatText(c,'下回合複製 ×3','info'); } },
 });
 
 // ---------- 複製品：選擇與排程 ----------
 const cocoCan=k=>{ const s=SKILLS[k]; return s&&!s.energy&&!s.noAct&&!s.oncePerTurn&&!s.planOk&&s.cardIdx==null; };
-const cocoLeft=c=>c&&c.print&&c.print.a.alive?c.print.n-state.plan.filter(p=>p.free==='copy').length:0;
+const cocoLeft=c=>c&&c.print&&c.print.a.alive?c.print.n:0;
 function cocoUse(a){   // battle.js doAction 施放複製品時呼叫
   const c=allies.find(x=>x.id==='coconette'); if(!c||!c.print) return; c.print.n--;
   if(c.alive){ addUlt(c,1); floatText(c,'大招點 +1','info'); }   // 大招自循環
@@ -77,10 +77,10 @@ function cocoPicker(c){
   m.querySelector('.ccno').onclick=close; m.classList.add('show');
 }
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=findAlly('coconette'); return c&&c.ccReady&&state.phase==='plan'; },
+  who:'coconette', ok:()=>{ const c=findAlly('coconette'); return c&&c.ccReady&&state.phase==='plan'; },
   html:()=>`<button class="card spcard cc-card" title="選一個技能，獲得三張複製品"><span class="spgem"></span><b>三份甜點</b><small>選擇要複製的技能</small><em>特殊</em></button>`,
   use:()=>{ const c=findAlly('coconette'); if(c&&c.ccReady&&state.phase==='plan') cocoPicker(c); } },{
-  ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
-  html:()=>{ const c=findAlly('coconette'), p=c.print; return `<button class="card spcard cc-card" title="複製品：排進行動，不耗行動點"><span class="spgem"></span><b>${SKILLS[p.key].name}</b><small>${p.a.name}・剩 ${cocoLeft(c)}</small><em>複製</em></button>`; },
+  who:'coconette', ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
+  html:()=>{ const c=findAlly('coconette'), p=c.print; return `<button class="card spcard cc-card" title="複製品：排進行動，不佔行動格"><span class="spgem"></span><b>${SKILLS[p.key].name}</b><small>${p.a.name}・剩 ${cocoLeft(c)}</small><em>複製</em></button>`; },
   use:()=>{ const c=findAlly('coconette'); if(state.phase!=='plan'||cocoLeft(c)<=0) return; const at=state.allyTarget;
-    state.plan.push({c:c.print.a,kind:'skill',key:c.print.key,target:T(),ally:at&&at.alive&&allies.includes(at)?at:null,free:'copy'}); fixPlan(); render(); } });
+    playCard(c.print.a,'skill',c.print.key,T(),at&&at.alive&&allies.includes(at)?at:null,true); } });

@@ -6,7 +6,7 @@ const BY_CRYS={
   green:{n:'綠水晶',d:'水晶掌控所需的累積薪火 −5 層',col:'#22c55e'},
   blue:{n:'藍水晶',d:'薪火上限 +30 層',col:'#3b82f6'},
   purple:{n:'紫水晶',d:'每釋放 3 次水晶掌控，再追擊一次',col:'#a855f7'} };
-let byPick=(()=>{ try{ const v=JSON.parse(localStorage.getItem('apwar.beryl')); return Array.isArray(v)&&v.length===2&&v.every(k=>BY_CRYS[k])?v:['red','blue']; }catch(e){ return ['red','blue']; } })();
+let byPick=(()=>{ try{ const v=JSON.parse(localStorage.getItem('w3022.beryl')); return Array.isArray(v)&&v.length===2&&v.every(k=>BY_CRYS[k])?v:['red','blue']; }catch(e){ return ['red','blue']; } })();
 const byHas=(c,k)=>(c.crys||[]).includes(k);
 // 薪火上限 80；隊上每多一名薪火角色 +20；藍水晶 +30
 const byCap=c=>fireCap();   // 全隊共用薪火上限（js/systems/v16.js）
@@ -50,15 +50,15 @@ function berylDeath(e){
   const t=left.slice().sort((x,y)=>(x.burn||0)-(y.burn||0))[0];
   log(`💎 ${b.name}【破碎水晶】把 ${e.name} 的 ${n} 層燃燒轉移到 ${t.name}`); react(()=>addBurn(t,n,b));
 }
-// 水晶重亮：手牌最左邊的特殊卡，不占行動點、不排進行動序列，按下立刻生效
+// 水晶重亮：手牌最左邊的特殊卡，不佔行動格、不排進行動序列，按下立刻生效
 function byRelight(c){ const n=c.relightReady||0; c.relightReady=0; if(!n||!c.alive) return;
   const k=Math.min(c.fire,n); c.fire-=k; c.fireAcc+=k;
   log(`💎 ${c.name}【水晶重亮】${n===50?'高':n===30?'中':'低'}：清除 ${k} 層薪火，算進水晶掌控`); floatText(c,`水晶重亮 −${k}`,'info');
   byTry(c); if(typeof flush==='function') flush(); render(); }
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=findAlly('beryl'); return c&&c.relightReady>0&&state.phase==='plan'; },
+  who:'beryl', ok:()=>{ const c=findAlly('beryl'); return c&&c.relightReady>0&&state.phase==='plan'; },
   html:()=>{ const c=findAlly('beryl'), n=c.relightReady, lv=n===50?'高':n===30?'中':'低';
-    return `<button class="card spcard by-relight lv${lv==='高'?3:lv==='中'?2:1}" title="水晶重亮（${lv}）：清除 ${n} 層薪火並算進水晶掌控的累積。不占行動點。"><span class="spgem"></span><b>水晶重亮</b><small>${lv}・清除 ${n} 層</small><em>特殊</em></button>`; },
+    return `<button class="card spcard by-relight lv${lv==='高'?3:lv==='中'?2:1}" title="水晶重亮（${lv}）：清除 ${n} 層薪火並算進水晶掌控的累積。不佔行動格。"><span class="spgem"></span><b>水晶重亮</b><small>${lv}・清除 ${n} 層</small><em>特殊</em></button>`; },
   use:()=>byRelight(findAlly('beryl')) });
 
 // 開場選兩顆水晶
@@ -104,7 +104,7 @@ function byPicker(c){
   ok.onclick=()=>{
     if(sel.length!==2) return;
     c.crys=sel.slice(); byPick=sel.slice();
-    try{ localStorage.setItem('apwar.beryl',JSON.stringify(byPick)); }catch(e){}
+    try{ localStorage.setItem('w3022.beryl',JSON.stringify(byPick)); }catch(e){}
     m.classList.remove('show'); log(`💎 ${c.name}【水晶之心】選擇 ${sel.map(k=>BY_CRYS[k].n).join('＋')}`); render();
     previousFocus?.focus({preventScroll:true});
   };
@@ -125,7 +125,7 @@ CHARS.beryl={ name:'貝利爾', ver:'3.2限定', star:5, elem:'光', gender:'女
     c.fireTurn=0; c.coinSpent=0; c.byCut=c.byCutNext; c.byCutNext=0;
     if(c.overNext){ const n=byS(c)>=3?4:3; c.overNext=false; log(`💰 ${c.name}【超出預算】貨幣 +${n}`); floatText(c,`貨幣 +${n}`,'info'); byCoin(c,n); }
     if(byHas(c,'red')) byGain(c,10,'紅水晶',true);
-    c.relightReady=c.relight; c.relight=0;   // 水晶重亮：本回合可用的特殊卡（不占行動點）
+    c.relightReady=c.relight; c.relight=0;   // 水晶重亮：本回合可用的特殊卡（不佔行動格）
     if(window.BOT_RUN&&c.relightReady) byRelight(c);
   },
   endTurn(c){

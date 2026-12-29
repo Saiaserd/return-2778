@@ -186,7 +186,7 @@ function limoChase(c,e){
 }
 function mibaiAtmo(c,n,quiet){
   const before=c.atmo; c.atmo+=n; if(!quiet) floatText(c,`氣氛 +${n}`,'info');
-  [10,20,30].forEach(th=>{ if(before<th&&c.atmo>=th) log(`🎨 ${c.name}【藝術氣氛】達到 ${th} 層：${th===10?'全體增傷 15%':th===20?'全體爆率 +35%':'每回合 +1 行動點、可連續行動三次'}`); });
+  [10,20,30].forEach(th=>{ if(before<th&&c.atmo>=th) log(`🎨 ${c.name}【藝術氣氛】達到 ${th} 層：${th===10?'全體增傷 15%':th===20?'全體爆率 +35%':'每回合 +1 行動格、可連續行動三次'}`); });
 }
 const kindle=c=>(c.kindle||0)+E().reduce((s,e)=>s+(e.burn||0),0);
 // 救援精神：攻擊時救護之心 N 層 → N 層曙光，每層全隊爆擊率 +7%（上限 49%，整場有效）

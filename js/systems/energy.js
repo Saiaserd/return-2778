@@ -1,7 +1,7 @@
 'use strict';
 // ====================== 能量與能量卡（2.9 芬妮起，全隊共用） ======================
 // state.en：全隊共用的能量；enPlayed／enUsed：本回合打出／使用的點數
-// 每名能量角色（CHARS[id].energyCard）每回合提供兩張 1～4 點能量卡，放進全隊共用的牌區：打出花 1 行動點，不算任何角色的技能次數
+// 每名能量角色（CHARS[id].energyCard）每回合提供兩張 1～4 點能量卡，放進全隊共用的牌區：打出花 1 行動格，不算任何角色的技能次數
 const enChars=()=>aliveAllies().filter(a=>CHARS[a.id].energyCard||a.energyCard);   // a.energyCard：晶化後才變成能量角色（美智子）
 const fnEnergyChars=()=>Math.max(1,enChars().length);   // 「能量卡角色」人數
 const fnCardVal=c=>1+Math.floor(Math.random()*4)+(hasBuff(c,'fnSync')?1:0);   // 1～4 點；協調中 +1
@@ -18,7 +18,6 @@ function enDeal(){
   log(`💧 全隊能量卡：${cs.map(c=>c.cards.join('、')).join('、')} 點`);
 }
 function enPlay(c,i){
-  if(c.cardUsed[i]) return;
   const v=c.cards[i]; c.cardUsed[i]=true; state.en+=v; state.enPlayed+=v;
   floatText(c,`能量 +${v}`,'info'); log(`💧 打出 ${v} 點能量卡（全隊能量 ${state.en}）`); hook('onEnergyGain',c,v);
 }
@@ -26,10 +25,10 @@ function enPlay(c,i){
 function fnSpend(c,n){ state.en-=n; state.enUsed+=n; state.enUsedAll=(state.enUsedAll||0)+n; enChars().forEach(a=>addUlt(a,n)); hook('onEnergySpend',c,n); }
 // ---------- 能量技能序列 ----------
 // 能量角色的技能不進手牌，改為部署到序列：最少「能量卡角色數」張、最多「能量卡角色數×2」張，同一張不能重複部署
-// 順序存 enOrder（apwar.enOrder），沒部署的存 enOff（apwar.enOff）
-// 本回合最後一張能量卡打出後（沒排能量卡則在行動開始時）由左到右自動施放，放到最右邊還有能量就回到最左邊，直到能量不夠任何一張
+// 順序存 enOrder（w3022.enOrder），沒部署的存 enOff（w3022.enOff）
+// 每打出一張能量卡就（回合結束前也會再跑一次）由左到右自動施放，放到最右邊還有能量就回到最左邊，直到能量不夠任何一張
 const enLoad=k=>{ try{ return JSON.parse(localStorage.getItem(k))||[]; }catch(e){ return []; } };
-let enOrder=enLoad('apwar.enOrder'), enOff=enLoad('apwar.enOff');
+let enOrder=enLoad('w3022.enOrder'), enOff=enLoad('w3022.enOff');
 const enMin=()=>enChars().length;
 function enLists(){   // on：已部署（依順序），off：未部署
   const at=k=>{ const i=enOrder.indexOf(k); return i<0?99:i; };
@@ -46,7 +45,7 @@ function enPlace(key,to){
   if(to<0){ if(on.length<enMin()){ toast(`最少要部署 ${enMin()} 張能量技能`); return renderEnSeq(); } off.push(key); }
   else on.splice(to,0,key);
   const ks=[...on,...off]; enOrder=[...ks,...enOrder.filter(k=>!ks.includes(k))]; enOff=[...off,...enOff.filter(k=>!ks.includes(k))];
-  try{ localStorage.setItem('apwar.enOrder',JSON.stringify(enOrder)); localStorage.setItem('apwar.enOff',JSON.stringify(enOff)); }catch(e){}
+  try{ localStorage.setItem('w3022.enOrder',JSON.stringify(enOrder)); localStorage.setItem('w3022.enOff',JSON.stringify(enOff)); }catch(e){}
   fixPlan(); render();
 }
 // 從第 i 格往右找下一張付得起的（會繞回最左邊）；沒有則 -1
@@ -75,8 +74,8 @@ const enProj=()=>({e:state.en||0,all:[]});
 function enProjInit(a,s,en){ s.en=en; en.all.push(s); s.fnCard=[...a.cardUsed]; s.enOnce=Object.keys(a.enOnce||{}).filter(k=>a.enOnce[k]===state.turn); }   // enOnce：「一卡」每回合只放一次
 const enCost=n=>({ energy:n, noUlt:true, proj:s=>{ s.en.e-=n; s.en.all.forEach(x=>x.ult+=n); }, canUse:()=>state.en>=n });
 const fnCardSkill=i=>({ cardIdx:i, noUlt:true, noAct:true, attack:false,
-  desc:c=>`全隊共用的能量卡：花 1 行動點打出，全隊獲得 ${c?c.cards[i]:'1～4'} 點能量，不算任何角色的技能次數。${findAlly('fanny')?'芬妮在場：偶數點我方全體攻擊 +25%（一回合），奇數點芬妮爆傷 +40%。':''}`,
-  planOk:(c,s)=>!s.fnCard[i], proj:(s,p)=>{ s.fnCard[i]=true; s.en.e+=p.c.cards[i]; },
+  desc:c=>`全隊共用的能量卡：花 1 點打出，打完留在手上，全隊獲得 ${c?c.cards[i]:'1～4'} 點能量，不算任何角色的技能次數。${findAlly('fanny')?'芬妮在場：偶數點我方全體攻擊 +25%（一回合），奇數點芬妮爆傷 +40%。':''}`,
+  proj:(s,p)=>{ s.fnCard[i]=true; s.en.e+=p.c.cards[i]; },
   use(c){ enPlay(c,i); } });
 // 能量卡的名稱顯示點數（getter 要在 assign 之後定義）
 const fnCardNames=(key,id,n=2)=>[...Array(n).keys()].forEach(i=>Object.defineProperty(SKILLS[key+i],'name',{get(){ const f=allies.find(a=>a.id===id); return f?`能量卡 ${f.cards[i]} 點`:'能量卡'; }}));

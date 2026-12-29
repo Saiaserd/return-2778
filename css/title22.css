@@ -1,0 +1,15 @@
+/* 標題畫面（3022）：琥珀天空、墨綠黑、米白。畫面本體在 js/ui/title22.js */
+#title.screen{background:#10201c!important;overflow:hidden;color:#fff4cf}
+#title canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#title .t22-name{position:absolute;left:calc(max(5.5vw,8.9vh) + var(--sl,0px));top:7vh;margin:0;writing-mode:vertical-rl;font:900 11.5vh/1 "Noto Serif TC",serif;letter-spacing:.08em;color:#10201c;background:none;filter:none;transition:opacity .45s}
+#title .menu{position:absolute;left:calc(max(5.5vw,8.9vh) + var(--sl,0px));right:auto;top:auto;bottom:calc(6vh + var(--sb,0px));transform:none;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:flex-end;justify-content:flex-start;gap:clamp(22px,3vw,56px);transition:opacity .4s .1s}
+#title .menu .btn,#title .menu #tStart{all:unset;box-sizing:border-box;cursor:pointer;min-height:48px;display:flex;align-items:flex-end;padding:6px 4px 8px;font:700 clamp(17px,2.7vh,28px)/1.2 "Noto Serif TC",serif;letter-spacing:.04em;color:#fff4cf;border-bottom:3px solid transparent;transition:color .15s,border-color .15s;white-space:nowrap}
+#title .menu #tStart{font-weight:900;font-size:clamp(26px,4.4vh,46px)}
+#title .menu #installBtn:not(.on){display:none}
+#title .menu .btn:hover,#title .menu .btn:focus-visible,#title .menu #tStart:hover,#title .menu #tStart:focus-visible{color:#f0cf74;border-color:#f0cf74}
+#title .menu .btn:active{transform:translateY(2px)}
+#title #verTag{color:#fff4cf;opacity:.55;font-family:"Noto Serif TC",serif}
+#title.t22-intro .t22-name,#title.t22-intro .menu,#title.t22-intro #verTag,#title.t22-go .t22-name,#title.t22-go .menu,#title.t22-go #verTag{opacity:0;pointer-events:none}
+.t22-veil{position:fixed;inset:0;z-index:999;background:#fff4cf;pointer-events:none;transition:opacity .8s}
+.t22-veil.out{opacity:0}
+#title .menu .btn:before,#title .menu .btn:after{content:none!important}

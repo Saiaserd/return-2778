@@ -1,7 +1,9 @@
 'use strict';
+// 2778 的存檔（apwar.*）第一次開 3022 時帶過來；走到一半的迷宮不帶
+try{ if(!localStorage.getItem('w3022.moved')){ ['growth','crystal','crystalAlt','shape','skins','camp','team','stage','sound','quest','mazeBest','mazeBests','beryl','enOff','enOrder','edCase'].forEach(k=>{ const v=localStorage.getItem('apwar.'+k); if(v!=null&&localStorage.getItem('w3022.'+k)==null) localStorage.setItem('w3022.'+k,v); }); localStorage.setItem('w3022.moved','1'); } }catch(e){}
 const HPK=0.1;   // 設計稿的「累積損失血量」門檻是以萬為單位；本作角色血量約 1000，門檻按 1/10 換算
 // ====================== 基本設定 ======================
-const TEAM_AP = 5, MAX_ACTIONS = 2, ULT_MAX = 4, TEAM_SIZE = 4;   // TEAM_SIZE＝隊伍上限，1 人以上就能出戰
+const TEAM_AP = 6, MAX_ACTIONS = 2, ULT_MAX = 4, TEAM_SIZE = 4;   // TEAM_SIZE＝隊伍上限，1 人以上就能出戰
 const rnd = (a,b)=>a+Math.random()*(b-a);
 const pick = arr => arr[Math.floor(Math.random()*arr.length)];
 const $ = id => document.getElementById(id);
@@ -30,7 +32,7 @@ function stat(u,k){
     case 'def': return Math.max(0,u.def*(1+mod(u,'defPct')+(u.permDef||0)+(u.isAlly?state.teamDef:0)));
     case 'critRate': return Math.min(1.5,rawCr(u));
     case 'critDmg': return u.critDmg+mod(u,'critDmg')+(u.permCritDmg||0)+furCr(u,'cd')+(u.semiCd||0)
-      +(u.isAlly?(state.teamCd||0)+belleGem()+dmSoul()*.01+ussiShare('cd')+hollowCrit(u)+(hasBuff(u,'lolJoy')?(u.lolCd||0):0)+(overflowOn(u)?Math.max(0,rawCr(u)-1):0):0);
+      +(u.isAlly?(state.teamCd||0)+belleGem()+dmSoul()*.01+ussiShare('cd')+hollowCrit(u)+(hasBuff(u,'lolJoy')?(u.lolCd||0):0)+(overflowOn(u)?1:hasBuff(u,'dsJoy')&&findAlly('disco')?findAlly('disco').night*.01:0)*Math.max(0,rawCr(u)-1):0);
   }
 }
 const hasBuff=(u,key)=>u.buffs.some(b=>b.key===key);
@@ -65,7 +67,7 @@ async function flush(){
   }
   Q.length=0; flushing=false; render();
 }
-// 特殊卡：手牌最左邊、不占行動點、按下立刻生效（角色檔 push {ok(),html(),use()}）
+// 特殊卡：手牌最左邊、不佔行動格、按下立刻生效（角色檔 push {ok(),html(),use()}）
 const SPECIAL_CARDS=[];
 function hook(name,...args){ aliveAllies().forEach(a=>{ const h=CHARS[a.id][name]; if(h) react(()=>{ if(a.alive) return h(a,...args); }); wpHook(name,a,args); }); }
 
@@ -100,10 +102,10 @@ function dealDamage(src,tgt,mult,opt={}){
     if(d.dmgMod) bonus+=d.dmgMod(src,tgt,opt);
   }
   if(typeof mazeDmg==='function') bonus+=mazeDmg(src,tgt,opt);   // 迷宮的卡牌／詛咒
-  if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src);   // 獨立乘區：萊諾【餘震】
+  if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src,opt,type);   // 獨立乘區：萊諾【餘震】
   if(!opt.flat) dmg*=Math.max(.1,1+bonus);   // flat：固定數值，不吃增傷
   if(!opt.trueDmg&&!opt.ignoreDef){
-    let pen=(opt.pen||0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
+    let pen=(opt.pen||0)+(d&&d.penMod?d.penMod(src,type):0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
     let def=stat(tgt,'def')*(1-Math.min(.9,pen));
     if(type==='phys'){ if(tgt.load) def*=1-.0075*tgt.load; def*=1-Math.min(.9,mod(tgt,'physDefDown')); }
     if(type==='magic') def*=1-Math.min(.9,mod(tgt,'magDefDown'));
@@ -144,7 +146,7 @@ function dealDamage(src,tgt,mult,opt={}){
 }
 function heal(src,tgt,amt){
   if(!tgt||!tgt.alive) return;
-  let crit=false; if(src.wmods) amt*=1+mod(src,'healPct')+(src.healUp||0);
+  let crit=false; if(src.wmods) amt*=1+mod(src,'healPct')+(src.healUp||0); if(hasBuff(tgt,'wfWound')) amt*=.4;   // 溫芙蕾那【重傷】：恢復減少 60%
   if(src.id==='baimo'){ amt*=1+.25*stat(src,'critRate'); if(Math.random()<stat(src,'critRate')){ amt*=1+stat(src,'critDmg')*.5; crit=true; } }
   amt=Math.round(amt); const before=tgt.hp; tgt.hp=Math.min(tgt.maxHp,tgt.hp+amt);
   if(src.stats) src.stats.healed=(src.stats.healed||0)+(tgt.hp-before);
@@ -163,7 +165,7 @@ function dispel(t,n){
 }
 // 子彈被消耗（強化／升級／美妙／追擊子彈都算）
 function bulletUsed(user){
-  if(user.id==='marugu'){ user.permCritRate=Math.min(.20,(user.permCritRate||0)+.02); }
+  if(user.id==='marugu'){ user.permCritRate=Math.min(.24,(user.permCritRate||0)+.03); }
   hook('onBulletUsed',user);
 }
 function chaseEvent(src){ hook('onChase',src); }

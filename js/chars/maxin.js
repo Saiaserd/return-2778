@@ -4,7 +4,7 @@
 //         馬克辛的大招傷害 +0.6%×目標層數
 // 異錯卡：每疊一次碎花常 +1 鱗片；鱗片 15/25/35/45/55/65/75 → 每回合開始發 1~7 張特殊卡「苦苦片」
 //         有碎花常的敵人處於「幽夢」：受到我方大招與追擊傷害 +25%
-// 苦苦片：不耗行動點、視作大招；基礎攻擊×50%（大招後兩回合 65%）魔法傷害，目標每層碎花常 +1% 傷害
+// 苦苦片：不佔行動格、視作大招；基礎攻擊×50%（大招後兩回合 65%）魔法傷害，目標每層碎花常 +1% 傷害
 const MX_MAX=200, MX_TH=[15,25,35,45,55,65,75];
 const mxOn=()=>allies.find(a=>a.id==='maxin'&&a.alive);
 const mxCards=c=>MX_TH.filter(t=>c.scale>=t).length;
@@ -48,9 +48,9 @@ Object.assign(SKILLS,{
 
 // 特殊卡「苦苦片」
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=findAlly('maxin'); return c&&c.kk>0&&state.phase==='plan'&&!!T(); },
+  who:'maxin', ok:()=>{ const c=findAlly('maxin'); return c&&c.kk>0&&state.phase==='plan'&&!!T(); },
   html:()=>{ const c=findAlly('maxin'), t=T(), p=hasBuff(c,'mxUltB')?65:50;
-    return `<button class="card spcard mx-card" title="苦苦片：不占行動點，視作大招。對 ${t?t.name:'目標'} 造成 基礎攻擊×${p}% 魔法傷害，每層碎花常 +1% 傷害。"><span class="spgem"></span><b>苦苦片 ×${c.kk}</b><small>${t?`${t.name} 碎花 ${t.mxF||0}`:''}</small><em>特殊</em></button>`; },
+    return `<button class="card spcard mx-card" title="苦苦片：不佔行動格，視作大招。對 ${t?t.name:'目標'} 造成 基礎攻擊×${p}% 魔法傷害，每層碎花常 +1% 傷害。"><span class="spgem"></span><b>苦苦片 ×${c.kk}</b><small>${t?`${t.name} 碎花 ${t.mxF||0}`:''}</small><em>特殊</em></button>`; },
   use:()=>{ const c=findAlly('maxin'), t=T(); if(!c||!t||c.kk<=0) return; c.kk--;
     if(typeof vfxOn==='function'&&vfxOn()) CHARFX.maxin?.card?.(c,t);
     dealDamage(c,t,hasBuff(c,'mxUltB')?.65:.5,{type:'magic',ult:true,base:c.atk,dmgBonus:.01*(t.mxF||0),label:'苦苦片'});

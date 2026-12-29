@@ -14,8 +14,8 @@ CHARS.michiko={ name:'美智子', ver:'2.2下半', star:5, elem:'土', gender:'�
     if(c.crystal){ if(c.mAdjT>0&&--c.mAdjT===0&&c.mAdj){ log(`🌂 ${c.name} 的調節結束`); c.mAdj=0; } enDeal(); return; }
     if(!c.freeS1||!E().length) return; c.freeS1=false;
     const lv=adjLevel(c,'mcS1'); if(lv<2) return;
-    log(`🌂 ${c.name}【致命溫柔】調節中，額外施放技能1（不耗行動點、不給大招點）`); anim(c,'lunge'); banner('美智子・小雨與拍打（免費）',CHARS.michiko.color);
-    c.casting='skill'; c.curAdj=lv; c.tempMult=adjMult(lv); SKILLS.mcS1.use(c); c.tempMult=0; c.casting=null; adjUsed(c,lv,true);
+    log(`🌂 ${c.name}【致命溫柔】調節中，額外施放技能1（不佔行動格、不給大招點）`); anim(c,'lunge'); banner('美智子・小雨與拍打（免費）',CHARS.michiko.color);
+    c.casting='skill'; c.curAdj=lv; c.tempMult=adjMult(lv,c); SKILLS.mcS1.use(c); c.tempMult=0; c.casting=null; adjUsed(c,lv,true);
   },
   // ---- 晶化：彼岸等待 ----
   onEnergyGain(c){ if(!c.crystal) return; c.mAdj=Math.min(c.mCap,c.mAdj+1); c.mAdjT=2; floatText(c,`調節 ${mcRoman(c.mAdj)}`,'info'); },
@@ -53,17 +53,17 @@ function mcCast(c){
 Object.assign(SKILLS,{
   mcC0:fnCardSkill(0), mcC1:fnCardSkill(1),
   mcE1:{ name:'小雨與拍打', ...enCost(2), attack:true,
-    desc:c=>`消耗 2 點全隊能量（不耗行動點）。單體 攻擊×200% 物理傷害（吃調節倍率與增傷）。之後本回合我方每消耗一次能量，下一次技能倍率 +20%（回合結束清空）。${c&&c.mAdj!=null?`（調節 ${mcRoman(c.mAdj)||'無'}・能量 ${state.en}）`:''}`,
+    desc:c=>`消耗 2 點全隊能量（不佔行動格）。單體 攻擊×200% 物理傷害（吃調節倍率與增傷）。之後本回合我方每消耗一次能量，下一次技能倍率 +20%（回合結束清空）。${c&&c.mAdj!=null?`（調節 ${mcRoman(c.mAdj)||'無'}・能量 ${state.en}）`:''}`,
     use(c){ fnSpend(c,2); const m=mcCast(c); dealDamage(c,T(),2.0*m); c.rain=true; } },
   mcE2:{ name:'美人看破', ...enCost(1), enOnce:true,
-    desc:()=>`消耗 1 點全隊能量（不耗行動點）。一卡：每回合只放一次。敵方全體物理防禦 -30%，自身物理傷害 +60%（永久，不疊加）。調節二以上：穿透 +30% 一回合；調節三以上：再驅散敵方所有增益。`,
+    desc:()=>`消耗 1 點全隊能量（不佔行動格）。一卡：每回合只放一次。敵方全體物理防禦 -30%，自身物理傷害 +60%（永久，不疊加）。調節二以上：穿透 +30% 一回合；調節三以上：再驅散敵方所有增益。`,
     use(c){ fnSpend(c,1); const lv=c.mAdj||0; mcCast(c);
       E().forEach(e=>{ addBuff(e,{key:'mcBreak',name:'看破',turns:999,good:false,mods:{physDefDown:.3}}); floatText(e,'物防↓','info'); });
       addBuff(c,{key:'mcPhys',name:'看破',turns:999,good:true,mods:{physDmg:.6}});
       if(lv>=2) addBuff(c,{key:'mcPen',name:'穿透',turns:1,good:true,mods:{pen:.3}});
       if(lv>=3) E().forEach(e=>dispel(e,99)); } },
   mcUltX:{ name:'致命溫柔', freeUlt:true,
-    desc:()=>'（累積消耗能量 12 點可釋放，不耗行動點）進入「彼岸」：回合結束時才對單體造成 攻擊×650% 物理傷害，期間我方每消耗 1 點能量倍率 +20%。不再提供調節；打出後解鎖調節六／七。',
+    desc:()=>'（累積消耗能量 12 點可釋放，不佔行動格）進入「彼岸」：回合結束時才對單體造成 攻擊×650% 物理傷害，期間我方每消耗 1 點能量倍率 +20%。不再提供調節；打出後解鎖調節六／七。',
     use(c){ if(c.higan){ log(`🌂 ${c.name} 已在彼岸中`); return; } c.higan={pts:0}; addBuff(c,{key:'mcHigan',name:'彼岸',turns:1,good:true,dispellable:false}); log(`🌂 ${c.name} 進入【彼岸】，回合結束打出大招`); } },
   mcS1:{ name:'小雨與拍打', attack:true, desc:()=>`單體 攻擊×200% 物理傷害。調節二：倍率 ×1.15，下回合技能1 獲得「調節進化Ⅰ」（至少調節二）。調節三：倍率 ×1.3，下回合所有技能獲得「調節進化Ⅱ」（調節三）。`,
     use(c){ dealDamage(c,T(),2.0); if(c.curAdj===2) c.evoINext=true; if(c.curAdj>=3) c.evoIINext=true; } },
@@ -72,7 +72,7 @@ Object.assign(SKILLS,{
       addBuff(c,{key:'mcPhys',name:'看破',turns:999,good:true,mods:{physDmg:.3}});
       if(c.curAdj===2) addBuff(c,{key:'mcPen',name:'穿透',turns:1,good:true,mods:{pen:.15}});
       if(c.curAdj>=3) E().forEach(e=>dispel(e,99)); } },
-  mcUlt:{ name:'致命溫柔', attack:true, desc:()=>`單體 攻擊×650% 物理傷害；下一回合 +1 階調節，回合開始若處在調節下，額外施放一次技能1（不耗行動點、不給大招點）。`,
+  mcUlt:{ name:'致命溫柔', attack:true, desc:()=>`單體 攻擊×650% 物理傷害；下一回合 +1 階調節，回合開始若處在調節下，額外施放一次技能1（不佔行動格、不給大招點）。`,
     use(c){ dealDamage(c,T(),6.5,{ult:true,label:'大招'}); c.adjNext=(c.adjNext||0)+1; c.freeS1=true; } },
 });
 fnCardNames('mcC','michiko');

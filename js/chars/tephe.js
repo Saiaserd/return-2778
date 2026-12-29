@@ -34,7 +34,7 @@ Object.assign(SKILLS,{
   tpS2:{ name:'一杯之舞', desc:()=>`全隊獲得三回合「超火焰」：攻擊敵人時賦予 3 層燃燒（每人每回合只能觸發一次）。`,
     use(c){ teamBuff({key:'superFlame',name:'超火焰',turns:3,good:true,mods:c.crystal?{critRate:.2,critDmg:.35}:undefined});
       if(c.crystal){ if(!c.effUp){ c.effUp=.1; log(`　${c.name} 薪火效率 +10%`); } log('　超火焰期間我方爆率 +20%、爆傷 +35%（晶化三）'); } } },
-  tpUlt:{ name:'黑夜的光明', attack:true, desc:c=>c&&c.crystal?`（不耗行動點）立刻消耗一半薪火，對敵方全體造成 消耗薪火（最多 70）×35% 攻擊力物理傷害，之後全體敵人 +10 層燃燒；溢出儲存的薪火一口氣返回。`:`對敵方全體造成 燃燒層數×15% 攻擊力物理傷害；之後全體敵人 +5 層燃燒，主目標再 +5 層；接下來三回合敵人每回合開始 +2 層燃燒。`,
+  tpUlt:{ name:'黑夜的光明', attack:true, desc:c=>c&&c.crystal?`（不佔行動格）立刻消耗一半薪火，對敵方全體造成 消耗薪火（最多 70）×35% 攻擊力物理傷害，之後全體敵人 +10 層燃燒；溢出儲存的薪火一口氣返回。`:`對敵方全體造成 燃燒層數×15% 攻擊力物理傷害；之後全體敵人 +5 層燃燒，主目標再 +5 層；接下來三回合敵人每回合開始 +2 層燃燒。`,
     use(c){ const t=T();
       if(c.crystal){ const n=Math.floor(c.fire/2), k=Math.min(70,n), atk=stat(c,'atk'); c.fire-=n;   // 傷害用消耗薪火前的攻擊力
         tpSync(c); log(`🔥 ${c.name} 消耗 ${n} 層薪火（倍率 ${k*35}%）`);

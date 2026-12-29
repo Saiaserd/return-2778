@@ -2,7 +2,7 @@
 // 堀萊斯（2.8下半）男性・餘暉／輔助
 // 不會隨機的骰子：本回合餘暉曾疊到 6／13／20 層時，我方全體攻擊 +10／22／40%（當回合）；餘暉每第 3 的倍數發穿透 +50%
 // 保障機制：餘暉發射清空後返還 10%（無條件進位）；堀萊斯在場時餘暉上限 +5
-// 控制棋：之後兩回合行動點 +1；兩回合內，站在堀萊斯前方的隊友每放一次技能注入三點餘暉，後方隊友放技能則當回合我方餘暉傷害 +15%
+// 控制棋：之後兩回合行動格 +1；兩回合內，站在堀萊斯前方的隊友每放一次技能注入三點餘暉，後方隊友放技能則當回合我方餘暉傷害 +15%
 // 滅：兩名敵人 攻擊×175% 魔法傷害，注入三點餘暉
 // 多方視角：本回合餘暉每打出一發，倍率遞增 1%；餘暉爆率 +25%（以堀萊斯的爆傷計算）
 const HO_STEPS=[[20,.4],[13,.22],[6,.1]];
@@ -24,9 +24,9 @@ CHARS.horace={ name:'堀萊斯', ver:'2.8下半', star:5, elem:'光', gender:'�
     ['不會隨機的骰子','我方餘暉疊到 6／13／20 層時，我方全體攻擊 +10／22／40%（當回合）。餘暉每打到第 3 的倍數發時穿透 +50%。<br>堀萊斯在場時也會開啟餘暉：我方共用的獨立輸出，我方回合結束時每一點打一次 全隊平均攻擊×95%。'],
     ['保障機制','餘暉清空時返還 10% 的餘暉點數；堀萊斯在場時餘暉上限永久 +5。'] ],
   init:c=>{ c.apTurns=0; },
-  res:c=>`餘暉 ${state.glow}/${glowCap()}${c.apTurns?`・行動點 +1（剩 ${c.apTurns} 回合）`:''}${hasBuff(c,'hrChess')?'・控制棋':''}${hasBuff(c,'hrUlt')?'・多方視角':''}`,
+  res:c=>`餘暉 ${state.glow}/${glowCap()}${c.apTurns?`・行動格 +1（剩 ${c.apTurns} 回合）`:''}${hasBuff(c,'hrChess')?'・控制棋':''}${hasBuff(c,'hrUlt')?'・多方視角':''}`,
   turnStart(c){
-    if(c.apTurns>0){ c.apTurns--; state.ap++; state.turnAP++; floatText(c,'行動點 +1','info'); log(`♟ ${c.name}【控制棋】本回合行動點 +1`); }
+    if(c.apTurns>0){ c.apTurns--; state.ap++; state.turnAP++; floatText(c,'行動格 +1','info'); log(`♟ ${c.name}【控制棋】本回合行動格 +1`); }
   },
   onCast(self,user,sk,isUlt){
     if(isUlt||user===self||!hasBuff(self,'hrChess')) return;
@@ -41,7 +41,7 @@ CHARS.horace={ name:'堀萊斯', ver:'2.8下半', star:5, elem:'光', gender:'�
     <path d="M10 76 L14 70 L18 76 L16 78 L18 86 L10 86 L12 78Z" fill="#fcd34d" stroke="#92400e" stroke-width=".7"/>`} };
 
 Object.assign(SKILLS,{
-  hrS1:{ name:'控制棋', desc:()=>`之後兩回合，我方行動點 +1。兩回合內：站在堀萊斯前方的隊友每放一次技能，額外注入三點餘暉；後方隊友放技能時，當回合我方全體餘暉傷害 +15%。`,
+  hrS1:{ name:'控制棋', desc:()=>`之後兩回合，我方行動格 +1。兩回合內：站在堀萊斯前方的隊友每放一次技能，額外注入三點餘暉；後方隊友放技能時，當回合我方全體餘暉傷害 +15%。`,
     use(c){ c.apTurns=2; addBuff(c,{key:'hrChess',name:'控制棋',turns:2,good:true}); floatText(c,'控制棋','info'); } },
   hrS2:{ name:'滅', attack:true, desc:()=>`對兩名敵人 攻擊×175% 魔法傷害，為我方注入三點餘暉。`,
     use(c){ twoTargets().forEach(t=>dealDamage(c,t,1.75,{type:'magic'})); addGlow(3,c); } },

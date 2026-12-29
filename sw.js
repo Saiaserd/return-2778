@@ -1,5 +1,5 @@
 // 網頁 App 用：先抓網路最新版，離線時用快取
-const C='r2778';
+const C='w3022';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{

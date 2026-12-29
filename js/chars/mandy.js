@@ -24,7 +24,7 @@ Object.assign(SKILLS,{
     use(c){ mandyHit(c,T()); } },
   mdS2:{ name:'千兆', desc:()=>`進入三回合狀態：每回合結束為我方注入 10 點力場，並永久提高我方爆傷 5%（最多 25%）；期間我方溢出的爆率轉為爆傷。`,
     use(c){ addBuff(c,{key:'thousand',name:'千兆',turns:3,good:true}); teamBuff({key:'overflow',name:'溢出',turns:3,good:true}); } },
-  mdUlt:{ name:'紅花', freeUlt:true, desc:()=>`不消耗行動點。三階倒數中則延長一回合；把目前的力場點數轉成我方全體爆率（1 點＝0.36%），溢出的爆率轉爆傷。`,
+  mdUlt:{ name:'紅花', freeUlt:true, desc:()=>`不佔行動格。三階倒數中則延長一回合；把目前的力場點數轉成我方全體爆率（1 點＝0.36%），溢出的爆率轉爆傷。`,
     use(c){ const f=state.field; if(f.lock>0){ f.lock++; log('紅花：力場三階倒數延長一回合'); }
       teamBuff({key:'redFlower',name:'紅花',turns:999,good:true,mods:{critRate:f.pts*.0036}}); allies.forEach(a=>{ const b=a.buffs.find(x=>x.key==='redFlower'); if(b) b.mods={critRate:f.pts*.0036}; });
       teamBuff({key:'overflow',name:'溢出',turns:999,good:true}); log(`紅花：我方爆率 +${pct(f.pts*.0036)}`); } },

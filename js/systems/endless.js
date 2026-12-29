@@ -57,9 +57,9 @@ function edMobHit(m,n){   // 隨從受到的傷害：扣牠的血，同時計入
   if(!state.edBroke&&enemies.every(x=>!x.edMob||x.hp<=0)){ state.edBroke=true;
     addBuff(b,{key:'edBroke',name:'破陣',turns:2,good:false,dispellable:false,mods:{dmgTaken:.25}}); floatText(b,'破陣','info'); log(`⚔ 三隻隨從全滅【破陣】：${b.name} 受到的傷害 +25%，持續到下回合結束`); }
 }
-let edCase=0; try{ edCase=Math.max(0,Math.min(ED_CASES.length-1,+localStorage.getItem('apwar.edCase')||0)); }catch(err){}
+let edCase=0; try{ edCase=Math.max(0,Math.min(ED_CASES.length-1,+localStorage.getItem('w3022.edCase')||0)); }catch(err){}
 const edCur=()=>ED_CASES[edCase]||ED_CASES[0];
-function edSetCase(i){ edCase=(i+ED_CASES.length)%ED_CASES.length; try{ localStorage.setItem('apwar.edCase',edCase); }catch(err){}
+function edSetCase(i){ edCase=(i+ED_CASES.length)%ED_CASES.length; try{ localStorage.setItem('w3022.edCase',edCase); }catch(err){}
   STAGES.endless.waves=[[edCur().id,...edMobKeys()]]; STAGES.endless.name='怪異調查・'+edCur().name; if(stageKey==='endless') setStage('endless'); }
 // 評級：依積分（群怪案件一次打四個，門檻 ×3）
 const ED_RANKS=[['SSS+',2500000],['SSS',1600000],['SS',1000000],['S',600000],['A',300000],['B',100000],['C',0]];
@@ -94,7 +94,7 @@ function endlessAct(e){
 }
 
 // ---------- 最高紀錄（前 5 名，存在這台裝置） ----------
-const edKey=()=>edCase?'apwar.endless.'+edCur().id:'apwar.endless';
+const edKey=()=>edCase?'w3022.endless.'+edCur().id:'w3022.endless';
 function endlessRecords(){ try{ const r=JSON.parse(localStorage.getItem(edKey())||'[]'); return Array.isArray(r)?r.filter(x=>x&&x.score>0):[]; }catch(e){ return []; } }
 const endlessBest=()=>(endlessRecords()[0]||{score:0}).score;
 function edBest(i){ const o=edCase; edCase=i; const b=endlessBest(); edCase=o; return b; }

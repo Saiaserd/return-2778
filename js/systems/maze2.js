@@ -19,7 +19,7 @@ const MAZE_ORDER=Object.keys(MAZES);
 const mzCfg=()=>MAZES[maze&&maze.m]||MAZES.star;
 // 詛咒：n 層疊加
 const CURSE={
-  frail:{n:'脆弱',t:'受到的傷害 +15%'}, slow:{n:'遲緩',t:'每場戰鬥第一回合行動點 -1'}, bleed:{n:'失血',t:'每回合開始失去 3% 生命'},
+  frail:{n:'脆弱',t:'受到的傷害 +15%'}, slow:{n:'遲緩',t:'每場戰鬥第一回合行動格 -1'}, bleed:{n:'失血',t:'每回合開始失去 3% 生命'},
   fury:{n:'敵人狂暴',t:'敵人傷害 +15%'}, thick:{n:'厚皮',t:'敵人生命 +20%'}, dull:{n:'鈍化',t:'爆擊率 -10%'},
 };
 const mzCurse=k=>maze&&maze.curse&&maze.curse[k]||0;
@@ -40,7 +40,7 @@ Object.assign(BLESS,{
   combo:{n:'連擊印記',r:2,x:1,t:'每回合每施放一個技能，該回合所有傷害 +6%（疊加）'},
   overkill:{n:'溢傷轉移',r:2,x:1,t:'擊殺時，溢出的傷害轉給隨機一名敵人',max:1},
   coin:{n:'雙面硬幣',r:3,x:1,t:'每次攻擊 50% 傷害 ×2、50% 傷害 ×0.6',max:1},
-  seventh:{n:'第七顆星',r:3,x:1,t:'每回合行動點 +1，但受到的傷害 +20%',ap:1,max:1},
+  seventh:{n:'第七顆星',r:3,x:1,t:'每回合行動格 +1，但受到的傷害 +20%',ap:1,max:1},
   purify:{n:'淨化之光',r:1,x:1,t:'移除一個詛咒，全隊回復 20% 生命',max:9,take(){ mzCleanse(); mazeHeal(.2); return false; }},
 });
 const mzB=k=>maze&&maze.bless&&maze.bless[k]||0;

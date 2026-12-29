@@ -1,9 +1,9 @@
 'use strict';
 // 米白油畫（2.4下半）
-CHARS.mibai={ name:'米白油畫', ver:'2.4下半', star:5, elem:'水', gender:'女性', tags:'輔助/行動點/爆擊', color:'#fcd9b6',
+CHARS.mibai={ name:'米白油畫', ver:'2.4下半', star:5, elem:'水', gender:'女性', tags:'輔助/行動格/爆擊', color:'#fcd9b6',
   hp:1000, atk:110, def:55, cr:.15, cd:.55,
   passives:[
-    ['藝術氣氛','氣氛達到 10／20／30 層時全隊獲得：10 層 全體增傷 15%；20 層 爆率 +35%；30 層 每回合開始額外一點行動點，且單一角色可以連續行動三次。'],
+    ['藝術氣氛','氣氛達到 10／20／30 層時全隊獲得：10 層 全體增傷 15%；20 層 爆率 +35%；30 層 每回合開始額外一點行動格，且單一角色可以連續行動三次。'],
     ['力場','我方每回合開始獲得 4 層魅力；每當有人施放技能，消耗 2 層魅力為米白油畫提供 2 層氣氛。'] ],
   init:c=>{ c.atmo=0; c.charm=0; c.freeNext=false; },
   res:c=>`氣氛 ${c.atmo}${c.atmo>=30?'（滿）':''}・魅力 ${c.charm}${c.freeNext?'・🆓連續行動':''}`,
@@ -16,7 +16,7 @@ CHARS.mibai={ name:'米白油畫', ver:'2.4下半', star:5, elem:'水', gender:'
     <ellipse cx="16" cy="78" rx="10" ry="7" fill="#fef3c7" stroke="#c2410c"/><circle cx="12" cy="76" r="1.8" fill="#ef4444"/><circle cx="17" cy="74" r="1.8" fill="#3b82f6"/><circle cx="20" cy="79" r="1.8" fill="#22c55e"/>`} };
 
 Object.assign(SKILLS,{
-  mbS1:{ name:'透視', desc:()=>`自身獲得五層氣氛；我方爆傷 +35%、爆率 +25%，持續三回合，期間溢出爆率轉爆傷。米白油畫下一次施放技能不消耗行動點（連續行動）。`,
+  mbS1:{ name:'透視', desc:()=>`自身獲得五層氣氛；我方爆傷 +35%、爆率 +25%，持續三回合，期間溢出爆率轉爆傷。米白油畫下一次施放技能不佔行動格（連續行動）。`,
     use(c){ mibaiAtmo(c,5); teamBuff({key:'perspect',name:'透視',turns:3,good:true,mods:{critDmg:.35,critRate:.25}}); teamBuff({key:'overflow',name:'溢出',turns:3,good:true}); c.freeNext=true; } },
   mbS2:{ name:'入侵思考', attack:true, desc:()=>`單體 攻擊×175% 魔法傷害，敵人獲得兩回合「靈感提取」：我方每次攻擊它，米白油畫 +2 層氣氛。`,
     use(c){ const t=T(); dealDamage(c,t,1.75,{type:'magic'}); addBuff(t,{key:'inspire',name:'靈感提取',turns:2,good:false}); } },

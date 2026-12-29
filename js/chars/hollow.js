@@ -55,7 +55,7 @@ Object.assign(SKILLS,{
       let g=n===1?14:Math.min(20,n*8); if(fieldStage()>=1) g+=14;
       addField(g); floatText(c,`力場 +${g}`,'info'); } },
   hoUlt:{ name:'入侵腦細胞', attack:true,
-    desc:()=>`獲得 24 點力場，並進入三回合「入侵」：自身攻擊視為全屬性克制（傷害 +20%），技能傷害也吃得到大招增傷。放完大招後自動施放一次技能1（不耗行動點、不給大招點）。`,
+    desc:()=>`獲得 24 點力場，並進入三回合「入侵」：自身攻擊視為全屬性克制（傷害 +20%），技能傷害也吃得到大招增傷。放完大招後自動施放一次技能1（不佔行動格、不給大招點）。`,
     use(c){ addField(24); addBuff(c,{key:'invade',name:'入侵',turns:3,good:true}); log(`🧠 ${c.name}【入侵腦細胞】力場 +24，進入入侵狀態`);
       hollowAuto(c,'大招後'); } },
 });

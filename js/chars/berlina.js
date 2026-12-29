@@ -19,10 +19,10 @@ const blCrit=c=>c.crystal?.6*Math.min(1,(c.prism||0)/blCap(c)):0;   // 晶化二
 function blRec(c,n){ if(!c.crystal||n<=0) return; c.prism=Math.min(blCap(c),(c.prism||0)+Math.round(n)); blSync(c); }
 function blSync(c){ const v=blCrit(c); aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='blPrism'); if(b) b.mods={critRate:v,critDmg:v}; else addBuff(a,{key:'blPrism',name:'虹稜鏡',turns:9999,good:true,dispellable:false,mods:{critRate:v,critDmg:v}}); }); }
 Object.assign(SKILLS,{
-  blS1:{ name:'辨別自我', free:true, desc:()=>`選擇一名隊友或自身（自動選血量比例最低者）恢復 柏琳娜生命值×50%。本回合首次施放「辨別自我／調劑」不消耗行動點，仍獲得一點大招點（兩技能共用一次）。`,
+  blS1:{ name:'辨別自我', free:true, desc:()=>`選擇一名隊友或自身（自動選血量比例最低者）恢復 柏琳娜生命值×50%。本回合首次施放「辨別自我／調劑」不佔行動格，仍獲得一點大招點（兩技能共用一次）。`,
     use(c){ const t=aliveAllies().sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0]; heal(c,t,c.maxHp*.5);
       if(c.crystal){ addBuff(t,{key:'blAtk',name:'辨別',turns:9999,good:true,mods:{atkPct:.12}}); log(`　${t.name} 攻擊 +12%（晶化三）`); } } },
-  blS2:{ name:'調劑', free:true, desc:()=>`清除我方全體各一層減益。本回合首次施放「辨別自我／調劑」不消耗行動點，仍獲得一點大招點（兩技能共用一次）。`,
+  blS2:{ name:'調劑', free:true, desc:()=>`清除我方全體各一層減益。本回合首次施放「辨別自我／調劑」不佔行動格，仍獲得一點大招點（兩技能共用一次）。`,
     use(c){ aliveAllies().forEach(a=>{ const i=a.buffs.map(b=>!b.good).lastIndexOf(true); if(i>=0){ const b=a.buffs.splice(i,1)[0]; floatText(a,'清除 '+b.name,'info'); } });
       if(c.crystal){ teamBuff({key:'blDr',name:'調劑',turns:9999,good:true,mods:{dr:.2}}); log('　我方全體免傷 +20%（晶化三）'); } } },
   blUlt:{ name:'三稜鏡的背後', attack:true, desc:c=>c&&c.crystal?`對單體造成 柏琳娜生命值×20%＋反射條×30% 魔法傷害，本次攻擊必定爆擊。`:`對單體造成 柏琳娜生命值×15% 魔法傷害，本次攻擊必定爆擊。`,

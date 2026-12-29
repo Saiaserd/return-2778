@@ -49,11 +49,11 @@ if(typeof ART_META!=='undefined'){
   ART_META.stone_archive={fs:.211,fx:.552,fy:.128,h:1536,w:1024,v:1798000041};
   ART_META.beryl_christmas={fs:.166,fx:.557,fy:.119,h:1536,w:1024,v:1797651000};
 }
-let skinSel=(()=>{ try{ return JSON.parse(localStorage.getItem('apwar.skins'))||{}; }catch(e){ return {}; } })();
+let skinSel=(()=>{ try{ return JSON.parse(localStorage.getItem('w3022.skins'))||{}; }catch(e){ return {}; } })();
 const skinsOf=id=>Object.keys(SKINS).filter(s=>SKINS[s].char===id);
 const skinOf=id=>{ const s=skinSel[id]; return s&&SKINS[s]&&SKINS[s].char===id?s:null; };
 const artKey=id=>{ const s=skinOf(id); return s&&typeof ART_META!=='undefined'&&ART_META[s]?s:id; };
-function setSkin(id,s){ if(s) skinSel[id]=s; else delete skinSel[id]; try{ localStorage.setItem('apwar.skins',JSON.stringify(skinSel)); }catch(e){} }
+function setSkin(id,s){ if(s) skinSel[id]=s; else delete skinSel[id]; try{ localStorage.setItem('w3022.skins',JSON.stringify(skinSel)); }catch(e){} }
 const hasArt=k=>typeof ART_META!=='undefined'&&ART_META[k]&&!ART_FAIL.has(k);
 const artUrl=(k,full=false)=>{ const a=artKey(k); if(full&&ART_META[a].fullArt) return (typeof RIG_BASE!=='undefined'?RIG_BASE:'')+ART_META[a].fullArt; return `${typeof RIG_BASE!=='undefined'?RIG_BASE:''}assets/chars/${a}.webp?v=${ART_META[a].v||1}`; };
 const ELEM_HUE={'火':'#ff7a45','水':'#4fb3ff','木':'#6fd36f','土':'#d6a15a','光':'#ffe27a','暗':'#b07aff','—':'#c9c3b5'};
@@ -73,6 +73,104 @@ function artFace(id){
   const size=`${(m.w/s*100).toFixed(1)}% auto`, pos=`${(m.w>s?bx/(m.w-s)*100:50).toFixed(1)}% ${(m.h>s?by/(m.h-s)*100:0).toFixed(1)}%`;
   return `<div class="artface" style="background-image:url('${artUrl(id)}');background-size:${size};background-position:${pos}"></div>`;
 }
+
+;
+'use strict';
+// ====================== 介面的回饋（3022）：照 Godot 版 juice.gd ======================
+// 牌碎成石片、點數飛過去、瞄準線、回合橫幅、大招橫幅、總傷。座標都是畫面像素，大小乘上 U22()
+const calm22=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// 介面的縮放：Godot 版以 1920×1080 設計；手機橫拿時放大一點，字才看得清楚
+const U22=()=>innerHeight<520?Math.min(innerWidth/1640,innerHeight/850):Math.min(innerWidth/1920,innerHeight/1080);
+const setU22=()=>document.documentElement.style.setProperty('--u',U22()+'px'); setU22(); addEventListener('resize',setU22);
+const TONE22={水:'#3f8fc4',土:'#a87b42',木:'#5f9a4c',火:'#cc5230',光:'#dcae3e',暗:'#7a5cab'};
+const toneOf=c=>TONE22[CHARS[c.id].elem]||'#a87b42';
+const mix22=(a,b,k)=>{ const h=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)), A=h(a),B=h(b); return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*k).toString(16).padStart(2,'0')).join(''); };
+// 立繪上半身：從臉的位置往外取，x,y,寬,高 都是整張圖的比例
+const bust22=id=>{ const m=ART_META[artKey(id)]||{fs:.19,fx:.55,fy:.12,h:1536,w:1024}, w=Math.min(1,m.fs*m.h/m.w*2.1); return [Math.max(0,Math.min(1-w,m.fx-w/2)),Math.max(0,m.fy-m.fs*.75),w]; };
+
+const Juice=(()=>{
+  const INK='#10201c', PALE='#fff4cf', GOLD='#f0cf74', EMBER='#e27a26', EDGE='#784e18', TAU=Math.PI*2, {sin,cos,min,max,random}=Math;
+  const cv=document.createElement('canvas'); cv.id='juice'; document.body.appendChild(cv); const g=cv.getContext('2d');
+  let bits=[], aimed=null, last=0, raf=0, clock=0, wide=0, bandEnd=0;
+  const sum={n:0,seen:0,hits:0,left:0,kick:0,at:0};
+  const rgba=(c,a)=>c+Math.round(max(0,min(1,a))*255).toString(16).padStart(2,'0');
+  const poly=(p,c)=>{ g.beginPath(); p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])); g.closePath(); g.fillStyle=c; g.fill(); };
+  const line=(p,c,w)=>{ g.beginPath(); p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])); g.strokeStyle=c; g.lineWidth=w; g.stroke(); };
+  const fill=(p,a,b)=>{ const y=p.map(q=>q[1]), q=g.createLinearGradient(0,min(...y),0,max(...y)); q.addColorStop(0,a); q.addColorStop(1,b); poly(p,q); };
+  const say=(t,x,y,px,c,align='left',most=0)=>{ const f=n=>g.font=`900 ${n}px "Noto Sans TC","Microsoft JhengHei",sans-serif`; f(px); const w=g.measureText(t).width; if(most&&w>most) f(px*most/w); g.textAlign=align; g.fillStyle='rgba(0,5,5,.5)'; g.fillText(t,x,y+max(1.2,px*.05)); g.fillStyle=c; g.fillText(t,x,y); };
+  const bit=(x,y,r,c,turn=0,slim=.6)=>{ if(r<.5) return; const a=cos(turn)*r,b=sin(turn)*r; poly([[x+a,y+b],[x-b*slim,y+a*slim],[x-a,y-b],[x+b*slim,y-a*slim]],c); };
+  const tempo=()=>1/max(.25,min(1,(typeof state!=='undefined'&&state.speed)||1));
+  const add=(life,draw,wait=0,tag)=>{ bits.push({t:-wait,life,draw,tag}); wake(); };
+  function wake(){ if(!raf){ last=performance.now(); raf=requestAnimationFrame(loop); } }
+  function loop(now){
+    const dt=min(.2,(now-last)/1000), d=dt*tempo(); last=now; clock+=dt; raf=0;
+    const k=min(devicePixelRatio||1,1.5), w=Math.round(innerWidth*k), h=Math.round(innerHeight*k); if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
+    g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,w,h); g.setTransform(k,0,0,k,0,0); wide=innerWidth;
+    if(typeof state!=='undefined'&&!document.body.classList.contains('mode-game')){ bits=[]; aimed=null; sum.left=0; return; }
+    bits.forEach(b=>b.t+=d); bits=bits.filter(b=>b.t<b.life);
+    if(aimed) arrow();
+    bits.forEach(b=>{ if(b.t>=0){ g.save(); b.draw(b.t/b.life); g.restore(); } });
+    if(sum.left>0){ sum.left-=d; sum.seen+=(sum.n-sum.seen)*(1-Math.exp(-dt*16)); sum.kick=max(0,sum.kick-dt*6); if(sum.hits>1) total(); }
+    if(bits.length||aimed||sum.left>0) raf=requestAnimationFrame(loop);
+  }
+  // 牌碎成石片，先往外炸開，再被吸進目標
+  function shatter(box,tone,to,big){
+    if(calm22) return; const u=U22(), mx=box.x+box.w/2, my=box.y+box.h/2;
+    const list=Array.from({length:big?52:26},(_,i)=>{ const x=box.x+random()*box.w, y=box.y+random()*box.h, s=random()*TAU, r=(9+random()*17)*u, q=.5+random()*.8;
+      return {x,y,ox:x+(x-mx)*q+(random()*60-30)*u,oy:y+(y-my)*q+(random()*80-70)*u,p:[0,1,2].map(k=>{ const a=s+TAU*k/3+random()*.8-.4; return [cos(a)*r,sin(a)*r]; }),c:[tone,mix22(tone,'#ffffff',.35),'#faecc6','#e2cb96',big?GOLD:mix22(tone,'#000000',.3)][i%5],spin:random()*14-7,at:random()*.22}; });
+    add(.5,k=>{
+      for(const s of list){ const q=max(0,min(1,(k-s.at)/.78)); if(q>=1) continue; const e=q*q*(2.2-1.2*q), o=min(1,q*2.4), x0=s.x+(s.ox-s.x)*o, y0=s.y+(s.oy-s.y)*o, z=1-.75*e; if(z<.1) continue;
+        g.save(); g.translate(x0+(to.x-x0)*e,y0+(to.y-y0)*e); g.rotate(s.spin*q); g.scale(z,z); poly(s.p,s.c); g.restore(); }
+      if(k<.3){ const o=60*k*u; g.strokeStyle=rgba(PALE,.9*(1-k/.3)); g.lineWidth=5*u; g.strokeRect(box.x-o,box.y-o,box.w+o*2,box.h+o*2); } });
+    burst(to,big?GOLD:mix22(tone,'#ffffff',.4),big?14:8,big?130:80,.4);
+  }
+  // 一圈光加往外飛的碎星
+  function burst(at,col,n=10,far=90,wait=0){
+    if(calm22||!at) return; const u=U22(), F=far*u, dirs=Array.from({length:n},(_,i)=>[TAU*(i+random()*.7)/n,.55+random()*.45,(5+random()*5)*u]);
+    add(.42,k=>{ const e=1-(1-k)**3; g.beginPath(); g.arc(at.x,at.y,max(2,F*.75*e),0,TAU); g.strokeStyle=rgba(col,.8*(1-k)); g.lineWidth=(5*(1-k)+1)*u; g.stroke();
+      dirs.forEach(d=>bit(at.x+cos(d[0])*F*d[1]*e,at.y+sin(d[0])*F*d[1]*e,d[2]*(1-k),col,d[0],.35)); },wait);
+  }
+  const bez=(a,b,c,t)=>[(a.x+(b.x-a.x)*t)*(1-t)+(b.x+(c.x-b.x)*t)*t,(a.y+(b.y-a.y)*t)*(1-t)+(b.y+(c.y-b.y)*t)*t];
+  // 花掉的點數一顆一顆飛過去
+  function fly(from,to,n,col){
+    if(calm22||!n) return; const u=U22();
+    for(let i=0;i<n;i++){ const mid={x:from.x+(to.x-from.x)*.4+(random()*120-60)*u,y:from.y+(to.y-from.y)*.4-(170+i*36)*u};
+      add(.4,k=>{ const e=k*k*(3-2*k); for(let j=0;j<5;j++){ const p=bez(from,mid,to,max(0,e-j*.035)); bit(p[0],p[1],(11-j*2)*u,rgba(col,1-j*.2),Math.PI/2,.8); } },i*.05); }
+    burst(to,col,6,60,.36+n*.05);
+  }
+  const aim=(from,to,hot,box)=>{ aimed={from,to,hot,box}; wake(); }, unaim=()=>{ aimed=null; };
+  function arrow(){
+    const {from:a,to:b,hot,box}=aimed, u=U22(), far=Math.hypot(a.x-b.x,a.y-b.y);
+    if(far>90*u){ const m={x:(a.x+b.x)/2,y:(a.y+b.y)/2-min(220*u,far*.3)}, n=max(4,min(22,Math.floor(far/(44*u)))), run=calm22?0:(clock*1.6)%1;
+      for(let i=0;i<n;i++){ const t=(i+run)/n, p=bez(a,m,b,t), way=Math.atan2((m.y-a.y)+((b.y-m.y)-(m.y-a.y))*t,(m.x-a.x)+((b.x-m.x)-(m.x-a.x))*t), r=(6+8*t)*u, o=min(1,t*4); bit(p[0],p[1],r+3*u,rgba(INK,.75*o),way); bit(p[0],p[1],r,rgba(hot?EMBER:PALE,o),way); } }
+    if(!hot||!box) return;
+    const o=(10+(calm22?0:sin(clock*9)*5))*u, x0=box.x-o,y0=box.y-o,x1=box.x+box.w+o,y1=box.y+box.h+o, L=38*u;
+    for(const [x,y,dx,dy] of [[x0,y0,1,1],[x1,y0,-1,1],[x1,y1,-1,-1],[x0,y1,1,-1]]) for(const [c,w] of [[rgba(INK,.8),11],[EMBER,6]]) line([[x,y+L*dy],[x,y],[x+L*dx,y]],c,w*u);
+  }
+  const slide=k=>calm22?0:k<.22?-((1-k/.22)**3):k>.78?((k-.78)/.22)**3:0;
+  // 回合、波次：畫面中間掃過一條石帶；連續兩條就排隊
+  function band(word,note='',hot=false){
+    const now=performance.now()/1000, wait=max(0,bandEnd-now); bandEnd=now+wait+.95/tempo();
+    add(.95,k=>{ const s=slide(k), u=U22(), W=wide, y=innerHeight*.4, h=104*u, t=14*u; g.save(); g.translate(s*W*1.15,0);
+      const p=[[-40,y+t],[W+40,y-t],[W+40,y+h-t],[-40,y+h+t]]; fill(p,rgba('#1b2a27',.94),rgba(INK,.94)); line([p[0],p[1]],hot?EMBER:GOLD,5*u); line([p[3],p[2]],EDGE,5*u); g.restore();
+      g.translate(s*W*.8,0); say(word,W/2,y+h/2+(note?8:22)*u,62*u,hot?mix22(EMBER,'#ffffff',.3):PALE,'center',W*.8); if(note) say(note,W/2,y+h/2+42*u,24*u,GOLD,'center',W*.8); },wait*tempo());
+  }
+  // 大招：手牌的位置滑進一條斜的石帶，上面是半身像和招式名
+  function cut(c,word){
+    bits=bits.filter(b=>b.tag!=='cut'); const tone=toneOf(c), im=new Image(), [fx,fy,fw]=bust22(c.id); if(hasArt(c.id)) im.src=artUrl(c.id);
+    add(1.15,k=>{ const s=slide(k), u=U22(), h=236*u, y=innerHeight-h-14*u, w=min(wide*.62,1180*u), sk=90*u; g.translate((k<.5?-Math.abs(s):-s)*w*1.1,0);
+      const p=[[-20,y],[w,y],[w-sk,y+h],[-20,y+h]]; fill(p,mix22(INK,tone,.62),mix22(INK,tone,.12));
+      if(im.complete&&im.naturalWidth){ const q=330*u, x=40*u, W0=q/fw; g.save(); g.beginPath(); [[x,y],[x+q,y],[x+q-sk,y+h],[x,y+h]].forEach((v,i)=>i?g.lineTo(...v):g.moveTo(...v)); g.clip(); g.drawImage(im,x-fx*W0,y-8*u-fy*W0*im.naturalHeight/im.naturalWidth,W0,W0*im.naturalHeight/im.naturalWidth); g.restore(); }
+      line([p[0],p[1]],GOLD,6*u); line([p[3],p[2]],mix22(tone,'#ffffff',.3),6*u); line([p[1],p[2]],PALE,4*u);
+      const d=calm22?0:k*26*u; say(c.name,392*u+d,y+84*u,32*u,GOLD,'left',w-520*u); say(word,388*u+d,y+164*u,72*u,PALE,'left',w-520*u); },0,'cut');
+  }
+  // 總傷：同一次出手打出的傷害加在一起
+  const fresh=()=>{ sum.at=1; };
+  function hurt(n){ if(sum.at||sum.left<=0){ sum.at=0; sum.n=sum.seen=sum.hits=0; } sum.n+=n; sum.hits++; sum.left=1.1; sum.kick=1; wake(); }
+  function total(){ const u=U22(), a=min(1,sum.left/.25), z=(1+(calm22?0:sum.kick*.14))*u; g.save(); g.translate(wide/2,176*u); g.scale(z,z); g.globalAlpha=a; const p=[[-230,-48],[250,-48],[230,48],[-250,48]];
+    fill(p,'#1b2a27dd','#10201cdd'); line([p[0],p[1]],EMBER,4); say('總傷',-215,13,28,GOLD); say(Math.round(sum.seen).toLocaleString(),-5,21,58,PALE,'center',270); say(`${sum.hits} 下`,222,13,24,GOLD,'right'); g.restore(); }
+  return {shatter,burst,fly,aim,unaim,band,cut,fresh,hurt};
+})();
 
 ;
 'use strict';
@@ -434,7 +532,7 @@ const T3={on:false,actors:new Map(),fx:[],hooks:[],shake:0,zoom:0,t:0,mode:'titl
 const CAMS={
   title: {pos:[0,1.9,8.4], look:[0,1.75,0], fov:38},
   select:{pos:[0,1.5,6.6], look:[0,1.35,0], fov:34},
-  battle:{pos:[-.3,3.4,11.2], look:[-.3,1.25,0], fov:40},
+  battle:{pos:[0,2.3,11.2], look:[0,1.45,0], fov:40},
 };
 // 近戰角色：攻擊時衝到敵人面前揮擊；其他角色原地施放
 const MELEE=new Set(['arthur','cain','marugu','marin','lody','tephe','sos','pearl','mors','limobai','knight','boss','slime','abyss']);
@@ -526,6 +624,13 @@ function bgFit(){
   t.offset.y=T3.bgOff=Math.max(0,Math.min(1-t.repeat.y,1-(.6-BG_Y/h)-t.repeat.y));
 }
 
+// 3022 的戰場：琥珀天空、碎裂的黑太陽和海面，由 title22.js 畫，當成場景背景
+function stageSky22(){
+  if(!T3.on) return; T3.bg='sky22'; const cv=Title22.backdrop(); if(!cv) return;
+  if(!T3.sky22){ const t=T3.sky22=new THREE.CanvasTexture(cv); t.encoding=THREE.sRGBEncoding; t.minFilter=t.magFilter=THREE.LinearFilter; t.generateMipmaps=false; }
+  T3.sky22.needsUpdate=true; T3.bgTex=null; T3.scene.background=T3.sky22; T3.scenery.forEach(o=>o.visible=false); T3.glyph.visible=false; T3.scene.fog.color.set('#d9a640'); T3.scene.fog.density=.012; T3.motes.material.color.set('#fff4cf');
+}
+
 // ---------- 角色 ----------
 // spec：{uid,key,unit,face(1 面右/-1 面左),x,z,scale}
 function stageSetActors(specs){
@@ -598,6 +703,7 @@ function stageCam(mode){ T3.mode=mode; }
 
 function threeFrame(dt){
   const S=T3; S.t+=dt;
+  if(S.mode==='battle'&&S.bg==='sky22'&&(S.skyN=(S.skyN||0)+1)%2===0) stageSky22();
   // 鏡頭平滑移到目前模式的位置
   const C=CAMS[S.mode]||CAMS.battle, k=1-Math.exp(-dt*3);
   // focus＝專屬大招暫時移動鏡頭（charfx.js）
@@ -639,11 +745,11 @@ function threeFrame(dt){
     const dead=a.anim&&a.anim.dead, w=(a.rig?a.rig.aspect:.5)*a.scale*.55*(1-Math.min(.45,(a.lift||0)*.4));
     a.shadow.position.set(a.group.position.x,.012,a.group.position.z); a.shadow.scale.set(w,w*.32,1); a.shadow.material.opacity=dead?.15:.38;
     const u=a.unit, acting=u&&typeof state!=='undefined'&&state.acting===u, tgt=u&&!u.isAlly&&typeof curTarget==='function'&&S.mode==='battle'&&state.phase==='plan'&&curTarget()===u;
-    a.ring.visible=!dead&&(acting||tgt||S.mode==='battle');
+    const mark=S.mode==='battle'&&typeof B22!=='undefined'?B22.marks.get(a.uid)||0:0; a.ring.visible=!dead&&(S.mode==='battle'?mark>0:acting||tgt); if(a.ring.material.blending!==THREE.NormalBlending){ a.ring.material.blending=THREE.NormalBlending; a.ring.material.needsUpdate=true; }
     a.ring.position.set(a.group.position.x,.03,a.group.position.z);
     const rs=w*1.9*(acting?1.2+Math.sin(S.t*8)*.05:1); a.ring.scale.set(rs,rs*.4,1);
-    a.ring.material.color.set(tgt?'#ff5a4d':acting?(u.isAlly?CHARS[u.id].color:'#ff9b9b'):u&&!u.isAlly?'#a3306a':'#d9b46a');
-    a.ring.material.opacity=acting?1:tgt?.85+Math.sin(S.t*6)*.15:.35;
+    a.ring.material.color.set(mark?(mark===2?'#e27a26':'#fff4cf'):tgt?'#ff5a4d':acting?(u.isAlly?CHARS[u.id].color:'#ff9b9b'):u&&!u.isAlly?'#a3306a':'#d9b46a');
+    a.ring.material.opacity=mark?1:acting?1:tgt?.85+Math.sin(S.t*6)*.15:.35;
     if(a.anim) a.anim.hl=acting?.55+Math.sin(S.t*7)*.25:0;
     if(a.rig) a.rig.uni.uGlowCol.value.set(u&&u.isAlly?CHARS[u.id].color:'#ff6b6b');
   });
@@ -796,12 +902,8 @@ function vfxAura(u,good){ if(!vfxOn()) return; const key=uidOf(u), now=performan
 // 大招：切入演出＋施法動作＋光柱
 function vfxCutin(c,skill){
   stagePlay(c,'cast');
-  if(!vfxOn()) return; const d=CHARS[c.id], ci=$('cutin');
-  if(CHARFX[c.id]?.stageOnly){ ci.classList.remove('show'); return; }
-  ci.dataset.id=c.id; ci.style.setProperty('--c',d.color); ci.querySelector('.ci-art').innerHTML=artImg(c.id);
-  ci.querySelector('small').textContent=d.name; ci.querySelector('b').textContent=skill;
-  ci.style.setProperty('--dur',(1.1/timeScale())+'s');
-  ci.classList.remove('show'); void ci.offsetWidth; ci.classList.add('show'); fxCount++;
+  if(!vfxOn()) return; const d=CHARS[c.id]; Juice.cut(c,skill); fxCount++;
+  if(CHARFX[c.id]?.stageOnly) return;
   if(CHARFX[c.id]) return;   // 有專屬大招演出（charfx.js）
   vfxLater(350,()=>{ const p=stagePoint(c,0); T3.zoom=1; threeShake(.5); fxRing(p,d.color,8,1.1); fxPillar(p,d.color); fxSparks(stagePoint(c,.4),d.color,40); });
 }
@@ -13794,6 +13896,420 @@ CHARFX.arthur={
 
 ;
 'use strict';
+(()=>{
+const {tau,sat,at,point,cue,sprite,mesh,path,hoop,glow,texture,motion,register}=Choreo;
+const IRON='#414d58', CYAN='#4cdef5', BRIGHT='#d2fbff', GOLD='#ffc86a';
+const LAND=1.48, RECOVERY=.65;
+
+motion('rk:needles',.84,[
+  [.23,{head:.06,armUL:.11,armLL:.21,handL:.16,spine:.045}],
+  [.48,{x:-.029,armLL:.30,handL:.21,skirt:.08,glow:.42}],
+  [.59,{x:.057,spine:-.075,armUL:-.14,armLL:-.19,handL:-.24,glow:.72}],
+  [.76,{x:.026,armLL:-.085,skirt:-.09}]
+]);
+motion('rk:charge',.98,[
+  [.17,{head:-.07,armUR:-.095,armLR:-.16,armLL:.15}],
+  [.42,{y:.045,spine:.045,armLL:.27,handL:.13,glow:.53}],
+  [.67,{y:.065,head:.07,armLL:.19,skirt:.10,glow:.81}],
+  [.84,{armLL:.08,handL:-.08,skirt:-.06}]
+]);
+motion('rk:collapse',LAND+RECOVERY,[
+  [.12,{x:-.05,armUL:.15,armLL:.25,handL:.18,head:.06}],
+  [.30,{y:.09,armUL:.19,armLL:.36,handL:.27,skirt:.13,glow:.55}],
+  [.48,{y:.12,armUL:.21,armLL:.31,handL:.12,head:.11,glow:.82}],
+  [.60,{x:.055,y:.04,armUL:-.09,armLL:-.17,handL:-.14,spine:-.09}],
+  [LAND/(LAND+RECOVERY),{x:.10,y:-.08,armUL:-.25,armLL:-.29,handL:-.21,spine:-.14,skirt:-.16,glow:1}],
+  [.84,{x:.048,y:-.034,armLL:-.11,head:-.04,skirt:.07}]
+]);
+
+motion('rk:pluck',.30,[
+  [.24,{armLL:.13,handL:.19,head:.035}],
+  [.50,{armLL:-.10,handL:-.23,x:.018,glow:.28}],
+  [.77,{handL:-.08}]
+]);
+motion('rk:sweep',.30,[
+  [.23,{spine:.06,armUL:.12,armLL:.12,skirt:.06}],
+  [.51,{spine:-.08,armUL:-.13,armLL:-.08,handL:-.14,x:.039,skirt:-.08}],
+  [.78,{armUL:-.04,spine:-.024}]
+]);
+motion('rk:drop',.30,[
+  [.24,{y:.026,armUL:.12,armLL:.19,head:.04}],
+  [.53,{y:-.027,armUL:-.075,armLL:-.16,handL:-.16,head:-.075,glow:.25}],
+  [.78,{armLL:-.05}]
+]);
+motion('rk:grip',.80,[
+  [.18,{x:-.035,armLL:.24,handL:.18,spine:.041,glow:.42}],
+  [.42,{x:.049,y:-.035,armUL:-.11,armLL:-.23,handL:-.23,spine:-.09,glow:.83}],
+  [.66,{armLL:-.13,handL:-.12,skirt:-.09}],
+  [.83,{head:.045,skirt:.04}]
+]);
+
+function smooth(from,to,value){
+  const k=sat((value-from)/(to-from));
+  return k*k*(3-2*k);
+}
+
+const flux=()=>texture('raykonFlux',g=>{
+  const lobes=new Path2D();
+  for(const side of [-1,1]){
+    for(const width of [68,120,160]){
+      lobes.moveTo(side*9,0);
+      lobes.bezierCurveTo(side*width,-width*.94,side*width,width*.94,side*9,0);
+    }
+  }
+  g.strokeStyle='#163f51'; g.lineWidth=6; g.stroke(lobes);
+  g.strokeStyle=CYAN; g.lineWidth=2.5; g.stroke(lobes);
+  g.setLineDash([3,11]); g.strokeStyle=BRIGHT; g.lineWidth=3.4; g.stroke(lobes);
+  g.setLineDash([]);
+  g.fillStyle=GOLD; g.fillRect(-4,-4,8,8);
+});
+
+const cell=()=>cfTex('raykonCell',128,196,g=>{
+  g.translate(64,98);
+  const glass=new Path2D('M-22 -64H22Q43 -64 43 -43V63Q43 84 22 84H-22Q-43 84 -43 63V-43Q-43 -64 -22 -64Z');
+  const tint=g.createLinearGradient(-43,0,43,0);
+  tint.addColorStop(0,'#244957'); tint.addColorStop(.45,'#7de8ff'); tint.addColorStop(1,'#2b5b70');
+  g.fillStyle=tint; g.fill(glass);
+  g.strokeStyle='#313a47'; g.lineWidth=7; g.stroke(glass);
+  const caps=new Path2D('M-26 -90H26V-63H-26ZM-42 62H42V83H-42Z');
+  g.fillStyle=IRON; g.fill(caps);
+  g.strokeStyle=GOLD; g.lineWidth=3; g.stroke(caps);
+  g.fillStyle=BRIGHT; g.fill(new Path2D('M9 -49L-22 12H-2L-13 51L25 -10H4Z'));
+  g.strokeStyle='#d2fbffb3'; g.stroke(new Path2D('M-31 -40V42'));
+});
+
+const filing=()=>texture('raykonFiling',g=>{
+  g.fillStyle='#26333d'; g.fill(new Path2D('M-105 49L-61 -66L100 -53L44 67Z'));
+  g.fillStyle='#596e7c'; g.fill(new Path2D('M-92 46L-55 -57L89 -45L38 58Z'));
+  g.fillStyle='#a8bbc7'; g.fill(new Path2D('M-55 -57L89 -45L53 -9L-73 3Z'));
+});
+
+const spark=()=>texture('raykonSpark',g=>{
+  g.fillStyle='#865226'; g.fill(new Path2D('M-18 -86L32 -24L17 77L-34 28Z'));
+  g.fillStyle=GOLD; g.fill(new Path2D('M-16 -75L24 -22L14 62L-25 26Z'));
+  g.fillStyle='#fff4cd'; g.fill(new Path2D('M-16 -75L24 -22L-7 -12Z'));
+});
+
+function field(p,size,life){
+  sprite(flux(),p,size,life,(k,m)=>{
+    m.scale.setScalar(size*(.44+.56*smooth(0,.36,k)));
+    m.material.rotation=k*1.92;
+    m.material.opacity*=.82;
+  });
+}
+
+function sparks(p,count,size,life,spread,tex){
+  for(let i=0;i<count;i++){
+    const angle=tau*i/count;
+    const speed=spread*(.65+.35*Math.random());
+    sprite(tex,p,size*(.66+.34*Math.random()),life,(k,m)=>{
+      m.position.x+=Math.cos(angle)*speed*k;
+      m.position.y+=(.30+Math.sin(angle)*speed)*k-.66*k*k;
+      m.position.z+=.20+Math.sin(angle)*k*.26;
+      m.material.rotation=angle+k*(i%2?4:-4);
+    });
+  }
+}
+
+function bolt(a,b,bend,width,life,color=CYAN){
+  const points=Array.from({length:7},(_,i)=>{
+    const k=i/6, p=a.clone().lerp(b,k);
+    p.y+=Math.sin(k*Math.PI)*bend*(i%2?.98:.37);
+    p.z+=Math.sin(k*Math.PI)*.20;
+    return p;
+  });
+  path(points,color,width,life,.43,5300);
+}
+
+function metal(geo,color,life,step){
+  const normals=geo.attributes.normal, colors=[];
+  for(let i=0;i<normals.count;i++){
+    const light=sat(.58-.23*normals.getX(i)+.26*normals.getZ(i)+.22*normals.getY(i));
+    colors.push(light*.89,light*.97,light);
+  }
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  const piece=mesh(geo,color,life,step);
+  piece.material.vertexColors=true;
+  return piece;
+}
+
+function needle(a,b,life,hover=0,phase=0,scale=1){
+  const dir=b.clone().sub(a);
+  const aim=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  metal(new THREE.OctahedronGeometry(1).scale(.09,.30,.075),'#9faebc',life,(k,m)=>{
+    const flight=sat((k-hover)/(1-hover));
+    m.position.lerpVectors(a,b,flight*flight);
+    m.position.y+=Math.sin(k*tau+phase)*.08*(1-flight);
+    m.quaternion.copy(aim);
+    m.rotateY(phase+k*6);
+    m.scale.setScalar(scale);
+    m.material.opacity=smooth(0,.13,k);
+  });
+}
+
+function strike(p,kind){
+  if(kind==='chip'){
+    cfFlash(p,CYAN,.52,.10);
+    sparks(p,3,.13,.15,.48,filing());
+    return;
+  }
+  const slam=kind==='ult', burst=kind==='burst';
+  const big=slam||burst;
+  cfFlash(p,BRIGHT,slam?2.6:burst?1.85:1.18,big?.25:.17);
+  field(p,slam?3.35:burst?2.35:1.25,big?.46:.25);
+  sparks(p,slam?18:burst?8:5,big?.22:.14,big?.46:.29,big?1.75:.88,filing());
+  sparks(p,slam?13:burst?6:4,big?.17:.12,big?.34:.23,big?1.45:.74,spark());
+}
+
+function charge(c){
+  stagePlay(c,'rk:charge');
+  cue(c,.10,()=>{
+    const hand=cfHand(c);
+    if(!hand)return;
+    const p=at(hand,0,.35,.27);
+    sprite(cell(),p,1.23,.88,(k,m)=>{
+      m.position.y+=.44*Math.sin(k*Math.PI);
+      m.material.rotation=Math.sin(k*tau)*.16;
+    },.65,5530);
+    field(at(p,0,.23,-.06),2.3,.88);
+    for(let i=0;i<3;i++)cue(c,.12+i*.17,()=>{
+      const q=at(p,0,.16+i*.1,.10);
+      bolt(at(q,-.30,-.20),at(q,.30,.27),i%2?-.20:.20,.018,.25);
+      sparks(q,5,.12,.29,.75,spark());
+    });
+    cue(c,.62,()=>{
+      const palm=cfHand(c);
+      if(!palm)return;
+      bolt(at(p,0,.27),palm,-.16,.024,.24,BRIGHT);
+      glow(palm,CYAN,.90,.26);
+    });
+  });
+}
+
+function gather(c){
+  stagePlay(c,'rk:collapse');
+  const a=cfHand(c), b=point(T(),.53);
+  if(!a||!b)return;
+  const impact=at(b,0,0,.23);
+  const center=at(impact,0,2,-.10);
+  const dir=Math.sign(b.x-a.x)||1;
+  cfSky('#162936',LAND+.55,.74);
+  cfFocus(a.x+(b.x-a.x)*.65,.65,-.77,LAND);
+  bolt(a,center,.46,.032,.74);
+  field(center,4,1.26);
+
+  const slab=new THREE.Shape();
+  slab.moveTo(-.34,-.13);
+  slab.lineTo(.24,-.19);
+  slab.lineTo(.36,.06);
+  slab.lineTo(.08,.25);
+  slab.lineTo(-.27,.18);
+  slab.closePath();
+  const up=new THREE.Vector3(0,1,0);
+  for(let i=0;i<22;i++){
+    const angle=i*2.39996;
+    const y=(i+.5)/11-1, ring=Math.sqrt(1-y*y);
+    const edge=new THREE.Vector3(Math.cos(angle)*ring,y,Math.sin(angle)*ring);
+    const from=at(center,edge.x*4.8,edge.y*3.05,edge.z*2.7);
+    if(i%4===0)from.x=a.x-dir*(.4+i*.07);
+    const start=.06+i%6*.037;
+    const geo=new THREE.ExtrudeGeometry(slab,{depth:.09,bevelSize:.022,bevelThickness:.02,bevelSegments:1});
+    const color=i%7===0?'#8b6742':['#596975','#70828e','#8497a2','#61717d'][i%4];
+    const spin=new THREE.Vector3();
+    const form=new THREE.Vector3();
+    metal(geo,color,LAND,(k,m)=>{
+      const sec=k*LAND, pull=smooth(start,.85,sec), fall=sat((sec-1.02)/(LAND-1.02))**2;
+      spin.copy(edge).applyAxisAngle(up,k*2.8).multiplyScalar(.78-.27*fall);
+      form.lerpVectors(center,impact,fall).add(spin);
+      m.position.lerpVectors(from,form,pull);
+      m.rotation.set(angle+k*9*(1-pull),angle*.4+k*3,angle-pull*1.8);
+      m.scale.setScalar(.62+i%4*.22);
+      m.material.opacity=smooth(start,start+.12,sec);
+    });
+  }
+  metal(new THREE.IcosahedronGeometry(.59,1),'#677986',LAND,(k,m)=>{
+    const sec=k*LAND, form=smooth(.58,.93,sec), fall=sat((sec-1.02)/(LAND-1.02))**2;
+    m.position.lerpVectors(center,impact,fall);
+    m.rotation.y=k*2.8;
+    m.scale.setScalar(form*(1-.17*fall));
+    m.material.opacity=form;
+  });
+  cue(c,.94,()=>{
+    cfFlash(center,BRIGHT,1.82,.25);
+    field(center,2.1,.23);
+  });
+}
+
+function raykonChase(opt){
+  return opt.chase&&(opt.label==='碎鐵'||opt.label==='磁爆');
+}
+
+register('raykon',LAND,RECOVERY,{
+  rkS1(c){
+    stagePlay(c,'rk:needles');
+    const p=point(c,.64);
+    if(p)field(at(p,0,0,.3),1.96,.68);
+  },
+  rkS2:charge,
+  rkUlt:gather
+},(c,t,opt,hurt,a,b)=>{
+  const p=at(b,0,0,.32);
+  if(raykonChase(opt)){
+    if(opt.label==='碎鐵'){
+      const from=at(a,0,0,.12);
+      needle(from,p,.13,.12,0,.72);
+      bolt(from,p,.24,.013,.16);
+      cue(c,.13,()=>{strike(p,'chip');hurt();});
+    }else{
+      if(cfOnce('raykonGrip_'+uidOf(c),140/timeScale())){
+        field(at(a,0,0,.25),1.55,.30);
+        glow(a,CYAN,.82,.22);
+      }
+      cue(c,.13,()=>{
+        const hand=cfHand(c)||a;
+        for(let i=-1;i<=1;i++)needle(at(hand,0,i*.18,.20),p,.22,.08,i,1.05);
+        bolt(hand,p,.54,.029,.32);
+        bolt(at(hand,0,.13,.10),p,-.38,.016,.28,BRIGHT);
+      });
+      cue(c,.35,()=>{strike(p,'burst');hurt();});
+    }
+  }else if(opt.skey==='rkS1'){
+    for(let i=0;i<5;i++){
+      const angle=tau*i/5;
+      needle(at(a,.34*Math.cos(angle),.38*Math.sin(angle),.28),p,.4,.41,angle);
+    }
+    cue(c,.16,()=>{
+      field(at(a,0,0,.27),1.06,.27);
+      bolt(a,p,.28,.015,.30);
+    });
+    cue(c,.40,()=>{strike(p,'needle');hurt();});
+  }else if(opt.skey==='rkUlt'){
+    strike(p,'ult');
+    const floor=point(t,0);
+    if(floor){
+      hoop(at(floor,0,.05,.15),CYAN,3.1,.65,true);
+      for(let i=-1;i<=1;i++)bolt(p,at(floor,i*1.63,.08,.70-Math.abs(i)*.25),.23,.024,.38,i?CYAN:BRIGHT);
+    }
+    threeShake(.60);
+    hurt();
+  }else return false;
+},{extraHit:raykonChase});
+})();
+
+;
+'use strict';
+// 技能新敘述（使用者逐位重寫的版本），由 Godot 版 data/heroes 匯出：g 定位、p 天賦、s 技能、t 名詞、c 晶化、h 塑造／流變
+// 要改文字直接改這裡；怎麼套進遊戲在 js/ui/terms22.js
+const TEXT22={
+ agnes:{"g":"餘暉/輔助/增益","p":[["長明燈","餘暉溢出上限的部分，以及每次打出餘暉的 20%，會存成燈油，最多 30 點。\n每回合開始倒回最多 10 點餘暉，並染成上回合最多的屬性。"],["引羽","我方餘暉疊到 20／30／40 點時，我方全體攻擊力增加 20／30／45%，持續到回合結束。\n照鷺鷥每打出 4 道光羽，追加一道殘羽。"]],"s":{"agS1":"注入 6 點餘暉。\n指定一名隊友持燈，持續兩回合，沒有指定時給照鷺鷥。\n照鷺鷥在場時，每回合第一次施放不消耗點數。","agS2":"造成全範圍基礎攻擊力 ×150% 魔法傷害。\n兩回合內，餘暉與光羽對敵人的穿透增加 30%、爆擊傷害增加 40%。","agUlt":"注入 8 點餘暉。\n持續兩回合：餘暉上限增加 10 點，光羽上限多一道，共鳴只需 3 點同屬性，共鳴加成由 30% 提高到 50%。"},"t":{"光羽":"照鷺鷥在場時，每 10 點餘暉聚成一道，造成全範圍物理傷害。","共鳴":"一道光羽中有 5 點以上同屬性時觸發，該光羽傷害提升。","持燈":"攻擊時染色由 1 點變成 3 點，每放一次技能再注入 2 點餘暉。","殘羽":"造成全範圍基礎攻擊力 ×425% 物理傷害，算照鷺鷥的傷害。","燈油":"存起來的餘暉，每回合開始倒回最多 10 點。","餘暉":"我方共用，上限 10 點。我方回合結束時，每 1 點打出一次我方平均攻擊力 ×95% 的傷害。"}},
+ arthur:{"g":"大招/輸出","p":[["遇見","每回合開始立即獲得 2 層遇見。遇見滿 2 層時立刻消耗，免費釋放一次大招。\n每釋放一次大招，自身獲得 1 層戰術，最多 30 層。"],["騎士技巧","敵人血量低於 70／50／30% 時，立刻釋放一次大招，每名敵人每個門檻一次。\n成功擊殺敵人時，自身獲得 1 層榮耀，最多 5 層。"]],"s":{"arS1":"造成單體基礎攻擊力 ×235% 物理傷害，本次傷害享有大招增益。\n自身獲得 1 點大招點和 5 層劍術。","arS2":"造成全範圍基礎攻擊力 ×195% 物理傷害，本次傷害享有大招增益。\n自身獲得 1 層遇見和 5 層劍術。","arUlt":"造成全範圍基礎攻擊力 ×600% 物理傷害。\n只有一名敵人時倍率增加 120%；兩名以上時，每名敵人使倍率增加 80%。\n主動釋放時消耗全部劍術。大招擊殺敵人時獲得 1 層遇見。"},"t":{"劍術":"可以疊加。主動釋放大招時全部消耗，每層使大招倍率增加 100%；免費的大招不消耗也不享有。","戰術":"每層大招傷害提升 3%。","榮耀":"每層物理傷害提升 10%。","遇見":"滿 2 層時立刻消耗，免費釋放一次大招。"}},
+ baimo:{"g":"生存/淨化","p":[["象牙塔","入場獲得 3 顆象牙塔，之後每回合開始再獲得 1 顆。\n我方任一角色被攻擊時消耗 1 顆，同一次攻擊最多消耗 1 顆。"],["真理白","自身的治療可以爆擊，並提升等同 25% 爆擊率的治療量。\n每累積消耗 2 顆象牙塔，獲得 1 點大招點。"]],"s":{"bmS1":"獲得 2 顆象牙塔。\n我方全體爆擊率增加 15%，持續兩回合。","bmS2":"立即消耗 2 顆象牙塔並觸發效果。\n我方全體防禦力增加 15%，持續兩回合。","bmUlt":"造成全範圍自身生命值 ×20% 魔法傷害。\n淨化我方所有減益，並獲得 2 顆象牙塔。"},"t":{"象牙塔":"每消耗 1 顆，恢復我方全體自身生命值 ×9% 的血量。"},"c":[["獲得餘暉系統——我方回合結束時，每一點餘暉打一次 攻擊×95%（2.6 修正）。","每消耗一顆象牙塔，當回合餘暉傷害 +5%（最多 20%）並轉換成一點餘暉；餘暉發射時再附加 白沫爆率×25% 的傷害。","技能1 立即獲得兩點餘暉，並讓我方獲得餘暉協助：每名存活隊友提供餘暉穿透 10%。技能2 使本回合餘暉上限 +10，且每回合第一次施放不消耗行動格。","大招給敵人兩回合「餘暉均衡」：餘暉打到這些敵人時，複製 65% 傷害給其他也有餘暉均衡的敵人（2.6 修正）。"]]},
+ balloon:{"g":"輔助/增益/調節","p":[["甜心夢","每回合開始，自身技能隨機一個獲得調節。\n每當獲得調節時，我方全體基礎攻擊力增加 15%，整場有效，不可疊加。"],["同步歡樂","使用魔法傷害的隊友，從自身獲得的增益變為兩倍。\n每有一名使用魔法傷害的隊友，開局大招點增加 1 點。"]],"s":{"balS1":"指定一名隊友魔法攻擊力增加 12%、爆擊率增加 15%、爆擊傷害增加 20%，持續兩回合。沒有指定時給攻擊力最高的隊友。\n有調節時效果變為兩倍。","balS2":"造成全範圍基礎攻擊力 ×200% 魔法傷害。\n敵人魔法防禦減少 10%、造成的傷害減少 10%，持續兩回合。\n有調節時減益變為兩倍。","balUlt":"自身進入兩回合的歡樂氣球，我方全體也獲得調節二。\n結束後返還 1 點大招點。"},"t":{"歡樂氣球":"兩個技能必定有調節，效果由兩倍變成四倍。每回合可以打出一張甜心氣球。","甜心氣球":"特殊卡，不消耗點數，給一名隊友 1 點大招點。","調節":"技能強化一回合。調節二倍率 ×1.15，調節三倍率 ×1.3；自身的技能改為增益或減益變為兩倍。"}},
+ bard:{"g":"輔助/追擊/驅散/淨化","p":[["致中的想法","我方造成傷害時，追擊釋放一次檢定測驗，並獲得 1 點大招點，每回合觸發一次。"],["反饋結果","以任何方式釋放檢定測驗後，我方穿透增加 20%、爆擊傷害增加 20%，持續兩回合。"]],"s":{"bdS1":"造成單體基礎攻擊力 ×180% 魔法傷害。\n獲得 2 點大招點，並給予敵人 3 層考驗。","bdS2":"造成兩位敵人基礎攻擊力 ×165% 魔法傷害，並驅散其所有增益。","bdUlt":"造成單體基礎攻擊力 ×500% 魔法傷害。\n淨化我方全體減益，我方技能傷害穿透增加 10%，持續三回合。"},"t":{"成果":"每層傷害提升 10%，最多 3 層。","考驗":"我方攻擊帶有考驗的敵人時，自身獲得 1 層成果。"}},
+ belle:{"g":"追擊/治療/增益","p":[["綠寶石","我方攻擊帶有寶石的敵人時，恢復我方全體血量，敵方每顆寶石恢復基礎攻擊力 ×15%，每次行動一次。\n敵方場上寶石最多 30 顆，敵人退場時寶石轉移到其他敵人身上。"],["盤算","敵方每累積 3 顆寶石，自動釋放一次奢侈攻擊。\n隊友的追擊命中敵人時，給予該敵人 1 顆寶石。"]],"s":{"beS1":"造成單體基礎攻擊力 ×185% 物理傷害，並給予敵人 1 顆寶石。\n敵人原本就帶有寶石時，敵方每顆寶石使本次爆擊傷害增加 2%，並清除我方每人一層減益。","beS2":"收回敵方所有寶石，每顆恢復基礎攻擊力 ×50% 的血量，平均分給我方全體。\n收回的寶石平均分到我方身上。","beUlt":"收回所有寶石並轉移到目標身上。\n造成單體基礎攻擊力 ×500% 物理傷害，每收回 1 顆寶石倍率增加 10%。\n給予敵人三回合的重擔。"},"t":{"寶石":"在敵人身上時，每顆使我方爆擊率與爆擊傷害增加 1.5%。在我方身上時，被攻擊會消耗 1 顆並抵擋 50% 傷害。","重擔":"我方追擊對其造成的傷害提升 25%。"}},
+ berlina:{"g":"減傷/治療/轉移","p":[["心理治療","入場時自身生命值上限提高 50%。\n自身在場時，我方獲得 50% 免傷。"],["移情","替隊友承受敵人傷害的 85%。\n每回合結束時，恢復本回合承受傷害總量 ×5% 的血量。"]],"s":{"blS1":"指定一名隊友或自身，恢復自身生命值 ×50% 的血量。沒有指定時給血量比例最低的人。\n觸發初診。","blS2":"清除我方全體各一層減益。\n觸發初診。","blUlt":"造成單體自身生命值 ×15% 魔法傷害，本次攻擊必定爆擊。"},"t":{"初診":"每回合第一次施放辨別自我或調劑時不消耗點數，仍獲得 1 點大招點。兩個技能共用一次。"},"c":[["天賦1 強化——入場生命上限 +100%（取代 +50%）。獲得「反射條」（上限＝柏琳娜生命上限×2），記錄柏琳娜承受的敵方傷害；每回合結束反傷 反射條×30%。","天賦2 改寫——回合結束回復 本回合承受傷害×6%＋反射條×4%；依反射條比例給我方全體爆擊率與爆擊傷害，最多 +60%。","技能1 被回復的人攻擊 +12%；技能2 我方全體獲得 20% 免傷。","大招改為 柏琳娜生命值×20%＋反射條×30% 的魔法傷害（必定爆擊）。"]]},
+ beryl:{"g":"薪火/追擊/輸出","p":[["水晶之心","開場從四顆水晶中挑選兩顆。\n我方每讓敵人疊 1 層燃燒，獲得 1 層薪火；敵方燃燒消退時，薪火減少消退量的一半。\n每層薪火使自身追擊攻擊力增加 0.4%、追擊傷害增加 1%。\n我方每累積獲得 20 層薪火，消耗 1 枚貨幣釋放水晶掌控。"],["破碎水晶","一回合內消耗 2 枚以上貨幣時，下回合水晶掌控所需的薪火減少 5 層。\n敵人剩下 4／3／2／1 名時，薪火堆疊效率為 ×1／1.25／1.5／2。\n敵人倒下時，燃燒轉移給燃燒最少的敵人，同樣獲得薪火。\n回合結束時依本回合疊的薪火，下回合獲得對應的水晶重亮。"]],"s":{"byS1":"獲得 3 枚貨幣並進入預算。","byS2":"造成單體基礎攻擊力 ×235% 物理傷害，並給予敵人 8 層燃燒。\n我方薪火低於上限一半時，再獲得 4 層薪火。","byUlt":"造成全範圍基礎攻擊力 ×350% 物理傷害，每層薪火倍率增加 2%。\n消耗 60% 薪火，每消耗 1 層使自身爆擊率與爆擊傷害增加 1%，持續三回合。\n獲得 5 枚貨幣，自身攻擊力增加 25%。"},"t":{"四顆水晶":"紅：每回合獲得 10 層薪火。綠：水晶掌控所需減少 5 層。藍：薪火上限增加 30 層。紫：每 3 次水晶掌控再追擊一次。","水晶掌控":"追擊全範圍，基礎攻擊力 ×205% 物理傷害。","水晶重亮":"本回合疊的薪火未滿 15／15～34／35 層以上時，下回合開始把 10／30／50 層薪火算進水晶掌控的累積。","燃燒":"每層於回合結束造成基礎攻擊力 ×30% 物理傷害，最多 30 層。敵人回合開始時消耗 3 層，超過 20 層時消耗翻倍。","薪火":"我方共用，上限 80 層，隊上每多一名薪火角色上限增加 20 層。","貨幣":"每消耗 1 枚，水晶掌控倍率永久增加 3%，最多 65 層。","預算":"貨幣全部用完時，下回合再獲得 3 枚貨幣。"},"h":[["璀璨切面",["水晶掌控所需的累積薪火 20 → 15。新增「豪擲」：一回合內消耗 4 枚以上貨幣時，回合結束免費釋放一次水晶掌控（不消耗貨幣）。","水晶掌控基礎倍率 205% → 250%；每消耗一枚貨幣的永久倍率 +3% → +4%（上限仍 65 層）。","免費的 倍率 235% → 300%、燃燒 8 → 12 層；來財與超出預算的貨幣 3 → 4 枚。","每層薪火的追擊傷害 +1.4% → +2%；水晶重亮低／中／高 10／30／50 → 20／40／60 層。","水晶流行雨倍率 350% → 450%，消耗薪火 60% → 40%；施放後的貨幣 5 → 8 枚。"]]]},
+ cain:{"g":"位移/主C/單體","p":[["雙影","自身離開一個站位時，在原地留下影子，每格最多一道，被隊友擠動也算。前半站位留下刃影，後半站位留下霧影。\n我方行動結束時影子一起出手，兩種影子都有時追加無月斬。"],["夜步","累積取得 5／10／15 顆核石時依序解鎖，整場有效：\n影子可以爆擊／每格可以留兩道影子／無月斬改為打全範圍。"]],"s":{"kzS1":"自身向前一格，已在最前時繞到最後。\n造成單體基礎攻擊力 ×210% 物理傷害。\n踩到自己留下的影子時吸收一道，倍率增加 120%。","kzS2":"和指定的隊友交換站位，兩人原本的位置都留下影子。沒有指定時選最遠的隊友。\n消耗最多 5 顆核石，每顆使本回合影子與無月斬傷害提升 15%。","kzUlt":"造成單體基礎攻擊力 ×700% 物理傷害，並立刻引爆場上所有影子。\n進入兩回合的無月之夜。"},"t":{"刃影":"造成單體基礎攻擊力 ×180% 物理傷害。","核石":"站位腳下的石頭，位移到新位置時拾取。拾取後攻擊力增加 50%，持續一回合。","無月之夜":"我方每有一人位移，自身立刻補一刀單體基礎攻擊力 ×120% 物理傷害，每回合最多 8 刀。","無月斬":"造成單體基礎攻擊力 ×400% 物理傷害。","霧影":"造成全範圍基礎攻擊力 ×90% 物理傷害，敵人防禦力減少 8%，持續兩回合，最多 3 層。"}},
+ clara:{"g":"大招/副C/輔助","p":[["自動演奏","大招點上限變為 8 點，入場獲得 3 點大招點與一張安可曲。\n隊友釋放單體大招時獲得 4 層獨奏，釋放其他大招時獲得 4 層合奏，免費的大招也算，各最多 20 層。\n隊友每釋放一次大招，自身獲得 1 點大招點，每回合最多 4 點。"],["尾聲","入場時，自身攻擊力增加 35%。\n一次大招消耗 10 層以上獨奏與合奏時，下回合開始獲得一張安可曲。\n每消耗 1 層，自身大招傷害增加 1%，最多 40%；物理創傷增加 1%，最多 100%，當次大招立即生效。"]],"s":{"clS1":"造成單體基礎攻擊力 ×200% 物理傷害。\n敵人受到的大招傷害提升 15%，持續兩回合。\n指定一名隊友獲得 1 點大招點，沒有指定時給攻擊力最高的隊友。","clS2":"我方大招爆擊傷害增加 25%，持續兩回合。\n敵人只有一名時獲得 5 層獨奏，否則獲得 5 層合奏。","clUlt":"消耗所有大招點、獨奏與合奏，造成全範圍基礎攻擊力 ×700% 物理傷害。\n超過 4 點的部分，每點大招點倍率增加 60%，滿 8 點時這份加成翻倍。"},"t":{"合奏":"大招消耗時，每層倍率增加 50%。","安可曲":"特殊卡，最多持有一張，不消耗點數。讓大招點最高的隊友立刻釋放一次大招，不消耗對方的大招點。這次獲得的獨奏或合奏加倍，自身再獲得 1 點大招點。","物理創傷":"造成的物理傷害提升。","獨奏":"大招消耗時，每層對目標的倍率增加 100%。"}},
+ coconette:{"g":"薪火/輔助/增益","p":[["餘溫","解鎖薪火，每回合開始獲得 5 層薪火，給敵人疊燃燒也會獲得薪火。\n每 10 層薪火使我方全體傷害提升，最多計算 100 層：場上有 1／2／3 名以上薪火角色時，每 10 層提升 0.5／1／5%。"],["續杯","敵人燃燒上限增加 5 層；場上有三名以上薪火角色時，改為增加 10 層。\n我方行動結束時，本回合沒有釋放大招的薪火角色獲得 1 點大招點，包含自己。\n入場時自身獲得 2 點大招點。"]],"s":{"ccS1":"給予敵人 4 層燃燒，再造成單體基礎攻擊力 ×170% 魔法傷害。\n追加一次固定傷害：該敵人本回合受到的我方技能傷害 ×10%，每 20 層薪火再增加 1%，最多 15%。","ccS2":"自身與全體薪火隊友獲得三回合的始動之焰。\n獲得 10 層薪火。","ccUlt":"不消耗點數。\n下回合開始時，選擇我方任一角色的一個技能，獲得 3 張複製品。"},"t":{"始動之焰":"每次攻擊命中敵人時多附加 1 層燃燒，爆擊傷害增加 35%。","燃燒":"每層於回合結束造成基礎攻擊力 ×30% 物理傷害，最多 30 層。敵人回合開始時消耗 3 層，超過 20 層時消耗翻倍。","薪火":"我方共用，隊上每多一名薪火角色上限增加 20 層。","複製品":"施放時不消耗點數、不占出手次數，也不給大招點。每打出一張，自身獲得 1 點大招點，沒用完的在回合結束消失。每回合限一次的技能和能量技能不能複製。"}},
+ cotton:{"g":"餘暉/生存/增益","p":[["細拿之絲","我方餘暉上限增加 5 點，入場獲得 3 點餘暉。\n我方以任何方式獲得餘暉時，自動釋放一次建構網，每回合最多三次。"],["棉絲構織網","我方每擁有 100 點護盾，全體爆擊率增加 2%、爆擊傷害增加 3.5%，最多 35%／60%。\n回合結束時護盾總量達到 300／700／1200，下回合開始注入 2／4／6 點餘暉。\n每釋放兩次建構網，自身獲得 1 點大招點。"]],"s":{"ctS1":"給予我方全體基礎攻擊力 ×200% 的護盾，每人最多疊到 ×1050%。\n注入 2 點餘暉。","ctS2":"造成單體基礎攻擊力 ×190% 魔法傷害。\n敵人物理與魔法防禦減少 20%，受到我方的物理與魔法傷害提升 15%，持續兩回合。\n注入 2 點餘暉。","ctUlt":"清除我方所有減益，給予我方全體三回合的保護夢。\n敵方全體抗暴率減少 20%，受到的餘暉傷害提升 15%，持續三回合。"},"t":{"保護夢":"無法被賦予減益，每回合開始餘暉上限增加 5 點並注入 2 點餘暉。","抗暴率":"減少時，我方對其爆擊率增加。","餘暉":"我方共用，上限 10 點。我方回合結束時，每 1 點打出一次我方平均攻擊力 ×95% 的傷害。"}},
+ crow:{"g":"副輸出/輔助/削弱","p":[["驚動聲","擁有 10 格靈光，我方每造成一次物理傷害獲得 1 格。\n每回合結束消耗 1 格靈光，打出一道閃電。"],["轉換敏感","自身每造成一次附加傷害，給予敵人 1 層負荷，最多 40 層。"]],"s":{"crS1":"造成單體基礎攻擊力 ×175% 物理傷害。\n獲得 1 格靈光，並給予敵人標記。","crS2":"獲得 2 格靈光。\n我方全體物理傷害提升 15%，整場有效，不可疊加。","crUlt":"進入三回合強化：每回合獲得 1 格靈光，回合結束時消耗 1～4 格靈光，打出對應次數的閃電。"},"t":{"標記":"閃電優先攻擊的對象。","負荷":"每層物理防禦減少 0.75%，永久且不可驅散。","閃電":"單體基礎攻擊力 ×60% 物理附加傷害，優先攻擊帶有標記的敵人。","靈光":"打出閃電時消耗，最多 10 格。"},"c":[["靈光格增加成 16 格；力場二／三階時，每回合結束消耗的靈光變成二／三格（放出二／三道閃電）。","每次成功降低敵人防禦（疊負荷），我方力場點數上限 +3（最多 +36），並提高我方大招傷害 3%（最多 36%）。","技能1 再獲得兩格靈光；閃電打中帶標記的敵人時為我方注入兩點力場。我方攻擊力 +5%，力場一／二／三階時變成 10／15／20%。技能2 改寫：注入六格靈光，兩回合內我方每注入一次力場點數獲得一格靈光。","大招改為每回合不獲得靈光，而是預備雷電並消耗靈光放出閃電；期間每道閃電讓自身雷電傷害 +5%（最多 50%），且雷電吃得到技能／大招威力。力場一／二／三階時閃電穿透 12／24／36%。"]]},
+ disco:{"g":"輔助/調節/增益","p":[["能量獲取","我方所有技能可以獲得調節。\n我方以調節二／三施放技能時，自身獲得 1／2 點大招點。"],["夜光迪斯可","黑夜能量超過 10／20／30 層時，我方技能與追擊傷害提升 15／25／35%。"]],"s":{"dsS1":"我方全體爆擊率增加 25%。\n自身獲得 7 層黑夜能量，持續三回合，再次施放會疊加並重新計算回合。","dsS2":"造成單體基礎攻擊力 ×195% 魔法傷害。\n隊伍第一位角色的調節提高一階，持續一回合。","dsUlt":"造成全範圍基礎攻擊力 ×400% 魔法傷害，並驅散敵方所有增益。\n本回合我方全體的調節提高兩階。"},"t":{"告白之舞":"提高 40% 爆擊率和 20% 爆擊傷害，並把溢出的爆擊率以（黑夜能量 ×1%）的轉換比轉成爆擊傷害。","告解":"大招點數 -1，卡牌點數 -1；並且每回合第一次釋放不佔格子。","舞蹈":"每層提供 0.2% 魔法穿透和 0.2% 魔法獨立創傷，整場保留。","調節":"技能強化一回合。調節二倍率 ×1.15，調節三倍率 ×1.3。","黑夜能量":"層數越高，我方技能與追擊傷害越高，最多疊加 100 點。"},"c":[["調節效果進化——自身給予的調節每一階變成 +0.25，並且最高可以疊加到調節四。\n自身調節處於 1／2／3／4 階時，自身大招的魔法傷害提升 5／10／15／20%。\n調節也可以作用於自身的大招，效果為技能的一半，只有水晶迪斯可自己可以。","黑夜能量疊加到 10／20／30／40 時，我方技能與追擊傷害提升 20／35／50／65%。\n每獲得 1 點黑夜能量，水晶迪斯可自己疊加一層舞蹈。","與我同行：不再提供爆擊率提升，改為給予我方全體告白之舞。自身獲得 10 層黑夜能量，持續三回合；自身處在告白之舞時會獲得告解。自身黑夜能量超過 30 時，告白之舞的增益數值翻倍。\n不醉不歸：改成我方全體都可以獲得調節，提高兩階，持續兩回合；並且根據黑夜能量 10／20／30／40，調節的數值翻倍 25／50／75／100%。","大招倍率提高為 500%，本次攻擊爆擊傷害提高 25%。每當驅散敵方增益，自身大招倍率 +25%，最多 +100%，永久。\n自身處在調節二以上時，大招額外獲得 25% 魔法傷害提升。"]]},
+ dobalina:{"g":"燒血/輸出","p":[["真實性","入場時自身生命值上限提高 15%，並獲得 2 點大招點。"],["咬牙","處在增幅時，我方每有人主動失去 1 次生命值，自身傷害提升 20%，單回合最多 15 次。"]],"s":{"dbS1":"失去當前 10% 生命值。\n造成單體基礎攻擊力 ×195% 物理傷害。","dbS2":"失去當前 10% 生命值。\n指定一名隊友物理傷害提升 25%、爆擊傷害增加 25%，持續兩回合。沒有指定時給攻擊力最高的隊友。","dbUlt":"我方全體失去當前 15% 生命值，進入三回合的增幅。"},"t":{"增幅":"防禦力增加 40%、攻擊力增加 25%。回合結束時追擊一次，造成全範圍基礎攻擊力 ×295% 物理傷害。"},"c":[["入場我方生命 +15%（取代自身 +15%），入場獲得四點大招點數；開啟「死血容器」（顯示在隊伍左方）：我方每失去 1 點生命 +1 點死血。","天賦2 改寫（不再計算咬牙）：每回合結束時，死血每滿 100 點消耗一次，每消耗 1 點死血我方大招傷害 +0.0005%（設計稿數值，依本作血量換算），最多 45%。","技能1、2 改寫消耗：我方全體失去當前 15% 生命，並消耗 100 死血回復我方「消耗量×5」的生命。","大招改為我方失去當前 35% 生命，防禦 +70%、攻擊 +40%；期間每回合注入 50 死血、自身大招點 +1，隊友行動時消耗 20 死血讓自身爆傷 +1%（最多 15%）。"]]},
+ duming:{"g":"力場/輔助/增益","p":[["輓歌","力場每個階段所需點數減少 10 點，上限不變。\n力場每成功升一階，我方獲得兩回合的波紋曲，重複獲得時延長兩回合，最多五回合。"],["渡河","力場每溢出 2 點，獲得 1 層電波魂，最多 50 層。\n溢出的爆擊率以 1:1 轉為我方大招傷害，最多 20%。"]],"s":{"dmS1":"我方進入兩回合的暗助。\n自身獲得 12 點反斗，並注入 8 點力場。","dmS2":"造成全範圍基礎攻擊力 ×225% 魔法傷害。\n力場一／二／三階時，倍率增加 20／40／80%；每層電波魂使技能傷害提升 1%。\n注入 8 點力場。","dmUlt":"持續三回合：每回合開始自動打出冥界與黑手，不消耗點數，也不給大招點；期間不再獲得大招點。\n力場三階的倒數延長一回合。"},"t":{"力場":"我方共用的能量，自身在場時 20／55／90 點進入一／二／三階，上限 100 點。二階三回合內沒有升上三階、或三階滿兩回合後，都會退回 30 點。","反斗":"力場退回一階時，直接注入 12 點力場並移除反斗。","暗助":"我方全體的大招花費點數 -2，且不占行動格。","波紋曲":"攻擊力增加 15%。","電波魂":"每層使我方爆擊率增加 2%、爆擊傷害增加 1%。"}},
+ egret:{"g":"餘暉/主C/群體","p":[["聚光成羽","我方餘暉上限變為 40 點。\n回合結束打出餘暉時，每 10 點聚成一道光羽，最多 4 道，不滿 10 點的部分照原本方式打出。"],["染色","入場時，自身攻擊力增加 45%。\n隊友攻擊時，將 1 點餘暉染成該隊友的屬性。一道光羽中有 5 點以上同屬性時觸發共鳴。\n每打出一道光羽，自身物理傷害提升 5%，最多 75%，整場保留。"]],"s":{"egS1":"造成單體基礎攻擊力 ×220% 物理傷害。\n注入 7 點餘暉並染成自身屬性，本回合餘暉與光羽以自身攻擊力計算。\n自身爆擊率增加 25%、爆擊傷害增加 50%，整場有效，不可疊加。","egS2":"造成全範圍基礎攻擊力 ×180% 物理傷害。\n敵人物理防禦減少 35%，持續兩回合。\n注入 5 點餘暉。","egUlt":"持續兩回合：聚成光羽只需 8 點餘暉，最多 5 道；光羽中每有一種屬性，傷害提升 10%。"},"t":{"光羽":"造成全範圍基礎攻擊力 ×850% 物理傷害。一道光羽視為 10 發餘暉。","共鳴":"該光羽傷害提升 30%，並視為該屬性的攻擊。","餘暉":"我方共用，上限 10 點。我方回合結束時，每 1 點打出一次我方平均攻擊力 ×95% 的傷害。"}},
+ fangh:{"g":"中毒/輔助","p":[["化學溶劑","我方的中毒可以爆擊。\n我方攻擊命中敵人時，給予敵人 2 層中毒，持續兩回合。同一人同一次行動對同一個敵人只疊一次。"],["平衡轉化","我方全體大招點儲存上限增加 4 點，釋放一次大招仍消耗 4 點。\n入場時自身獲得 1 點大招點。"]],"s":{"fhS1":"彈射三次，每次造成基礎攻擊力 ×75% 魔法傷害。\n給予命中的敵人 3 層中毒，持續兩回合，重複命中同一個敵人時每次只加 1 層。","fhS2":"我方爆擊率增加 25%、爆擊傷害增加 25%，持續兩回合。\n給予敵方全體 3 層中毒，持續兩回合。","fhUlt":"造成全範圍基礎攻擊力 ×300% 魔法傷害。\n製造三回合的實驗領域。"},"t":{"中毒":"每層於回合結束造成基礎攻擊力 ×20% 真實傷害。","實驗領域":"中毒的持續回合不會減少，領域結束時消耗；中毒傷害提升 15%；每回合給予敵人 2 層中毒，持續兩回合。"}},
+ fanny:{"g":"副輸出/能量點數","p":[["水與平衡","自身技能改由能量序列自動施放。\n我方打出偶數點的能量卡時，全體攻擊力增加 25%，持續一回合；打出奇數點時，自身爆擊傷害增加 40%。"],["以水重塑","每回合開始，若全隊能量卡總點數低於能量卡角色數 ×3，改寫其中一張，使它不會是 1 點。"]],"s":{"fnS1":"消耗 2 點能量，每回合只放一次。\n我方全體爆擊率增加 35%，本回合每打出 1 點能量再增加 3% 穿透，最多計算 12 點，持續兩回合。","fnS2":"消耗 3 點能量。\n造成全範圍基礎攻擊力 ×205% 魔法傷害。\n本回合使用的能量超過能量卡角色數 ×2 時，倍率增加 45%。","fnUlt":"累積消耗 10 點能量後可以釋放，不消耗點數。\n造成全範圍基礎攻擊力 ×500% 魔法傷害。\n我方獲得兩回合的協調，自身獲得兩回合的再現。"},"t":{"再現":"每次釋放水怒時，自動再釋放一次。","協調":"分配到的能量卡增加 1 點。","能量序列":"由左到右消耗全隊共用的能量，自動施放能量角色的技能，放完一輪還有能量就從頭再來。每回合提供兩張 1～4 點的能量卡。"}},
+ flower:{"g":"負面狀態/削弱/增益/調節","p":[["混亂時刻","自身攻擊敵人時觸發混亂時刻，隨機給予兩種減益，持續一回合。"],["趁你病要你命","敵人身上超過三種不同減益時陷入盲目，我方進入關鍵。"]],"s":{"flS1":"造成單體基礎攻擊力 ×190% 物理傷害。\n本次混亂時刻改為給予四種減益，有調節時再多兩種。","flS2":"我方全體防禦力增加 35%、攻擊力增加 15%，持續兩回合。\n有調節時，清除我方各一層減益。","flUlt":"造成全範圍基礎攻擊力 ×375% 物理傷害。\n敵人超過 2／4 種減益時，本次傷害提升 15／30%。\n自身的調節提高一階，持續兩回合。"},"t":{"混亂時刻":"從下列減益中隨機挑選：3 層中毒、5 層燃燒、4 層觸電、2 層污染、防禦力減少 20%、抗暴率減少 30%、眩暈、大招封印、僵硬、造成的傷害減少 15%。","盲目":"受到我方的傷害提升 15%、防禦力減少 15%。","調節":"技能強化一回合。調節二倍率 ×1.15，調節三倍率 ×1.3。","關鍵":"物理傷害提升 20%、爆擊傷害增加 15%。"}},
+ fur:{"g":"輔助/增益/護盾","p":[["緊急投資","敵人攻擊我方時，立即釋放分散風險並獲得 1 點大招點，每回合最多三次。"],["優秀的市場","我方每擁有 100 點護盾，爆擊率增加 2%、爆擊傷害增加 3.5%，最多 20%／35%。"]],"s":{"fuS1":"給予我方全體自身防禦力 ×250% 的護盾，可以疊加，每人最多疊到 ×700%。","fuS2":"造成單體自身防禦力 ×200% 傷害。\n敵人造成的傷害減少 15%，持續兩回合。","fuUlt":"製造三回合的市場領域。"},"t":{"市場領域":"我方獲得 25% 免傷，並反彈敵方造成傷害的 25%。"}},
+ gauss:{"g":"追擊/副輸出/控制","p":[["與你相遇","綁定一名隊友，為隊伍裡第一個不是自己的角色。\n綁定隊友每主動施放技能或大招，追擊釋放一次愛心～撕碎～，並獲得 1 點大招點。\n每次追擊使自身與綁定隊友爆擊率增加 4%，最多 12 層。"],["不同機緣巧合","依綁定隊友的屬性獲得效果：\n土／水：追擊變為全範圍，兩人穿透增加 15%。\n火／木：回合結束額外追擊一次，兩人追擊傷害提升 20%。\n光／暗：追擊再獲得 1 點大招點，兩人大招傷害提升 25%。"]],"s":{"gsS1":"造成單體基礎攻擊力 ×175% 魔法傷害，並給予敵人 1 層魅惑。","gsS2":"自身每追擊一次獲得 1 層誓言，滿 6 層時強化不同機緣巧合。","gsUlt":"無法主動釋放，大招點滿 4 點時自動釋放。\n造成全範圍基礎攻擊力 ×400% 魔法傷害，本次攻擊必定爆擊。\n敵人有 50% 機率被控制，並失去 2 點大招點。"},"t":{"誓言":"滿 6 層時，土／水的追擊必定爆擊；火／木的追擊傷害提升 15%；光／暗釋放大招後，我方全體攻擊力增加 15%。","魅惑":"累積 3 層時被控制一回合。"}},
+ haina:{"g":"位移/輔助","p":[["黑砂","四個站位腳下各有核石，我方位移到新位置時拾取，原位置重新生成一顆。"],["幸運","自身或隊友每被位移一次，獲得 1 層換新，最多 25 層。\n每累積五次，隨機一個位置的核石翻倍。"]],"s":{"hnS1":"自身向前一格。\n我方全體技能與大招傷害提升 25%，持續兩回合。\n持有超過 2 顆核石時消耗 2 顆，場上其他位置各隨機多出 1～2 顆。","hnS2":"自身向後兩格，被擠動的隊友各獲得 3 顆核石。\n下回合起持續兩回合：我方每回合多行動一次並增加 3 點點數，全體穿透增加 25%。","hnUlt":"不需要大招點，消耗 9 顆核石釋放。\n造成單體基礎攻擊力 ×700% 物理傷害，我方全體隨機位移。\n持續兩回合：拾取核石時額外獲得 1 顆，持有核石的隊友獲得幸運星。"},"t":{"幸運星":"物理傷害提升 25%，攻擊後隨機前後位移一格。","換新":"每層自身爆擊率增加 1%、爆擊傷害增加 2%。","核石":"站位腳下的石頭，位移到新位置時拾取。拾取後攻擊力增加 50%，持續一回合。"}},
+ hollow:{"g":"力場/主C/魔法","p":[["腦細胞分裂","入場時我方全體處在氣場，不與其他領域衝突。\n力場達到一／二／三階時，自身獲得對應的腦細胞，效果累加。"],["超現實主義","每 1 點力場使自身技能威力增加 0.36%。\n敵人血量首次低於 80／50／20% 和倒下時，各自動釋放一次記憶的堅持。"]],"s":{"hoS1":"造成全範圍基礎攻擊力 ×155% 魔法傷害。\n敵人血量低於 80／50／20% 時，技能傷害提升 10／25／50%。\n消耗 6 點力場，力場三階中或自動釋放時不消耗。","hoS2":"每回合限一次。\n造成全範圍基礎攻擊力 ×165% 魔法傷害。\n只命中一名敵人時注入 14 點力場，兩名以上時每名敵人 8 點，最多 20 點。","hoUlt":"注入 24 點力場，進入三回合的入侵。\n自動釋放一次記憶的堅持，不消耗點數，也不給大招點。"},"t":{"入侵":"自身攻擊視為克制所有屬性，傷害提升 20%，技能也享有大招傷害加成。","力場":"我方共用的能量，30／65／100 點進入一／二／三階。二階三回合內沒有升上三階、或三階滿兩回合後，都會退回 30 點。","氣場":"技能傷害提升 15%。","腦細胞":"一階：記憶的堅持多打一次並無視防禦，形象的叛逆額外注入 14 點力場。二階：技能無視敵人的增益，自身爆擊率與爆擊傷害增加 35%，超過 100% 的爆擊率轉為爆擊傷害。三階：自身技能與大招傷害提升 25%。"}},
+ horace:{"g":"餘暉/輔助","p":[["不會隨機的骰子","我方餘暉疊到 6／13／20 層時，我方全體攻擊力增加 10／22／40%，持續到回合結束。\n餘暉每打到第 3 的倍數發時，穿透增加 50%。"],["保障機制","我方餘暉上限增加 5 點。\n餘暉清空時，返還 10% 的餘暉。"]],"s":{"hrS1":"持續兩回合：\n我方每回合多行動一次，並增加 3 點點數。\n站在自身前方的隊友每放一次技能，注入 3 點餘暉；後方的隊友放技能時，當回合餘暉傷害提升 15%。","hrS2":"造成兩位敵人基礎攻擊力 ×175% 魔法傷害。\n注入 3 點餘暉。","hrUlt":"本回合餘暉每打出一發，之後的倍率累積增加 1%。\n餘暉爆擊率增加 25%，以自身的爆擊傷害計算。"},"t":{"餘暉":"我方共用，上限 10 點。我方回合結束時，每 1 點打出一次我方平均攻擊力 ×95% 的傷害。"}},
+ jasmine:{"g":"位移/副輸出","p":[["閃電石","每回合開始，把場上 2 顆核石改寫成閃電石，數量不變。"],["換位","我方累積位移 4／8／12 次時，全體物理傷害提升 15／25／40%，整場累積。"]],"s":{"jsS1":"自身向前一格。\n敵人防禦力減少 30%，我方全體爆擊率增加 20%、爆擊傷害增加 45%，持續兩回合。","jsS2":"自身進入兩回合的連閃。","jsUlt":"造成全範圍基礎攻擊力 ×450% 物理傷害，並把場上核石全部改寫成閃電石。\n持續兩回合：位移對換位與連閃都算兩次，閃電石的技能傷害加成提高到 50%。"},"t":{"核石":"站位腳下的石頭，位移到新位置時拾取。拾取後攻擊力增加 50%，持續一回合。","連閃":"我方行動結束時，本回合每位移一次就攻擊目標一次，造成單體基礎攻擊力 ×75% 物理傷害，最多 12 次。","閃電石":"拾取的隊友技能傷害提升 35%，持續兩回合。"}},
+ jupiter:{"g":"中毒/輸出/爆發","p":[["木腐質","解鎖腐質。每結算一次，下一次腐質傷害 ×1.4，最多提升五次。\n入場時獲得 1 點大招點。"],["放逐大地","敵人身上每有 1 層腐質，受到我方的中毒傷害提升 5%。\n我方每人每回合第一次攻擊到敵人時，給予敵人 2 層中毒，持續兩回合。\n每回合開始，自身沒有在吟誦時獲得 1 點大招點。"]],"s":{"jpS1":"造成單體基礎攻擊力 ×175% 物理傷害。\n消耗敵人身上最多 3 層中毒，變成等量的腐質，持續三回合。","jpS2":"造成單體基礎攻擊力 ×175% 物理傷害。\n敵人有 3 層以上中毒時，立即結算最多 3 層腐質，不消耗層數。腐質也算在中毒的層數內。","jpUlt":"進入吟誦，大招點上限變為 10 點。\n進入時與每回合開始，敵人身上每有 1 層腐質，獲得 1 點大招點。\n之後每回合開始消耗 2／4／6／8／10 點大招點維持，點數不足或已經付完 10 點時結束，並返還 3 點。"},"t":{"中毒":"每層於回合結束造成基礎攻擊力 ×20% 真實傷害。","吟誦":"自身攻擊力增加 20%、真實傷害提升 15%；腐質傷害乘以吟誦的累積回合數，並至少視為已提升三次；每 1 點大招點使我方中毒傷害與中毒爆擊傷害增加 3%。","腐質":"也算中毒，單一敵人最多 10 層，優先結算。每層結算時造成基礎攻擊力 ×40% 真實傷害。"}},
+ karl:{"g":"增益/輔助","p":[["綠樹盎然","敵人入場時獲得 1 顆幼苗，不可驅散，也不可免疫。"],["植物標記","我方攻擊幼苗在成樹以上的敵人時，爆擊傷害增加 20%。"]],"s":{"kaS1":"造成單體基礎攻擊力 ×185% 魔法傷害。\n敵人的幼苗進入下一階段。","kaS2":"造成單體基礎攻擊力 ×185% 魔法傷害。\n敵人的幼苗處在老樹時，防禦力減少 13%，持續兩回合。","kaUlt":"敵方全體的幼苗立刻提高三個階段。"},"t":{"幼苗":"分為五個階段，效果累加。初長：我方對其爆擊率增加 5%。發育：改為 15%。小樹：我方對其魔法傷害提升 10%。成樹：改為 20%。老樹：全部效果翻倍。"}},
+ leno:{"g":"力場/主C/魔法/單體","p":[["地層沉積","入場時爆擊率增加 10%。\n琥珀光最多 60 層，沉積最多 240 層，整場有效。\n力場三階結束時，所有琥珀光轉成等量的沉積，每 2 層再注入 1 點力場。\n力場進入三階時獲得 3 點大招點，三階期間大招點上限增加 5 點。"],["礦脈共鳴","帶有礦脈的敵人受到我方攻擊時，自身獲得 1 層琥珀光；魔法攻擊再多 1 層，並使其魔法防禦減少 1%，最多 50%。\n處於鑽掘時，每回合我方行動結束自動發動崩岩。"]],"s":{"lnS1":"造成單體基礎攻擊力 ×300% 魔法傷害，並給予敵人 1 層裂隙。\n獲得 4 層琥珀光，並注入 10 點力場。","lnS2":"給予一名敵人礦脈，自身進入兩回合的鑽掘，重複施放時回合數相加。\n敵人已經帶有礦脈時，改為獲得 4 層琥珀光並給予其 1 層裂隙。\n注入 10 點力場。","lnUlt":"造成單體基礎攻擊力 ×700% 魔法傷害，並給予敵人 1 層裂隙。\n立刻發動一次崩岩，不消耗鑽掘的回合。\n注入 10 點力場。"},"t":{"力場":"我方共用的能量，30／65／100 點進入一／二／三階。二階三回合內沒有升上三階、或三階滿兩回合後，都會退回 30 點。","崩岩":"攻擊帶有礦脈的敵人，造成單體基礎攻擊力 ×400% 魔法傷害，享有大招加成，並注入 20 點力場。","沉積":"每層自身攻擊力增加 0.3%、傷害提升 0.8%，與琥珀光獨立相乘。","琥珀光":"每層自身攻擊力增加 0.3%、傷害提升 0.8%，與沉積獨立相乘。","礦脈":"同時只有一名敵人帶有。敵人倒下時，礦脈與裂隙轉移給血量比例最低的敵人，首領優先。","裂隙":"崩岩命中時消耗 1 層，依力場階數強化。一階：獲得 3 層琥珀光。二階：倍率增加 200%，每層琥珀光再增加 5%。三階：倍率增加 600%，每層琥珀光與沉積再增加 5%。","鑽掘":"每回合我方行動結束時，自動發動崩岩。"}},
+ limobai:{"g":"負面狀態/追擊","p":[["東河西山","我方每給予敵人 1 層減益累積 1 點，滿 4 點時追擊釋放古來武術。\n我方每追擊一次，自身獲得 1 層天時，持續兩回合。"],["兩土分界之義","我方施放攻擊類技能時，古來武術傷害提升 10%，最多 30%，自身獲得 1 層舞龍。\n我方施放減益類技能時，敵方減益延長一回合，每個減益最多兩次，並視為給予一次減益。每回合觸發一次。"]],"s":{"lmS1":"攻擊類技能。\n造成單體基礎攻擊力 ×205% 物理傷害。\n自身攻擊力增加 25%，持續一回合。\n紅土之界中會重複再施放一次。","lmS2":"減益類技能。\n造成單體基礎攻擊力 ×185% 物理傷害。\n隨機給予兩種減益，持續一回合；綠土之界中再多一種。","lmUlt":"進入三回合的增幅，依我方至今施放的技能類型決定：\n攻擊類較多時進入紅土之界，減益類較多時進入綠土之界，一樣多時進入陰陽調和。"},"t":{"古來武術":"追擊單體，基礎攻擊力 ×185% 物理傷害，並再給予敵人一種減益。","天時":"每層穿透增加 3%。","紅土之界":"追擊傷害提升 20%、穿透增加 10%，每回合紅來眼界獲得調節，倍率 ×1.15。","綠土之界":"古來武術只需 3 點，每回合開始給予敵人一種減益。","舞龍":"每層爆擊率增加 5%，最多 7 層。","陰陽調和":"攻擊力與爆擊傷害增加 15%。"}},
+ lindsay:{"g":"中毒/群體/輸出","p":[["蔓延","每回合開始給予敵方全體 1 層中毒，持續一回合。\n攻擊帶有 2／4／6 層以上中毒的敵人時，自身物理傷害提升 10／20／35%。"],["趁虛而入","自身給予敵人中毒時，爆擊傷害增加 35%，持續一回合。"]],"s":{"lsS1":"造成單體基礎攻擊力 ×200% 物理傷害。\n敵人中毒超過 3／6 層時，倍率增加 25／50%。\n給予敵人 1 層中毒，持續兩回合。","lsS2":"造成兩位敵人基礎攻擊力 ×180% 物理傷害。\n敵人中毒超過 3／6 層時，倍率增加 15／30%。\n給予敵人 1 層中毒，持續兩回合，並獲得 1 點大招點。","lsUlt":"造成全範圍基礎攻擊力 ×400% 物理傷害。\n敵人中毒超過 3／6 層時，倍率增加 50／100%。\n之後立即結算敵方全體的中毒並清空，下一回合給予被結算的敵人 1 層中毒，持續兩回合。"},"t":{"中毒":"每層於回合結束造成基礎攻擊力 ×20% 真實傷害。"},"c":[["天賦1 新增——林賽每次攻擊帶有中毒的敵人，疊加一層「纏繞」（最多 10 層，不會消失）。回合結束時每層纏繞額外結算 5% 中毒，並消耗結算掉的中毒。","天賦2 新增——纏繞結算不再消耗中毒；林賽賦予敵人中毒時獲得「百病纏身」，我方中毒結算 +15%，持續一回合。我方回合結束時自動釋放一次技能1，並獲得一點大招點。","技能1 新增——施放時立刻觸發目標身上最多 6 層纏繞（自動釋放的技能1 也算）。","大招結算中毒時，額外再觸發一次全部纏繞。"]]},
+ lody:{"g":"輸出/反擊/護盾","p":[["蓄勢待發","每被攻擊一次，自身反擊傷害提升 1%、防禦力增加 1%，最多 50 層。"],["復仇主義","每觸發一次反擊，獲得 1 層復仇，最多 20 層。"]],"s":{"loS1":"進入三回合的反制。","loS2":"給予我方全體護盾，每層復仇提供基礎攻擊力 ×8%。\n造成全範圍基礎攻擊力 ×135% 魔法傷害，視為反擊。","loUlt":"造成全範圍基礎攻擊力 ×350% 魔法傷害，視為反擊。\n獲得 3 次再現，爆擊傷害增加 15%，持續兩回合。"},"t":{"再現":"反擊時消耗 1 次，再反擊一次。","反制":"我方被攻擊時反擊全範圍，造成基礎攻擊力 ×95% 魔法傷害，每層復仇倍率增加 2%。每次反擊獲得 1 層憤怒。","復仇":"強化反制的倍率與一斬的護盾。","憤怒":"每層攻擊力增加 3%，最多 5 層。"},"c":[["蓄勢待發改為我方任何人被攻擊都疊層，每層 +2% 反擊傷害、+1% 防禦（上限 50 層）。","隊友反擊也會疊加復仇；每層復仇使我方全體免傷 +1%、反擊傷害 +3%（最多 20%／60%）。","第二刀鋒倍率 95% → 140%，每回合第一次施放不耗行動格，每次反擊為血量最低的隊友回復 攻擊×40% 生命。敵人整回合沒有攻擊時，回合結束自動反擊一次。","大招倍率 350% → 500%，再現 3 → 5 次；隊友反擊時，洛第也會消耗一次再現跟著反擊。"]]},
+ lolita:{"g":"生存/燒血/增益","p":[["鬼玩人","開局獲得 3 層鬼魂。\n我方全體每失去共 400 點血量，或敵方累積造成 400 點傷害，獲得 1 層鬼魂。每回合最多獲得 6 層，最多持有 16 層。\n每回合開始時持續消耗鬼魂，直到我方全體補滿血量或鬼魂用完。"],["陰陽平衡","我方全體生命值上限提高 10%，入場時我方全體失去當前 20% 生命值。\n每消耗 1 層鬼魂，我方生命值上限提高 5%，最多 50%。\n只要還有鬼魂，我方角色血量歸零時不會倒下，立刻消耗鬼魂恢復血量，直到該角色補滿或鬼魂用完。"]],"s":{"loliS1":"我方全體失去當前 10% 生命值。\n我方全體攻擊力增加 20%、穿透增加 15%，持續兩回合。","loliS2":"恢復我方全體 20% 血量，並進入三回合的除魔。","loliUlt":"指定一名隊友獲得三回合的歡樂。沒有指定時給攻擊力最高的隊友。"},"t":{"歡樂":"生命值上限提高 15%、大招傷害提升 25%，每損失 10 點血量爆擊傷害增加 0.5%。","除魔":"我方每損失 200 點血量，自身獲得 1 點大招點。","鬼魂":"每消耗 1 層，恢復我方全體自身生命值 ×10% 的血量。"}},
+ lucis:{"g":"能量卡/輔助","p":[["女武神","我方每消耗 1 點能量，獲得 1 層武神之怒。\n武神之怒達到 10／30／50／70 層時，我方能量角色的大招傷害提升 10／15／20／30%。"],["光火之神力","我方獲得光力與火力兩種等級，每回合開始重整為 1 級。\n每消耗 1 點能量，光力提高 1 級；每釋放一次能量技能，火力提高 1 級。"]],"s":{"lcS1":"消耗 1 點能量，每回合只放一次。\n自身失去 10% 生命值，立刻生成並打出一張 2～5 點的能量卡。\n能量序列中右邊那張技能的施放者攻擊力增加 18%，持續一回合。","lcS2":"消耗 2 點能量，每回合只放一次。\n光力與火力提高 2 級，持續兩回合。\n我方獲得兩回合的能量永續。","lcUlt":"累積消耗 10 點能量後可以釋放，不消耗點數。\n造成全範圍基礎攻擊力 ×600% 魔法傷害，每層武神之怒倍率增加 3%。\n給予敵人三回合的瓦解心智。\n我方能量技能爆擊率增加 35%、爆擊傷害增加 60%，持續三回合。"},"t":{"光力":"每級使能量技能穿透增加 5%。","武神之怒":"每層使我方能量技能傷害提升 0.5%，最多 70%。","火力":"每級使能量技能傷害提升 5%。","瓦解心智":"物理與魔法防禦減少 20%。","能量序列":"由左到右消耗全隊共用的能量，自動施放能量角色的技能，放完一輪還有能量就從頭再來。每回合提供兩張 1～4 點的能量卡。","能量永續":"每回合開始額外獲得兩張能量卡，多行動一次，並增加 3 點點數。"}},
+ mandy:{"g":"力場/輔助","p":[["賦能","入場時力場直接擁有 30 點並進入一階，自身在場時至少維持一階。\n入場獲得 2 點大招點。"],["影域","敵人血量低於 70／40／10% 時，自動釋放一次撫摸感知，每個門檻各一次。"]],"s":{"mdS1":"造成單體基礎攻擊力 ×175% 魔法傷害。\n力場一／二／三階時，傷害提升 20／40／60%。\n注入 10 點力場。","mdS2":"進入三回合的千兆狀態。","mdUlt":"不消耗點數。\n每 1 點力場使我方全體爆擊率增加 0.36%，溢出的爆擊率轉為爆擊傷害。\n力場三階倒數中時，倒數延長一回合。"},"t":{"力場":"我方共用的能量，30／65／100 點進入一／二／三階。二階三回合內沒有升上三階、或三階滿兩回合後，都會退回 30 點。","千兆狀態":"每回合結束注入 10 點力場，我方爆擊傷害永久增加 5%，最多 25%；我方溢出的爆擊率轉為爆擊傷害。"}},
+ marin:{"g":"反擊/大招/範圍/副輸出","p":[["反應紀錄","自身每進入反擊時獲得 3 層決心，最多 50 層。"],["協同合作","自身每釋放一次大招，我方大招傷害提升 2%，最多 20 層。\n以反擊方式釋放大招時，再獲得 1 點大招點。"]],"s":{"maS1":"進入兩回合的反擊預備。","maS2":"造成單體基礎攻擊力 ×150% 物理傷害，獲得 1 層明珠。","maUlt":"造成全範圍基礎攻擊力 ×335% 傷害，視為反擊傷害。\n敵人只剩一名時，倍率增加 115%。"},"t":{"反擊預備":"我方任一人被攻擊時，釋放一次如雨咆哮，不消耗大招點，每回合一次。期間我方全體受到的傷害減少 25%。","明珠":"下一次如雨咆哮傷害提升 20%。","決心":"每層反擊傷害提升 1%。"},"c":[["反應紀錄改為每次進入反擊疊一層決心，每層 +10% 反擊傷害（共 50%），由我方全體共享。","協同合作全體共享，每次大招提供的大招增傷改為 3%，上限 33%。","反射動作免傷提高到 40%，反擊預備延長為三回合；反擊後再獲得一點大招能量。","大招倍率改為 攻擊×425% 物理傷害，敵人只剩一名時改為 +175%。"],["反應紀錄改寫——我方每反擊一次疊一層決心（一次範圍反擊算一次），每層使我方全體反擊傷害 +4%、反擊爆率 +1.5%、反擊爆傷 +2%，永久，上限 40 層（+160%／+60%／+80%）。","協同合作全體共享，每次大招使我方大招傷害 +3%，上限 33%。我方每反擊 4 次觸發一次「回聲」，以 60% 的傷害重現那次反擊（回聲不算反擊）。","反射動作持續三回合：每回合第一次被攻擊時反擊釋放大招（獲得兩點大招能量），之後兩次被攻擊改為全體反擊 攻擊×160% 物理傷害；期間全隊免傷 25%。弱點攻擊使目標受到的反擊傷害 +30%，持續兩回合。","大招倍率 攻擊×425% 物理傷害（敵人只剩一名時 +175%），並獲得三回合增益——我方全體反擊爆傷 +40%，且每反擊 2 次就觸發回聲。"]]},
+ marugu:{"g":"輸出/技能/子彈","p":[["上膛","每回合開始增加 1 顆強化子彈，釋放技能會消耗 1 顆強化子彈。\n每當消耗自身任何子彈，疊加 1 層槍術，最多疊加 8 層。"],["先發制人","每回合開始自身獲得 1 顆幸運子彈，消耗幸運子彈能使自己增加 10% 攻擊力，持續一回合，不可疊加。"]],"s":{"mS1":"造成單體基礎攻擊力 ×200% 物理傷害。\n本次攻擊爆擊傷害增加 15%。","mS2":"獲得 2 顆強化子彈，並且使自身獲得增加 15% 爆擊率和增加 15% 防禦力提升，持續兩回合。","mUlt":"造成單體基礎攻擊力 ×550% 物理傷害。\n給自身持續兩回合的準心狀態。"},"t":{"幸運子彈":"使自身可以多釋放一次技能，不消耗點數。","強化子彈":"使用技能攻擊時消耗 1 顆，使本次傷害爆擊傷害 +30%。","槍術":"每層提供 3% 的爆擊率提升。","準心":"獲得 25% 技能倍率提升。"},"c":[["每回合獲得兩顆強化子彈；落花槍法本身的爆傷加成改為 35%。","落花槍法改為三段彈夾，依裝填的強化子彈數（0／1／2 顆）倍率為 200／235／270%。","先發制人強化——每回合第一次施放落花槍法時，自動裝填一顆強化子彈（幸運子彈照舊）。","大招倍率提高到 700%，每回合再自動為落花槍法裝填一顆子彈（與晶化三可疊加）。"]]},
+ mary:{"g":"輔助/追擊/輸出","p":[["解密技巧","擁有 5 格靈光。隊友主動攻擊時獲得 1 格，滿 5 格時自動釋放解密技巧。"],["答案！","我方每追擊一次，自身獲得 1 格靈光，我方攻擊力增加 20%，持續一回合。"]],"s":{"mrS1":"我方全體爆擊率增加 20%、爆擊傷害增加 20%，持續兩回合。","mrS2":"造成兩位敵人基礎攻擊力 ×130% 魔法傷害。\n我方全體追擊傷害提升 15%，持續三回合。","mrUlt":"我方全體爆擊傷害增加 35%、防禦力增加 50%，持續兩回合。"},"t":{"解密技巧":"追擊全範圍，造成基礎攻擊力 ×215% 魔法傷害。之後我方追擊傷害提升 25%，持續一回合。","靈光":"滿 5 格時全部消耗，釋放解密技巧。"}},
+ maxin:{"g":"異常/大招/增益/輸出","p":[["碎花常","我方以任何方式攻擊到敵人時，給予敵人 1 層碎花常。"],["異錯卡","每疊加一次碎花常，自身獲得 1 層鱗片。\n鱗片達到 15／25／35／45／55／65／75 層時，每回合開始獲得 1／2／3／4／5／6／7 張苦苦片。\n擁有碎花常的敵人處於幽夢。"]],"s":{"xnS1":"造成單體基礎攻擊力 ×200% 魔法傷害。\n自身穿透增加 20%，持續兩回合。","xnS2":"自身獲得兩回合的顧花。","xnUlt":"造成全範圍基礎攻擊力 ×650% 魔法傷害，並給予敵人 10 層碎花常。\n敵人防禦力減少 30%、自身魔法傷害提升 10%、苦苦片倍率變為 65%，持續兩回合。"},"t":{"幽夢":"受到的大招與追擊傷害提升 25%。","碎花常":"減益，不可被清除，最多 200 層。每層使自身對其大招傷害提升 0.6%。","苦苦片":"特殊卡，攻擊敵人造成魔法傷害。","顧花":"自身攻擊給予的碎花常翻倍；木棉花與大招追加附加魔法傷害，敵人每層碎花常使倍率增加 20%。","鱗片":"層數越高，每回合開始獲得的苦苦片越多。"}},
+ melanie:{"g":"餘暉/輸出","p":[["新光燦爛","每回合開始注入 1 點餘暉。\n餘暉累計打出 5／10／15 下後，下一回合自身攻擊力增加 10／15／25%。"],["正反兩面","每回合開始為我方注入 10 點餘光，隨機分給隊友。"]],"s":{"meS1":"自身攻擊力增加 15%、爆擊傷害增加 25%，不可疊加。\n注入 2 點餘暉，本回合餘暉改以自身攻擊力計算。","meS2":"持續兩回合：餘暉鎖定目前的敵人、餘暉上限翻倍、每打出一發倍率增加 2%，每回合多獲得 2 點餘光。","meUlt":"持續兩回合：餘光全部分給自身，每次打出餘暉後保留 15% 的數量到下一次。"},"t":{"餘光":"只持續一回合。隊友行動時，把自己的餘光轉成餘暉。","餘暉":"我方共用，上限 10 點。我方回合結束時，每 1 點打出一次我方平均攻擊力 ×95% 的傷害。"}},
+ mibai:{"g":"輔助/行動格/爆擊","p":[["藝術氣氛","氣氛達到 10／20／30 層時，我方全體依序獲得：\n造成的傷害提升 15%／爆擊率增加 35%／每回合多行動一次並增加 3 點點數，且同一角色每回合可以出手三次。"],["力場","我方每回合開始獲得 4 層魅力。\n每當有人施放技能，消耗 2 層魅力，自身獲得 2 層氣氛。"]],"s":{"mbS1":"自身獲得 5 層氣氛。\n我方爆擊傷害增加 35%、爆擊率增加 25%，持續三回合，期間溢出的爆擊率轉為爆擊傷害。\n自身下一次施放技能不消耗點數。","mbS2":"造成單體基礎攻擊力 ×175% 魔法傷害。\n給予敵人兩回合的靈感提取。","mbUlt":"造成全範圍基礎攻擊力 ×195% 魔法傷害。\n我方爆擊率增加 25%，持續兩回合。\n自身獲得 5 層氣氛。"},"t":{"氣氛":"層數越高，我方全體獲得的增益越多。","靈感提取":"我方每次攻擊該敵人，自身獲得 2 層氣氛。","魅力":"有人施放技能時消耗，轉為自身的氣氛。"}},
+ michiko:{"g":"調節/副輸出","p":[["預備籌劃","開局第一回合，自身的調節提高一階。\n以調節二／三施放技能時，本次技能傷害提升 20／40%。"],["紅色燈下的花","釋放大招後，下一回合調節再提高一階。\n每回合第一次以調節二／三施放技能時，獲得 1 點大招點。"]],"s":{"mcE1":"造成單體基礎攻擊力 ×200% 物理傷害。\n調節二：下回合本技能至少為調節二。\n調節三：下回合所有技能為調節三。","mcE2":"敵方全體物理防禦減少 30%。\n自身物理傷害提升 30%，整場有效，不可疊加。\n調節二：穿透增加 15%，持續一回合。\n調節三：驅散敵方所有增益。","mcUltX":"造成單體基礎攻擊力 ×650% 物理傷害。\n下一回合調節提高一階；回合開始時若處在調節，額外釋放一次小雨與拍打，不消耗點數，也不給大招點。"},"t":{"調節":"技能強化一回合。調節二倍率 ×1.15，調節三倍率 ×1.3。"},"c":[["不再能正常釋放卡牌，變成能量卡機制。天賦1 改寫——每打出一次能量卡，美智子獲得一次調節（持續兩回合，重新獲得時疊一階並刷新回合）。以調節一／二／三／四／五施放技能時，技能增傷 20／40／60／80／100%；倍率調節一為原倍率，調節二 ×1.15，之後每高一階再 +0.15。","天賦2 改寫——每次釋放完大招解鎖調節六／七；以超過調節四的狀態施放技能時，自己的能量卡獲得一次升點（1～2 點，每回合一次，下回合發牌時生效）。","技能1 改成消耗 2 點能量，不再給下回合調節進化；改為本回合行動中我方每消耗一次能量，下一次技能倍率 +20%（回合結束清空）。技能2 美人看破改成消耗 1 點能量，並成為「一卡」（每回合只放一次）；物理增傷 +60%，調節二起提供的穿透 +30%。","大招改成累積消耗 12 點能量即可釋放，不再提供調節。釋放後先進入「彼岸」狀態，回合結束才真正打出大招；期間我方每消耗 1 點能量，大招倍率 +20%。"]]},
+ mick:{"g":"燒血/副C","p":[["暗色","入場時自身生命值上限提高 20%。\n我方全體累積損失血量達到 1000／3000／5000 時，我方爆擊率增加 35／45／55%，溢出的爆擊率轉為爆擊傷害。"],["償還","每回合我方失去血量累積到 500 時，我方全體各獲得 1 顆償還子彈。"]],"s":{"mkS1":"進入三回合的預備。","mkS2":"造成單體自身生命值 ×18% 物理傷害。\n我方全體各獲得 2 顆穿甲子彈。","mkUlt":"造成單體自身最大生命值 ×30% 物理傷害。\n我方累積損失血量超過 1000／3000／5000 時，倍率增加 2／5／10%。"},"t":{"償還子彈":"攻擊時消耗，追加米克生命值 ×18% 物理傷害，並使我方全體失去 10% 生命值、爆擊率增加 30%，持續兩回合。","穿甲子彈":"攻擊時消耗 1 顆，穿透增加 32%。","預備":"每回合開始恢復自身最大生命值 ×10% 的血量，生命值上限提高 10%，可以疊加；每回合結束失去 10% 生命值，並追擊自身生命值 ×22% 物理傷害。"}},
+ mitalan:{"g":"技能/輸出/追擊","p":[["巴黎之夢","開局獲得 1 層築夢。\n每回合結束時消耗 1 層築夢發動夢擊；有額外的築夢時多消耗 1 層，倍率提高到 225%。"],["晚安","每消耗 1 層築夢，獲得 1 層寫實夢境。"]],"s":{"miS1":"造成單體基礎攻擊力 ×175% 物理傷害，並消耗所有寫實夢境。\n消耗 1 層築夢發動夢擊，夢擊爆擊時獲得 1 層築夢。","miS2":"獲得 2 層築夢，並進入睡夢。","miUlt":"進入兩回合強化：\n創意構建溫暖不再進入睡夢，直接獲得 5 層築夢。\n雲中之物與回合結束時，多消耗 1 層築夢再發動一次夢擊。"},"t":{"夢擊":"追擊單體，造成基礎攻擊力 ×195% 物理傷害。","寫實夢境":"每層使雲中之物倍率增加 10%，最多 30%。","睡夢":"本回合無法再行動，下回合解除。期間回合結束或隊友追擊時，獲得 2 層築夢。","築夢":"發動夢擊時消耗。"},"c":[["天賦1 改寫——巴黎之夢的追擊倍率變成 220%，有額外築夢時倍率提高到 270%。","每累積一層寫實夢境，觸發一次天賦1（巴黎之夢追擊）；寫實夢境每層倍率加成改為 +20%（最多 60%）。","技能1 雲中之物造成的傷害倍率統一變成 220%（本體與追擊）。","大招期間爆率與爆傷 +25%；技能2 強化時（不睡覺）獲得的築夢從 5 層變成 9 層。"]]},
+ mors:{"g":"增益/副輸出/大招","p":[["賦予相應","自身每消耗 1 層技術記憶，獲得 1 點大招點，並轉為 1 層活用記憶。"],["賦予者","每回合開始獲得 2 層技術記憶。"]],"s":{"msS1":"造成單體基礎攻擊力 ×195% 魔法傷害。\n獲得 1 層技術記憶。","msS2":"敵方全體防禦力減少 25%、抗暴率減少 15%，持續兩回合。","msUlt":"造成全範圍基礎攻擊力 ×275% 魔法傷害，本次攻擊爆擊傷害增加 50%。\n消耗所有技術記憶。"},"t":{"技術記憶":"消耗時，每層獲得 1 點大招點與 1 層活用記憶。","抗暴率":"減少時，我方對其爆擊率增加。","活用記憶":"每層使我方全體大招傷害提升 1%，最多 30%。"}},
+ morse:{"g":"輸出/輔助/子彈","p":[["穩定投資","自身每次追擊後，我方全體獲得 1 顆升級子彈。"],["火藥庫","我方每消耗一次子彈，自身獲得 1 層成果，最多 8 層。"]],"s":{"moS1":"自身獲得 3 顆追擊子彈。","moS2":"指定一名隊友獲得 3 顆美妙子彈。沒有指定時給攻擊力最高的隊友。","moUlt":"消耗自身所有子彈，每顆造成全範圍基礎攻擊力 ×60% 物理傷害，最多 8 次。"},"t":{"升級子彈":"下一次攻擊時消耗，技能倍率增加 20%。","成果":"每層爆擊傷害增加 3%。","美妙子彈":"每回合開始消耗 1 顆，該隊友傷害提升 15%，持續一回合。","追擊子彈":"每回合開始消耗 1 顆，追擊單體，造成基礎攻擊力 ×180% 物理傷害。"}},
+ moss:{"g":"能量點數/治療","p":[["回聲","自身技能改由能量序列自動施放。\n我方每消耗 1 點能量，自身治療量提升 1%，最多 30%。\n我方每次獲得治療時，能量角色傷害提升 10%，持續一回合，不可疊加。"],["破解","我方打出的能量點數累積到 15／30／45／60 時，全體攻擊力增加 3／6／9／12%。"]],"s":{"mxS1":"消耗 2 點能量。\n我方全體生命值上限提高 8%，持續兩回合，並恢復基礎攻擊力 ×100% 的血量。","mxS2":"消耗 2 點能量。\n敵方全體造成的傷害減少 20%、防禦力減少 10%，整場有效。","mxUlt":"累積消耗 6 點能量後可以釋放，不消耗點數。\n造成單體基礎攻擊力 ×400% 物理傷害。\n持續三回合：我方每消耗一次能量，恢復我方全體基礎攻擊力 ×35% 的血量。"},"t":{"能量序列":"由左到右消耗全隊共用的能量，自動施放能量角色的技能，放完一輪還有能量就從頭再來。每回合提供兩張 1～4 點的能量卡。"}},
+ napo:{"g":"反傷/生存/輔助","p":[["選擇性","隊伍中有土屬性或水屬性隊友時，入場獲得 1 點大招點。"],["振奮","我方防禦力增加 30%，處在反傷時再獲得 20% 免傷。\n自身被攻擊時，自動釋放一次波波“鴿”。"]],"s":{"nbS1":"我方全體獲得兩回合的反傷，土屬性與水屬性隊友防禦力再增加 25%。\n主動釋放時獲得 1 點大招點。","nbS2":"造成全範圍基礎攻擊力 ×200% 物理傷害。\n敵方造成的傷害減少 25%，持續兩回合。","nbUlt":"恢復我方全體基礎攻擊力 ×350% 的血量，並各獲得 2 層秘笈。"},"t":{"反傷":"反彈受到傷害的 45%。","秘笈":"傷害提升 35%，土屬性與水屬性隊友再增加 20% 穿透。每次攻擊後消耗 1 層。"}},
+ pearl:{"g":"燃燒/大招/範圍/輸出","p":[["斧頭下的秘密","攻擊燃燒達到 10／20／30 層的敵人時，自身物理傷害提升 15／20／25%。"],["主宰者","自身免疫持續傷害。\n自身每攜帶 5 層燃燒，穿透增加 5%，最多 25%。"]],"s":{"prS1":"造成單體基礎攻擊力 ×175% 物理傷害，並給予敵人 4 層燃燒。\n敵人帶有燃燒時，本次攻擊爆擊率增加 15%。\n自身燃燒達到 3 層時消耗 3 層，本次攻擊爆擊傷害增加 15%。","prS2":"自身獲得 5 層燃燒。\n持續兩回合：每回合開始再獲得 2 層燃燒，防禦力增加 20%。","prUlt":"造成全範圍基礎攻擊力 ×550% 物理傷害。\n消耗自身最多 10 層燃燒，每層倍率增加 15%。\n把目標最多 10 層燃燒轉移到自身。"},"t":{"燃燒":"每層於回合結束造成基礎攻擊力 ×30% 物理傷害，最多 30 層。敵人回合開始時消耗 3 層，超過 20 層時消耗翻倍。"}},
+ raykon:{"g":"力場/追擊/物理","p":[["磁電體質","每回合開始獲得 5 點電荷。\n我方每注入 20 點力場，自身再獲得 5 點電荷。電荷最多 80 點。\n蓄電可以疊加三層。\n每次追擊疊加一層超時代發電，最多 60 層。"],["轉換場","入場時注入 10 點力場，每回合結束再注入 5 點力場。\n力場階數越高，碎鐵與磁爆越強。\n力場處在三階時，磁爆獲得磁場干擾。"]],"s":{"rkS1":"造成單體基礎攻擊力 ×250% 物理傷害。\n自身獲得持續三回合的導電，並注入 10 點力場。","rkS2":"我方群體獲得持續三回合的萬磁。\n每當我方注入 10 點力場，我方全體獲得一層磁充力，最多 25 層。\n獲得 15 點電荷，自身獲得一層蓄電，並注入 10 點力場。","rkUlt":"造成單體基礎攻擊力 ×2000% 物理傷害。\n自身獲得持續三回合的磁爆通換術。\n獲得 10 點電荷，自身獲得一層蓄電，並注入 20 點力場。"},"t":{"兩磁半阻":"增益與傷害不為同類型時，數值衰減 50%。","力場":"我方共用的能量，30／65／100 點進入一／二／三階。二階三回合內沒有升上三階、或三階滿兩回合後，都會退回 30 點。","導電":"自身追擊造成的傷害提升 30%（碎鐵與磁爆都是追擊）。","碎鐵":"追擊單體，基礎攻擊力 ×150% 物理傷害。力場未開／一／二／三階時，每輪連續發動 2／3／4／5 次；二階起爆擊率 +20%，三階再穿透 +30%。","磁充力":"每層使物理傷害提升 4%。首次施放磁瓶充能後開始累積，持續整場戰鬥。","磁場干擾":"本次碎鐵每攻擊一次，磁爆倍率提高 30%，最多計算 15 次，使磁爆以 750% 結算。電荷的加成另外計算。","磁爆":"碎鐵結束後的最後一擊，基礎攻擊力 ×300% 物理傷害，同樣受力場二階、三階加成。力場三階時改為攻擊全體。","磁爆通換術":"自身的大招、追擊與技能互相享有彼此的增益，非同類型的增益會獲得兩磁半阻。","萬磁":"大招傷害提升 15%，攻擊力提升 20%。","蓄電":"最多三層。本回合雙方行動結束後，消耗全部蓄電與電荷：每層發動一輪碎鐵，全部結束後每層再發動一次磁爆，每層享有同一份電荷加成。力場三階、三層時共 15 次碎鐵與 3 次磁爆。已滿三層時再次獲得，改為獲得 10 點電荷。","超時代發電":"每層使我方全體的技能傷害與大招傷害提升 1%，持續整場戰鬥。","電荷":"發動碎鐵與磁爆時全部消耗。每 10 點使每次碎鐵倍率 +30%、磁爆倍率 +80%。"},"h":[["永磁線圈",["電荷上限 80 → 100。新增「剩磁」：蓄電釋放後，保留本次消耗電荷的三成，並立即獲得一層蓄電。","碎鐵倍率 150% → 200%，磁爆倍率 300% → 450%；每 10 點電荷的加成，碎鐵 +30% → +40%、磁爆 +80% → +110%。","懸針倍率 250% → 350%，導電的追擊傷害 +30% → +50%；磁瓶充能獲得的電荷 15 → 25 點。","入場注入的力場 10 → 20 點，每回合結束注入 5 → 10 點；磁充力每層物理傷害 +4% → +5%。","萬鐵歸位倍率 2000% → 3000%；兩磁半阻的衰減 50% → 25%。"]]]},
+ samik:{"g":"輸出/群體/大招","p":[["再現","自身每累積釋放兩次大招，立刻再釋放一次，本次爆擊傷害增加 50%。"],["知識萃取","我方每釋放一次大招，轟炸派對倍率增加 50%，最多 500%，整場有效。"]],"s":{"skS1":"造成單體基礎攻擊力 ×175% 魔法傷害。\n給予敵人 2 層萃取。","skS2":"造成單體基礎攻擊力 ×175% 魔法傷害。\n自身獲得專注。","skUlt":"造成全範圍基礎攻擊力 ×600% 魔法傷害，選定的敵人倍率再增加 150%。\n下一次大招返還 1 點大招點。"},"t":{"專注":"對大招選定的敵人，大招傷害提升 30%。","萃取":"我方攻擊該敵人時消耗 1 層，攻擊者獲得 1 點大招點。"}},
+ sarah:{"g":"燃燒/薪火/輔助/生存","p":[["紅刀","解鎖薪火，每回合開始獲得 2 層薪火。\n我方任一隊友被攻擊時，消耗 2 層薪火自動釋放戰地天使，每回合最多兩次。\n每次自動釋放獲得 1 點大招點；大招點已滿時改為獲得 1 層蓄勢待發。"],["救援精神","每回合獲得 1 層救護之心。\n自身攻擊時消耗所有救護之心，轉成等量的曙光。\n我方處在護盾下時，獲得 20% 免傷。"]],"s":{"saS1":"給予我方全體基礎攻擊力 ×175% 的護盾，可以疊加，並清除各一層減益。\n之後我方處在護盾下時，傷害提升 15%。\n薪火超過 45 層時，再多清除一層減益。","saS2":"造成單體基礎攻擊力 ×175% 魔法傷害，並給予敵人 5 層燃燒。\n我方薪火超過 50 層時，倍率增加 125%。","saUlt":"造成全範圍基礎攻擊力 ×350% 魔法傷害，並給予敵人 3 層燃燒。\n本次攻擊爆擊傷害增加 35%。\n薪火超過 30 層時，我方攻擊力增加 25%，持續三回合，並獲得 5 層光暈。"},"t":{"光暈":"攻擊敵人時，1 層光暈轉成 1 層燃燒。","救護之心":"自身攻擊時全部消耗，轉成曙光。","曙光":"每層使我方全體爆擊率增加 7%，最多 49%，整場有效。","燃燒":"每層於回合結束造成基礎攻擊力 ×30% 物理傷害，最多 30 層。敵人回合開始時消耗 3 層，超過 20 層時消耗翻倍。","蓄勢待發":"滿 2 層時，自動釋放大招。","薪火":"我方共用，自身的薪火沒有上限，並隨敵方身上的燃燒總層數變化。"}},
+ semira:{"g":"輸出/單體/爆發","p":[["紀錄儀表","擁有 10 格靈光，每施放一次技能獲得 1 格。\n每消耗 1 格靈光，自身爆擊傷害增加 7%，持續到回合結束。"],["儲存裝置","回合結束時，儲存本回合沒有施放的技能，每儲存一個獲得 1 格靈光。"]],"s":{"smS1":"造成單體基礎攻擊力 ×155% 魔法傷害，本次攻擊爆擊率增加 20%。\n在釋放靈性中打出時，每打出一發，倍率再疊加 10%。","smS2":"造成兩位敵人基礎攻擊力 ×120% 魔法傷害。\n給予敵人兩回合的裂痕。\n額外儲存一次距離，每回合一次。","smUlt":"本回合爆擊率增加 25%。\n依序打出儲存的技能，每打出一個消耗 1 格靈光，直到沒有儲存或靈光用完。"},"t":{"儲存":"保留技能，等釋放靈性時一次打出。","裂痕":"魔法防禦減少 20%。","靈光":"釋放靈性打出儲存的技能時消耗，最多 10 格。"}},
+ sos:{"g":"技能/大招/輸出","p":[["激昂之心","技能視為大招，享有大招增益。\n自身每有 1 點大招點，大招傷害提升 30%。"],["以身入局","入場獲得 2 點大招點。\n每放完一次技能獲得 1 點脈絡，最多 4 點。"]],"s":{"soS1":"造成單體基礎攻擊力 ×200% 魔法傷害，本次攻擊爆擊率增加 35%。\n連續行動時，每連續一次倍率增加 10%。","soS2":"自身獲得 3 層視野和 1 點大招點。","soUlt":"造成單體基礎攻擊力 ×500% 魔法傷害。\n消耗脈絡擴充大招點上限，並進入四回合的熱烈。"},"t":{"熱烈":"魔法傷害提升 25%，每回合第一次技能不消耗點數，每回合可以出手三次。期間大招點鎖定，不會消耗，也不能釋放大招；結束時清空。","脈絡":"釋放大招後消耗，每點使大招點上限增加 1 點，持續三回合。","視野":"技能傷害提升 35%，每次攻擊後消耗 1 層。"}},
+ stone:{"g":"主C/反擊","p":[["沙盤推演","進場時我方全體獲得土木保護。\n每回合記錄敵方攻擊我方的次數，下回合開始時，以 10 減去次數得到交付日。\n次數超出 10 次的部分，每次獲得 1 層延期，持續一回合。"],["地脈","敵方每攻擊一次獲得 4 層地脈、我方每攻擊一次獲得 2 層、敵方沒有攻擊時獲得 10 層，最多 40 層。\n自身每次反擊命中時，給予敵人 1 層沉陷，最多 40 層。"]],"s":{"stS1":"進入三回合的開工日。\n每回合結束，對敵方全體發動交付程序。","stS2":"造成單體基礎攻擊力 ×250% 物理傷害，視為反擊。\n自身獲得 6 層工程進度，敵方每攻擊一次減少 1 層。回合結束時：\n還有剩餘：下回合自身反擊爆擊傷害增加 45%。\n被打完：下回合我方全體獲得 35% 免傷與超出交付。","stUlt":"只需 3 點大招點，自身大招點上限也只有 3 點。\n進入兩回合的大地工程，並獲得加速工程。\n期間土木保護的免傷翻倍，由 35% 提高到 70%。\n期間施放替代工程不會打出，改為本回合大招額外反擊 1 次、反擊倍率增加 30%。"},"t":{"交付日":"每天使反擊傷害提升 20%，至少提升 40%，持續一回合。","交付程序":"反擊全範圍，造成基礎攻擊力 ×220% 物理傷害。","加速工程":"每回合的交付程序額外反擊一次，並附加本回合反擊傷害 ×25% 的傷害。","土木保護":"永久獲得 35% 免傷。","地脈":"每層使反擊傷害提升 3%，獨立相乘。達到 10／20／30／40 層時，加速工程的額外反擊變成 2／3／4／5 次。","大地工程":"自身大招傷害提升 12%，反擊享有大招增益。","工序":"每層使交付程序倍率增加 25%，最多 5 層，持續到開工日結束。","延期":"每層自身爆擊傷害增加 10%、爆擊率增加 5%。","沉陷":"每層物理防禦減少 1%，永久。","超出交付":"我方攻擊力增加 30%。","開工日":"期間每當我方攻擊、我方反擊或敵方攻擊時，獲得 1 層工序。"},"h":[["地基塑造",["地脈最高等級變成 50，在 50 大招反擊次數為 8。並且在地脈達到 30 層時，自身獲得「趕工」，可以連續三次行動。","工序倍率提升為 35%。交付程序倍率提高為 250%。","替代工程倍率提升為 300%。工程期間增加倍率提高為 50%。","沙盤推演提升為 交付×30%，最少有 60%。土木保護新增效果：我方處於該效果下反擊穿透 +10%。","工程建構提升為持續三回合。自身大招傷害增益 +24%。"]]]},
+ tephe:{"g":"燃燒/副C/輔助","p":[["火花","敵人燃燒達到 30 層時，自身進入火熱，整場有效。"],["魅力於此","任一敵人燃燒達到 10／20／30 層時，自身攻擊力增加 100／400／700 點，達成一次後整場有效。"]],"s":{"tpS1":"造成單體基礎攻擊力 ×175% 物理傷害，並給予敵人 3 層燃燒。","tpS2":"我方全體獲得三回合的超火焰。","tpUlt":"造成全範圍物理傷害，敵人每層燃燒提供基礎攻擊力 ×15%。\n給予敵方全體 5 層燃燒，目標再多 5 層。\n接下來三回合，敵人每回合開始獲得 2 層燃燒。"},"t":{"火熱":"物理傷害提升 25%，焰刀給予的燃燒層數翻倍。","燃燒":"每層於回合結束造成基礎攻擊力 ×30% 物理傷害，最多 30 層。敵人回合開始時消耗 3 層，超過 20 層時消耗翻倍。","超火焰":"攻擊敵人時給予 3 層燃燒，每人每回合觸發一次。"},"c":[["入場獲得 50 層薪火，自身變成薪火角色（我方每疊一層燃燒，泰普荷獲得一層薪火，上限 80，每多一名薪火角色 +20）。天賦1 強化——敵人燃燒達到 30 層進入「火熱」時，物理傷害 +35%，薪火效率 +25%。自身釋放大招不消耗行動格。","天賦2 改寫——泰普荷的薪火大於 30／50／70 時，我方全體攻擊 +15／25／35%，泰普荷自身再 +100／200／400 攻擊力。超過上限的薪火最多額外儲存 40 層，釋放大招後一口氣返回。","技能1 改為群體攻擊，給予 5 層燃燒（火熱時 10 層），打到的敵人物理防禦 -25%（兩回合）。技能2 再讓自身薪火效率 +10%（永久），超火焰期間我方爆率 +20%、爆傷 +35%。","大招改寫——立刻消耗一半薪火，造成 消耗薪火（最多 70）×35% 攻擊力的全體物理傷害，之後全體敵人 +10 層燃燒。"]]},
+ ussi:{"g":"輸出/大招","p":[["創作靈感","每次釋放大招獲得 1 層創作，最多 5 層。"],["結構性文法","我方每釋放一次大招，自身爆擊率增加 4%、爆擊傷害增加 8%，最多 7 層。"]],"s":{"usS1":"造成單體基礎攻擊力 ×170% 魔法傷害。\n消耗 1 層破壞靈感，偷走敵方 1 點大招點。","usS2":"造成兩位敵人基礎攻擊力 ×150% 魔法傷害。\n消耗 1 層破壞靈感，恢復 15% 血量。","usUlt":"造成單體基礎攻擊力 ×650% 魔法傷害。\n獲得 2 層破壞靈感。"},"t":{"創作":"每層大招傷害提升 10%。","破壞靈感":"施放技能時消耗 1 層，觸發額外效果。"},"c":[["結構性文法數值翻倍（每層 8% 爆率、16% 爆傷）但只能疊五層，且由我方全體共享；疊滿五層時，我方全體釋放大招不佔行動格。","我方全體可以額外儲存四點大招點數（最多 8 點），創作靈感的大招增傷改為我方全體共享。","技能與大招打中敵人時給予一層「提煉」，並獲得一點大招點數。","開局釋放一次大招，且大招不佔行動格。"]]},
+ wenfu:{"g":"燒血/輸出","p":[["一杯之夢","每當失去 1 次生命值或是攻擊 1 次敵人，獲得 1 層品嚐，最多獲得 12 層。"],["孤獨之夢","入場時自身生命值上限提高 20%。\n受到傷害時會恢復自身最大生命值 ×6%。"]],"s":{"wS1":"造成單體基礎攻擊力 ×225% 物理傷害。\n失去當前 10% 生命值增加本次攻擊 15% 穿透，並給予敵人兩回合的重傷。","wS2":"造成兩位敵人基礎攻擊力 ×195% 物理傷害。\n失去當前 10% 生命值增加本次攻擊 15% 穿透。","wUlt":"造成全範圍基礎攻擊力 ×425% 物理傷害。\n恢復自身最大生命值 ×60% 血量，本次攻擊穿透增加 15%。"},"t":{"品嚐":"每層獲得 5% 傷害提升和 5% 防禦力。","重傷":"敵方自身恢復血量減少 60%。"},"c":[["天賦1 改寫——我方全體累積燒血量達 2000／5000／8000 時，一杯之夢進入 I／II／III 階。","一杯之夢 1／2／3 階時，生命值 +50／70／100%，大招倍率 +75／150／300%。","入場生命 +50%（取代 +20%），入場時損失一半生命；受到傷害回復最大生命 15%。當回合損失超過自身生命 25% 時獲得兩點大招。大招點滿且生命高於 30% 時，扣除當前 10% 生命自動釋放大招。","一杯之夢 1／2／3 階時，每 1000 點生命提供 25／50／75 攻擊力；技能1、2 的燒血量翻倍。"]],"h":[["第一夜的酒",["品嚐上限 7 → 12 層，每層傷害 +5% → +8%（防禦仍是 +5%）。","血紅水、水化箭倍率 185% → 280%。","受到傷害時的回復 6% → 10%；生命低於 50% 時，技能與大招穿透再 +20%。","品嚐滿層後，每失去一次生命獲得 1 點大招點（每回合最多 2 點）。","大招倍率 415% → 650%；品嚐滿層時，大招爆傷 +50%。"]],["酒已成血",["一杯之夢 I／II／III 階所需的燒血量減少 25%（2000／5000／8000 → 1500／3750／6000）。","血紅水、水化箭倍率 185% → 280%；一杯之夢 I／II／III 階時再 +20／40／60%。","受到傷害時的回復 15% → 20%；自動大招的生命門檻 30% → 15%。","品嚐回歸——每失去一次生命獲得一層品嚐，每層傷害 +4%，最多 12 層。","一杯之夢 I／II／III 階的大招倍率加成 +75／150／300% → +100／200／400%。"]]]},
+ yushuxin:{"g":"中毒/治療/輔助","p":[["藥草醫學","我方血量低於 40% 時或回合結束時，消耗 1 層百草。\n受到致命傷時，立刻消耗所有百草擋下，恢復量減半。"],["草毒一體","受過百草治療的人，下回合開始獲得 1 層藥草學，最多 1 層。"]],"s":{"yxS1":"造成全範圍基礎攻擊力 ×175% 物理傷害，並給予敵人 2 層中毒，持續兩回合。\n我方每人獲得 2 層百草，最多 2 層。\n我方中毒傷害提升 15%、獲得 15% 免傷，持續兩回合。","yxS2":"下回合開始持續三回合：我方每回合多行動一次並增加 3 點點數，每人每回合可以出手三次。","yxUlt":"造成全範圍基礎攻擊力 ×600% 物理傷害，並立刻結算敵方中毒。\n我方獲得三回合的毒性理解。"},"t":{"中毒":"每層於回合結束造成基礎攻擊力 ×20% 真實傷害。","毒性理解":"中毒傷害提升 25%、中毒爆擊傷害增加 35%。","毒草":"不可清除，單一敵人最多 4 層。每層在回合結束額外結算 5% 中毒，不消耗中毒，並使其受到的真實傷害提升 5%，包含中毒。","百草":"每消耗 1 層，恢復雨書欣最大生命值 ×40% 的血量。","藥草學":"攻擊敵人時消耗，給予敵人 1 層毒草。"}}
+};
+
+;
+'use strict';
+// ====================== 把 js/data/text22.js 的新敘述套進遊戲；數字上色、名詞可以點 ======================
+const NUM22=['一','二','三','四','五','六'];
+SHAPES.raykon={ name:'永磁線圈', ver:'3.9', levels:[] };
+CRYSTALS.disco={ name:'燦爛尋光', ver:'3.9', lines:[] };
+// 開了晶化以後，技能寫法不一樣的人：這些是改寫後的內容
+const CRYS22={
+  mS1:()=>'造成單體基礎攻擊力 ×200% 物理傷害，裝填 1／2 顆強化子彈時倍率為 235／270%。\n本次攻擊爆擊傷害增加 35%，有強化子彈再增加 30%。',
+  mUlt:()=>'造成單體基礎攻擊力 ×700% 物理傷害。\n給自身持續兩回合的準心狀態。',
+  dsS1:()=>'我方全體獲得告白之舞。\n自身獲得 10 層黑夜能量，持續三回合；自身處在告白之舞時會獲得告解。\n自身黑夜能量超過 30 時，告白之舞的增益數值翻倍。',
+  dsS2:()=>'造成單體基礎攻擊力 ×195% 魔法傷害。\n我方全體的調節提高兩階，持續兩回合；黑夜能量 10／20／30／40 時，調節的數值提升 25／50／75／100%。',
+  dsUlt:()=>'造成全範圍基礎攻擊力 ×500% 魔法傷害，本次爆擊傷害提高 25%，並驅散敵方所有增益。\n每驅散一個增益，自身大招倍率 +25%，最多 +100%，永久。\n本回合我方全體的調節提高兩階。',
+  wS1:()=>'造成單體基礎攻擊力 ×225% 物理傷害。\n失去當前 20% 生命值增加本次攻擊 15% 穿透，並給予敵人兩回合的重傷。',
+  wS2:()=>'造成兩位敵人基礎攻擊力 ×195% 物理傷害。\n失去當前 20% 生命值增加本次攻擊 15% 穿透。',
+};
+// 塑造改到的數字：[從第幾級開始, 原本, 換成]；晶化時變流變的另外寫在 flux
+const SHAPE22={
+  rkS1:[[3,'×250%','×350%']], rkS2:[[3,'15 點電荷','25 點電荷']], rkUlt:[[5,'×2000%','×3000%']],
+  wS1:[[2,'×225%','×280%']], wS2:[[2,'×195%','×280%']], wUlt:[[5,'×425%','×650%',1]],
+};
+const desc22={};   // 換掉之前的寫法（晶化改寫、要顯示目前數值的那幾招還會用到）
+for(const id in TEXT22){ const d=CHARS[id], t=TEXT22[id]; if(!d) continue;
+  if(t.p&&t.p.length) d.passives=t.p;
+  for(const k in t.s||{}){ if(!SKILLS[k]) continue; const old=desc22[k]=SKILLS[k].desc, crys=/crystal/.test(String(old));
+    SKILLS[k].desc=c=>{ const on=c?c.crystal:crystalOn.has(id), lv=c?c.shape||0:shapeLv(id); let s=on&&CRYS22[k]?CRYS22[k]():on&&crys?old({...(c||{}),crystal:true}):t.s[k];
+      for(const [n,a,b,only] of SHAPE22[k]||[]) if(lv>=n&&!(only&&on)) s=s.replace(a,b);
+      return mark22(id,s,!!c); }; }
+  if(t.c&&CRYSTALS[id]) t.c.forEach((set,i)=>{ const x=i?CRYSTALS[id].alt:CRYSTALS[id]; if(x) x.lines=set; });
+  if(t.h&&SHAPES[id]) t.h.forEach((h,i)=>{ const x=i?SHAPES[id].flux:SHAPES[id]; if(x){ x.name=h[0]; x.levels=h[1]; } });
+}
+try{ JSON.parse(localStorage.getItem('w3022.crystal')||'[]').forEach(id=>CRYSTALS[id]&&crystalOn.add(id)); const s=JSON.parse(localStorage.getItem('w3022.shape')||'{}'); for(const k in s) if(SHAPES[k]) shapeOn[k]=Math.max(0,Math.min(SHAPES[k].levels.length,Number(s[k])||0)); }catch(e){}
+const tags22=id=>((TEXT22[id]&&TEXT22[id].g)||CHARS[id].tags).split('/').join('・');
+// 數字金色；名詞橘色加底線。plain＝戰鬥裡只上色，不做成按鈕；skip＝正在解釋的那個詞
+function mark22(id,text,plain,skip){
+  const names=Object.keys((TEXT22[id]&&TEXT22[id].t)||{}).filter(n=>n!==skip).sort((a,b)=>b.length-a.length), re=new RegExp((names.length?`(${names.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')})|`:'(?!)()|')+'([×+−-]?\\d+(?:\\.\\d+)?%?)','g');
+  return String(text).replace(/\n/g,'<br>').split(/(<[^>]+>)/).map((s,i)=>i%2?s:s.replace(re,(m,n)=>n?plain?`<em class="tm">${n}</em>`:`<button type="button" class="tm" data-id="${id}">${n}</button>`:`<b class="nu">${m}</b>`)).join('');
+}
+// 名詞說明：貼在旁邊的小石片，點別的地方就關掉
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button.tm'), old=document.getElementById('term22'); if(e.target.closest('#term22')&&!b) return; if(old) old.remove(); if(!b) return;
+  const id=b.dataset.id, n=b.textContent, d=document.createElement('div'); d.id='term22'; d.innerHTML=`<h4>${n}</h4><p>${mark22(id,TEXT22[id].t[n],false,n)}</p>`; document.body.appendChild(d);
+  const u=U22(), r=b.getBoundingClientRect(), p=b.closest('.leaf,#term22')?.getBoundingClientRect(), w=d.offsetWidth, h=d.offsetHeight;
+  d.style.left=Math.max(8,p&&p.left>w+30*u?p.left-w-18*u:Math.min(innerWidth-w-8,r.left))+'px'; d.style.top=Math.max(8,Math.min(innerHeight-h-8,p&&p.left>w+30*u?r.top-h*.3:r.bottom+10*u))+'px';
+},true);
+
+;
+'use strict';
 // ====================== 戰鬥 HUD ======================
 // 每個單位頭上一塊浮動資訊（名字、血條、護盾、增益、大招點），每幀依 3D 投影位置跟著角色走；
 // 同一個元素也是點擊範圍（點敵人選目標）。左側是我方隊伍面板。
@@ -13807,7 +14323,7 @@ function fxAdd(el,ms){ $('fx').appendChild(el); setTimeout(()=>el.remove(),ms); 
 // 同一單位短時間內的多個數字依序跳出（每個隔 110ms、左右輪流錯開），不會全部疊在一起
 const fnumNext=new WeakMap();
 function floatText(u,txt,cls){
-  fxCount++;
+  fxCount++; if(!u.isAlly&&!/heal|info/.test(cls||'')){ const n=/^[-−]?([\d,]+)/.exec(String(txt).trim()); if(n) Juice.hurt(+n[1].replace(/,/g,'')); }
   const now=performance.now(), gap=110*Math.min(1,(typeof state!=='undefined'&&state.speed)||1), q=fnumNext.get(u);
   const at=q&&q.t>now?q.t:now, i=q&&q.t>now-900?q.i+1:0; fnumNext.set(u,{t:at+gap,i});
   setTimeout(()=>{ const s=stageScreen(stagePoint(u,.8)); if(!s) return;
@@ -13816,11 +14332,11 @@ function floatText(u,txt,cls){
     f.style.setProperty('--tint',tint);
     f.style.left=(s.x+[0,-56,56][i%3]+rnd(-6,6))+'px'; f.style.top=(s.y-[0,14,28][i%3]+rnd(-6,6))+'px'; fxAdd(f,1350); },at-now);
 }
-let bannerTimer=0;
+// 「誰・招式」：大的走畫面橫幅，小的寫在那個人頭上
 function banner(text,color,big){
-  const b=$('banner'); b.textContent=text; b.style.setProperty('--c',color||'#f5d99a');
-  b.className='show'+(big?' big':''); void b.offsetWidth;
-  clearTimeout(bannerTimer); bannerTimer=setTimeout(()=>b.className='',1100*((typeof state!=='undefined'&&state.speed)||1)+300);
+  const i=text.indexOf('・'), who=i>0?text.slice(0,i):'', word=i>0?text.slice(i+1):text;
+  if(big) return Juice.band(word,who);
+  const u=allies.find(a=>who&&a.name.includes(who))||state.acting, s=u&&stageScreen(stagePoint(u,1.06)); s?pop22(s.x,s.y-18*U22(),word,34,'#fff4cf'):pop22(innerWidth/2,innerHeight*.3,word,40,'#fff4cf');
 }
 function shake(u){ const a=actorOf(u); if(a&&a.anim&&!a.anim.act) stagePlay(u,'hurt'); }
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
@@ -13839,7 +14355,7 @@ function buffHtml(u){
     + (!u.isAlly&&u.tree!=null&&u.tree>0?`<span class="bf bad">${TREE[u.tree]}</span>`:'')
     + (u.charm?`<span class="bf bad">魅惑<i>${u.charm}</i></span>`:'')
     + (u.stun?'<span class="bf bad">控制</span>':'')
-    + (u.isAlly&&u.adj?`<span class="bf good">調節${u.adj>=2?'三':'二'}</span>`:'')
+    + (u.isAlly&&(u.adj||dsSteps(u))?`<span class="bf good">調節${ADJ_NAME[Math.min(dsSteps(u)?4:3,1+(u.adj||0)+dsSteps(u))]}</span>`:'')
     + (u.vision?`<span class="bf good">視野<i>${u.vision}</i></span>`:'')
     + (u.secret?`<span class="bf good">秘笈<i>${u.secret}</i></span>`:'')
     + (u.extract?`<span class="bf bad">萃取<i>${u.extract}</i></span>`:'')
@@ -13859,163 +14375,250 @@ function barHtml(u,num=true){
 const pipsHtml=(n,cap,cls='')=>`<div class="pips ${cls}">${Array.from({length:cap},(_,k)=>`<span class="${k<n?'on':''}"></span>`).join('')}</div>`;
 
 // ---------- 陣型 ----------
+// 全部站同一條線，我方左、敵方右；照每個人的實際寬度排，排不下整隊一起縮小（battle.gd 的 _stand）
+const ground22=()=>{ const H=innerHeight/U22(); return H-(innerHeight<520?322:350)-Math.max(0,H-1080)*.35; };
+const share22=u=>u.isAlly?1:u.size?u.size/2.3:u.key==='abyss'?1.5:u.boss?1.35:u.key==='slime'?.72:1;
 function battleFormation(){
-  const specs=[], tall=innerHeight>innerWidth;   // 直拿：站得更緊，角色才能放大
-  allies.forEach(a=>{ const i=lineIdx(a); if(tall) return specs.push({uid:uidOf(a),key:a.id,unit:a,face:1,x:-.95-i*.85,z:i%2?-1:.55,scale:2.4}); specs.push({uid:uidOf(a),key:a.id,unit:a,face:1,x:-1.1-i*1.15,z:i%2?-.8:.5,scale:2.15}); });
-  const n=enemies.length;
-  const pack=n===4&&enemies[0].endless;   // 群怪：首領站後排中間，隨從在前排
-  enemies.forEach((e,i)=>{ const big=pack&&i?(e.size||2)*.68:e.size?e.size:e.key==='abyss'?3.6:e.boss?3:e.key==='slime'?1.55:2.2;
-    specs.push({uid:uidOf(e),key:e.key,unit:e,face:-1,x:pack?(i?1.2+(i-1)*1.6:3.3):tall?(n===1?2.3:n===2?1.2+i*1.7:.75+i*1.12):n===1?3:n===2?1.8+i*2.3:1.7+i*1.45,z:pack?(i?(i===2?.9:.4):-1.7):n===1?0:i%2?-.75:.55,scale:big}); });
+  const U=U22(), W=innerWidth/U, tall=Math.min(ground22()-(innerHeight<520?165:330),W*.2), px=2*11.2*Math.tan(20*Math.PI/180)/innerHeight*U, specs=[];
+  const pack=enemies.length===4&&enemies[0].endless, ours=shiftOn()?[...allies].sort((a,b)=>lineIdx(b)-lineIdx(a)):allies;
+  [ours,enemies].forEach(list=>{ if(!list.length) return;
+    const width=u=>{ const a=actorOf(u), r=a&&a.rig?a.rig.aspect:.667; return Math.max(tall*share22(u)*(pack&&u!==enemies[0]?.62:1)*r,150); };
+    const room=W*.44-30*(list.length-1), sum=list.reduce((n,u)=>n+width(u),0), k=Math.min(1,room/sum); let x=W*.03+(room-sum*k)/2+(list[0].isAlly?0:W*.5);
+    list.forEach(u=>{ const w=width(u)*k, h=tall*share22(u)*(pack&&u!==enemies[0]?.62:1)*k; u.pw22=Math.max(140,Math.min(240,w));
+      specs.push({uid:uidOf(u),key:u.isAlly?u.id:u.key,unit:u,face:u.isAlly?1:-1,x:(x+w/2-W/2)*px,z:0,scale:h*px}); x+=w+30; }); });
   return specs;
 }
 
 // ---------- 浮動 HUD ----------
-const INTENT_IC={atk:'<b>⚔</b>',ult:'<b>☄</b>',def:'<b>⛨</b>',stun:'<b>✕</b>'};
+// 狀態列：角色自己的層數在前，再來是增益（綠）與減益（橘紅）
+function rowsOf(u){
+  const d=u.isAlly&&CHARS[u.id], own=d&&d.res?strip(d.res(u)).split(/[・　]/).map(t=>t.trim()).filter(t=>t&&!/ 0(\/\d+)?$/.test(t)&&!/^力場|^—|^薪火/.test(t)).map(t=>({t})):[];
+  return own.concat([...buffHtml(u).matchAll(/class="bf ?(\w*)">(.*?)<\/span>/g)].map(m=>({t:strip(m[2].replace('<i>',' ')),bad:m[1]==='bad'})));
+}
+const chipW=t=>[...t].reduce((n,c)=>n+(c>'\u2e00'?17:9.5),10);
+function chipsHtml(u,room){ const L=rowsOf(u); let w=0,h=''; for(let i=0;i<L.length;i++){ const c=chipW(L[i].t); if(i&&w+c>room-(i===L.length-1?0:30)) return h+`<span class="more">+${L.length-i}</span>`; h+=`<span class="${L[i].bad?'bad':''}">${L[i].t}</span>`; w+=c+3; } return h; }
 function hudSync(){
-  const host=$('huds'), units=[...allies,...enemies], t=typeof curTarget==='function'?curTarget():null, keep=new Set();
-  $('targets').innerHTML=enemies.map((u,i)=>u.alive?
-    `<button data-index="${i}" aria-pressed="${u===t}" ${state.phase==='plan'?'':'disabled'}>${i+1} · ${u.name}${barHtml(u)}<span class="conditions">${buffHtml(u)}</span></button>`:'').join('');
-  $('targets').onclick=e=>{
-    const b=e.target.closest('button');
-    if(b&&state.phase==='plan'){state.target=Number(b.dataset.index);render();}
-  };
+  const host=$('huds'), units=[...allies,...enemies], keep=new Set();
   units.forEach(u=>{
-    const uid=uidOf(u); keep.add(uid);
-    let el=host.querySelector(`[data-uid="${uid}"]`);
-    if(!el){ el=document.createElement('div'); el.dataset.uid=uid; el.innerHTML='<div class="hit"></div><div class="tag"></div>'; host.appendChild(el);
-      if(!u.isAlly) el.querySelector('.hit').onclick=el.querySelector('.tag').onclick=()=>{ const i=enemies.indexOf(u); if(u.alive&&i>=0&&state.phase==='plan'){ state.target=i; render(); } };
-      else { el.querySelector('.hit').title=''; el.querySelector('.hit').onclick=el.querySelector('.tag').onclick=()=>{   // 點隊友＝選增益對象（再點取消）
-        if(u.alive&&state.phase==='plan'){ state.allyTarget=state.allyTarget===u?null:u; render(); } }; } }
-    const d=u.isAlly?CHARS[u.id]:null;
-    el.className=`hud ${u.isAlly?'ally':'enemy'} ${u.alive?'':'dead'} ${u===t&&u.alive&&!u.isAlly?'target':''} ${u.isAlly&&u.alive&&u===state.allyTarget?'atarget':''} ${state.acting===u?'acting':''} ${u.boss?'boss':''}`;
-    el.style.setProperty('--c',d?d.color:'#ff5a5a');
-    const it=!u.isAlly&&state.phase==='plan'&&intentOf(u);
-    el.querySelector('.tag').innerHTML=`${it?`<div class="intent ${it.k}">${INTENT_IC[it.k]}${it.t}${it.s?`<i>${it.s}</i>`:''}</div>`:''}<div class="nm">${u.boss?'<em>BOSS</em>':''}${u.name}${u.endless?` Lv.${u.level}`:''}</div>${barHtml(u,!u.isAlly)}
-      ${!u.isAlly&&u.emax?pipsHtml(u.energy,u.emax,'en'):''}<div class="buffs">${buffHtml(u)}</div>`;
-    if(u.isAlly){ const tip=(d.passives.map(p=>`【${p[0]}】${p[1]}`).join('\n')||'（無被動）')+(u.crystal&&CRYSTALS[u.id]?`\n【晶化・${crysInfo(u.id).name}】\n`+crysInfo(u.id).lines.join('\n'):'');
-      const W=WEAPONS[u.weapon], wp=u.wp?`\n【武器・${W.n}】${W.fx}：${W.t(u.wp)}`:'';
-      el.querySelector('.hit').title=u.name+'\n'+tip+wp; }
-    if(u.isAlly&&!hasArt(u.id)) el.querySelector('.hit').innerHTML=artBadge(u.id);   // 還沒有立繪：場上先站名字徽章
+    const uid=uidOf(u); keep.add(uid); let el=host.querySelector(`[data-uid="${uid}"]`);
+    if(!el){ el=document.createElement('div'); el.dataset.uid=uid; el.innerHTML='<div class="hit"></div><div class="pl22"><div class="nm"><b></b><span></span></div><div class="hb"><i class="tr"></i><i class="lf"></i><i class="sd"></i></div><div class="rw"><span class="ul"></span><span class="ch"></span></div></div>'; host.appendChild(el); }
+    el.className=`hud ${u.isAlly?'ally':'enemy'} ${u.alive?'':'dead'} ${u.boss?'boss':''} ${state.acting===u?'acting':''}`;
+    const q=s=>el.querySelector(s), hp=Math.max(0,u.hp/u.maxHp*100), pw=u.pw22||190; el.dataset.pw=pw*U22(); el.style.setProperty('--pw',pw);
+    q('.nm b').textContent=u.name+(u.endless?` Lv.${u.level}`:''); q('.nm span').textContent=u.hp.toLocaleString(); q('.nm').classList.toggle('tight',(u.name.length*20+String(u.hp).length*12)>pw);
+    q('.lf').style.width=q('.tr').style.width=hp+'%'; q('.hb').classList.toggle('low',u.isAlly&&hp<30); q('.sd').style.width=u.shield>0?Math.max(3,Math.min(100,u.shield/u.maxHp*100))+'%':0;
+    const need=u.isAlly?ultCost(u):u.emax||0, have=u.isAlly?u.ult:u.energy||0, short=need>6;
+    q('.ul').innerHTML=need?Array.from({length:short?1:need},(_,i)=>`<i class="${short?(have>=need?'on':''):i<have?'on':''}"></i>`).join('')+(short?`<b>${have}／${need}</b>`:have>need?`<b>+${have-need}</b>`:''):'';
+    q('.ch').innerHTML=chipsHtml(u,pw-(need?8+(short?70:need*18):0));
+    if(u.isAlly){ const full=u.alive&&need>0&&have>=need; if(full&&!u.full22&&state.turn>1){ const s=stageScreen(stagePoint(u,.35)); if(s){ pop22(s.x,s.y,'大招就緒',32,'#f0cf74'); Juice.burst(s,'#f0cf74',12,120); } } u.full22=full;
+      if(!hasArt(u.id)) q('.hit').innerHTML=artBadge(u.id); }
     stageDead(u,!u.alive);
   });
   host.querySelectorAll('.hud').forEach(el=>{ if(!keep.has(el.dataset.uid)) el.remove(); });
   hudLayout();
 }
-// 每幀：把 HUD 貼到角色頭上，點擊框蓋住角色身體
+// 每幀：框住角色身體，名字和血條貼在腳下
 function hudLayout(){
   if(T3.mode!=='battle') return;
   document.querySelectorAll('#huds .hud').forEach(el=>{
     const a=T3.actors.get(el.dataset.uid); if(!a){ el.style.display='none'; return; }
-    const top=stageScreen(stagePoint(el.dataset.uid,1.0)), foot=stageScreen(stagePoint(el.dataset.uid,0));
-    if(!top||!foot){ el.style.display='none'; return; }
+    const top=stageScreen(stagePoint(el.dataset.uid,1.0)), foot=stageScreen(new THREE.Vector3(a.home.x,0,a.home.z)); if(!top||!foot){ el.style.display='none'; return; }
     if(el.style.display) el.style.display='';
-    const h=Math.max(40,foot.y-top.y), w=h*(a.rig?a.rig.aspect:.5)*.62;
-    // 只有真的動了才改：大小每幀微幅變動會逼瀏覽器一直重新排版
-    const x=Math.round((foot.x-w/2)*2)/2, y=Math.round(top.y*2)/2, tf=`translate(${x}px,${y}px)`;
-    if(el._tf!==tf){ el._tf=tf; el._y=y; el.style.transform=tf; }
+    const h=Math.max(40,foot.y-top.y), w=h*(a.rig?a.rig.aspect:.5)*.7, x=Math.round((foot.x-w/2)*2)/2, y=Math.round(top.y*2)/2, tf=`translate(${x}px,${y}px)`;
+    if(el._tf!==tf){ el._tf=tf; el.style.transform=tf; }
     if(!(Math.abs((el._w||0)-w)<2&&Math.abs((el._h||0)-h)<2)){ el._w=w; el._h=h; el.style.width=w+'px'; el.style.height=h+'px'; }
   });
 }
 T3.hooks.push(hudLayout);
-
-// ---------- 我方面板 ----------
-function partyHtml(){
-  return allies.map(a=>{ const d=CHARS[a.id], full=a.ult>=ultCost(a);
-    return `<div class="pc ${a.alive?'':'dead'} ${state.acting===a?'acting':''}" style="--c:${d.color};--e:${elemCol(d.elem)}" data-uid="${uidOf(a)}">
-      <div class="face">${artFace(a.id)}</div>
-      <div class="info"><div class="nm">${a.name}<span>${d.elem}</span></div>${barHtml(a)}
-        <div class="ultrow">${(ultCap(a)>ULT_MAX*2?`<span class="ultnum">${a.ult}/${ultCost(a)}</span>`:pipsHtml(a.ult,ultCap(a),full?'ult full':'ult'))}${full?'<b class="ready">大招</b>':''}</div>
-        ${d.res?`<div class="res">${d.res(a)}</div>`:''}<div class="conditions">${buffHtml(a)}</div></div></div>`; }).join('');
-}
+// 腳底固定在畫面同一個高度，不管螢幕比例
+const eye22=typeof THREE!=='undefined'?new THREE.PerspectiveCamera(CAMS.battle.fov,1,.1,100):null;
+T3.hooks.push(()=>{ if(T3.mode!=='battle'){ T3.view=null; return; }
+  eye22.position.set(...CAMS.battle.pos); eye22.lookAt(...CAMS.battle.look); eye22.updateMatrixWorld(); const y=(1-new THREE.Vector3(0,0,0).project(eye22).y)/2*innerHeight-ground22()*U22();
+  if(!T3.view) T3.view={zoom:1,y,tz:1,ty:y}; T3.view.ty=y; });
 
 ;
 'use strict';
-// ====================== 戰鬥畫面：頂欄、手牌、排程 ======================
+// ====================== 戰鬥畫面（3022）：行動軸、點數、手牌、說明。照 Godot 版 battle.gd／hud.gd ======================
+// 拉牌到人身上放開＝打出去；也可以點一下牌、再點一下要打誰。點場上的人會列出身上的狀態
+const B22={cards:new Map(), list:[], held:null, chosen:null, drag:false, told:false, x:0, y:0, peek:null, over:null, turnKey:'', rolled:0, marks:new Map()};
+const strip=h=>String(h).replace(/<br\s*\/?>/g,'　').replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&amp;/g,'&').trim();
+const plate=(cls,html,attr='')=>`<div class="slab ${cls}" ${attr}><div class="in">${html}</div></div>`;
+const SYM22={
+  單體:'<path d="M12 .5l2 3.5-.5 12h-3L10 4zM7 16.4h10l-1 1.8H8zM11 18.6h2l.3 4.8h-2.6z" transform="rotate(41 12 12)"/>',
+  群體:'<path d="'+Array.from({length:16},(_,i)=>{ const a=Math.PI*2*i/16-Math.PI/2, r=11*(i%2?.42:i%4?.78:1.1); return `${i?'L':'M'}${(12+Math.cos(a)*r).toFixed(1)} ${(12+Math.sin(a)*r).toFixed(1)}`; }).join('')+'z"/>',
+  增益:'<path d="M12 2l9 8v4.500l-9-8-9 8V10zM12 10.600l9 8v4.500l-9-8-9 8v-4.500z"/>', 削弱:'<g transform="rotate(180 12 12)"><path d="M12 2l9 8v4.500l-9-8-9 8V10zM12 10.600l9 8v4.500l-9-8-9 8v-4.500z"/></g>',
+  治療:'<path d="M8.700 1.500h6.600v7.200h7.200v6.600h-7.200v7.200H8.700v-7.200H1.500V8.700h7.200z"/>',
+  防護:'<path d="M12 .5l9.300 3.600-.5 10.100-3.800 6L12 24l-5-3.800-3.800-6L2.700 4.100z"/>', 特殊:'<circle cx="8.700" cy="14.400" r="7.500"/><circle cx="17.500" cy="7" r="4.400"/>' };
+// 牌面立繪壓成一個色調（暗部、亮部各一色）
+const duoMade=new Set();
+function duo22(tone){
+  const id='duo'+tone.slice(1); if(duoMade.has(id)) return id; duoMade.add(id);
+  const a=mix22('#10201c',tone,.14), b=mix22(tone,'#fff4cf',.62), ch=(c,i)=>(parseInt(c.slice(1+i*2,3+i*2),16)/255).toFixed(3), row='.42 .826 .154 0 -.14 ';
+  document.body.insertAdjacentHTML('beforeend',`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix values="${row}${row}${row}0 0 0 1 0"/><feComponentTransfer>${['R','G','B'].map((k,i)=>`<feFunc${k} type="table" tableValues="${ch(a,i)} ${ch(b,i)}"/>`).join('')}</feComponentTransfer></filter></svg>`);
+  return id;
+}
+
 function render(){
   if(state.phase==='select') return;
-  $('turnNo').textContent=isEndless()?`${state.turn}/${ENDLESS.turns}`:state.turn;
-  const ed=isEndless()&&enemies[0];
-  $('waveLbl').textContent=ed?'威脅':'波次';
-  $('waveNo').textContent=ed?`Lv.${ed.level}`:`${Math.min(state.wave+1,WAVES.length)}/${WAVES.length}`;
-  $('scoreChip').hidden=$('settleBtn').hidden=!ed;
-  if(ed){ $('scoreNo').innerHTML=state.score.toLocaleString()+' '+edBadge(state.score); $('bestNo').textContent=Math.max(endlessBest(),state.score).toLocaleString(); $('settleBtn').disabled=state.phase!=='plan'; }
-  const planned=state.phase==='plan'?plannedAP():0;
-  $('apdots').innerHTML=Array.from({length:Math.max(TEAM_AP,state.ap)},(_,i)=>`<span class="orb ${i<state.ap-planned?'on':i<state.ap?'planned':''}"></span>`).join('');
-  const ready=planReady();
-  $('endTurn').disabled=!ready;
-  $('endTurn').classList.toggle('ready',ready);
-  $('endTurn').innerHTML={plan:ready?'開始<br>行動':'排程中',exec:'行動中',enemy:'敵方<br>行動',start:'回合<br>開始',wave:'下一波',over:'結束'}[state.phase]||'開始<br>行動';
-  $('undoPlan').disabled=$('clearPlan').disabled=state.phase!=='plan'||!state.plan.length;
+  const u=U22(); document.documentElement.style.setProperty('--u',u+'px');
   $('game').dataset.phase=state.phase;
-  $('phaseHint').textContent=state.phase==='plan'
-    ?(ready?(canAddAny()?'可追加免費技能':'排程完成 · 開始行動'):`剩 ${state.ap-planned} 點 · ${curTarget()?.name||'選擇目標'}`)
-    :({exec:'我方行動中…',enemy:'敵方行動中…',start:'回合開始…',wave:'清場！準備下一波…'}[state.phase]||'');
   stageSetActors(battleFormation());
-  hudSync();
-  $('party').innerHTML=partyHtml()+fireHud();
-  $('gauges').innerHTML=allies.map(a=>CHARS[a.id].gauge?CHARS[a.id].gauge(a):'').join('');
-  renderPlan();
-  renderHand();
-  renderEnSeq();
+  renderTop(); renderAxis(); renderDice(); renderHand(); renderEnSeq(); hudSync(); tell22();
+  $('endTurn').disabled=!myTurn(); $('endTurn').textContent=myTurn()&&!state.axis[state.at]?'結束回合':'跳過這格';
 }
-function cardHtml(c,kind,key,pj){
-  const dis=!canPlan(c,kind,key), s=pj.get(c), free=!!freeFor(c,kind,key,s), lv=kind==='skill'?adjLevel(c,key):1, d=CHARS[c.id];
-  const sk=SKILLS[key], sub=kind==='ult'?'大招':sk.cardIdx!=null?'能量卡':(c.skills.indexOf(key)===0?'技能一':'技能二');
-  return `<button class="card ${kind==='ult'?'ult':''}" style="--c:${d.color};--e:${elemCol(d.elem)}" ${dis?'disabled':''}
-      data-c="${allies.indexOf(c)}" data-kind="${kind}" data-k="${key}">
-    <span class="cost ${free?'free':''}"><i>${free?0:1}</i></span>
-    <div class="face">${sk.cardIdx!=null?`<div class="ecard"><b>${c.cards[sk.cardIdx]}</b><small>能量</small></div>`:artFace(c.id)}</div>
-    <div class="sk">${SKILLS[key].name}</div>
-    <div class="meta"><span>${sub}${lv>1?`・調節${lv===2?'二':'三'}`:''}</span>
-    ${kind==='skill'?`<span class="used">${s.sleep?'睡夢':sk.noAct?'共用':`${s.acts}/${s.heat?Math.max(3,maxActs(c)):maxActs(c)}`}</span>`:''}</div>
-    <div class="who">${sk.noAct?'全隊':c.name}</div></button>`;
+// 右上：第幾波、第幾回合、全隊共用的層數
+function renderTop(){
+  const ed=isEndless()&&enemies[0], L=[STAGES[stageKey].name, ed?`威脅 Lv.${ed.level}・第 ${state.turn}／${ENDLESS.turns} 回合`:`第 ${Math.min(state.wave+1,WAVES.length)}／${WAVES.length} 波・第 ${state.turn} 回合`];
+  if(ed) L.push(`積分 ${state.score.toLocaleString()} ${strip(edBadge(state.score))}`,`最高 ${Math.max(endlessBest(),state.score).toLocaleString()}`);
+  if(enChars().length) L.push(`全隊能量 ${state.en||0}`);
+  if(state.field&&state.field.pts>0) L.push(fieldTxt());
+  if(state.glow>0) L.push(`餘暉 ${state.glow}`);
+  if(fireChars().length) L.push(`薪火 ${state.fire||0}／${fireCap()}`);
+  if(allies.some(a=>a.id==='dobalina'&&a.crystal)) L.push(`死血 ${state.deadBlood||0}`);
+  $('b22top').innerHTML=L.map(t=>`<span>${t}</span>`).join('');
+  $('settleBtn').hidden=!ed; $('settleBtn').disabled=state.phase!=='plan';
 }
-function cardDesc(c,kind,key){
-  const sk=SKILLS[key];
-  return `<b>${sk.name}</b><small>${sk.noAct?'全隊':c.name}・${kind==='ult'?(sk.auto?'大招・自動釋放':'大招'):'技能'}・${sk.energy?`${sk.energy} 點能量`:kind==='ult'&&ultFree(c)?'不耗行動點':isFreeSk(c,key)?'首次免費':'1 行動點'}</small>${sk.desc(c)}`;
+function renderAxis(){
+  const ax=state.axis||[], n=ax.length, box=$('axis'), next=ax.findIndex((s,i)=>i>=state.at&&!s.mine&&s.foe?.alive), room=innerWidth/U22()-620, w=Math.min(74,room/Math.max(1,n)-8);
+  box.style.setProperty('--w',w); box.style.setProperty('--n',n); box.style.setProperty('--at',Math.min(state.at,Math.max(0,n-1)));
+  const h=ax.map((s,i)=>{ const it=!s.mine&&s.foe&&intentOf(s.foe), big=it&&it.k==='ult', who=s.mine&&s.by&&s.by!=='skip'?s.by:null;
+    return `<div class="axt ${s.mine?'mine':'foe'} ${big?'big':''} ${i<state.at||(s.foe&&!s.foe.alive)?'gone':''} ${i===state.at?'now':''}">${plate('',who?bustHtml(who):s.mine?'我':'敵')}${i===next&&it?`<small>${it.t}</small>`:''}</div>`; }).join('')+'<i class="mark"></i>';
+  if(box._h!==h){ const m=box.querySelector('.mark'); box._h=h; box.innerHTML=h; if(m) box.lastChild.replaceWith(m); }
 }
+const bustHtml=id=>{ if(!hasArt(id)) return CHARS[id].name[0]; const [x,y,w]=bust22(id); return `<img src="${artUrl(id)}" alt="${CHARS[id].name}" style="width:${100/w}%;transform:translate(${-x*100}%,${-y*100}%)">`; };
+function renderDice(){
+  const key=state.wave+'/'+state.turn, box=$('dice'), c=B22.held||B22.chosen, want=c&&!c.sp?cardPts(c.c,c.kind,c.key,freeOf(c)):0;
+  if(!state.rolled){ box.innerHTML=''; return; }
+  const dots=Array.from({length:Math.min(24,state.rolled)},(_,i)=>`<i class="${i>=state.pts?'off':i>=state.pts-want?'want':''}"></i>`).join('');
+  box.classList.toggle('low',want>state.pts);
+  if(!box.firstChild) box.innerHTML=plate('','<small>點數</small><b></b><p></p>');
+  box.querySelector('p').innerHTML=dots;
+  if(key!==B22.turnKey){ B22.turnKey=key; Juice.fresh(); Juice.band(`第 ${state.turn} 回合`); if(!calm22) return spin(0); }
+  if(!B22.spin) box.querySelector('b').textContent=state.pts;
+  if(B22.pts!=null&&B22.pts!==state.pts&&!B22.spin) kick(box);
+  B22.pts=state.pts;
+}
+const kick=(el,cls='bump')=>{ el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+function spin(i){ const b=$('dice').querySelector('b'); if(!b) return; B22.spin=i<9; if(i<9){ b.textContent=ROLL[0]+Math.floor(Math.random()*(ROLL[1]-ROLL[0]+1)); return setTimeout(()=>spin(i+1),30+i*12); } b.textContent=state.pts; kick($('dice')); Juice.burst(diceAt(),'#f0cf74',10,110); }
+const mid=el=>{ const r=el.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}; }, diceAt=()=>mid($('dice'));
+
+// ---------- 手牌 ----------
+const freeOf=e=>freeFor(e.c,e.kind,e.key,projection().pj.get(e.c));
+function handList(){
+  if(!myTurn()&&B22.list.length) return B22.list.filter(e=>!e.sp&&e.c.alive&&allies.includes(e.c)&&(e.kind!=='ult'||e.c.ult>=ultCost(e.c)));
+  const out=[];
+  aliveAllies().forEach(c=>{ c.skills.filter(k=>!SKILLS[k].energy).forEach(key=>out.push({id:c.id+key,c,kind:'skill',key}));
+    if(!SKILLS[c.ultKey].auto&&c.ult>=ultCost(c)) out.push({id:c.id+c.ultKey,c,kind:'ult',key:c.ultKey});
+    if(myTurn()) SPECIAL_CARDS.forEach((s,i)=>{ if(s.who===c.id&&s.ok()) out.push({id:'sp'+i,c,sp:s,kind:'sp'}); }); });
+  return out;
+}
+function cardFace(e){
+  const c=e.c, tone=toneOf(c), big=e.kind==='ult', t=e.sp&&document.createElement('div'); if(t) t.innerHTML=e.sp.html();
+  const info=e.sp?{fx:'特殊'}:CARD22[e.key]||{}, sk=SKILLS[e.key], key=artKey(c.id), m=ART_META[key];
+  const name=t?t.querySelector('b').textContent:sk.name, note=t?t.querySelector('small').textContent:sk.cardIdx!=null?`能量 +${c.cards[sk.cardIdx]}`:c.name;
+  const crop=info.crop&&!big?info.crop:bust22(c.id), art=hasArt(c.id)?`<img src="${artUrl(c.id)}" alt="" draggable="false" style="width:${100/crop[2]}%;transform:translate(${-crop[0]*100}%,${-crop[1]*100}%);${big?'':`filter:url(#${duo22(tone)})`}">`:'';
+  const lv=e.kind==='skill'?adjLevel(c,e.key):1;
+  return {tip:t?t.firstElementChild.title:'',name,html:`<div class="fr"><div class="fc">${art}<div class="sh"></div><b style="--k:${Math.min(1,3.7/name.length)}">${name}</b><small>${lv>1?`調節${ADJ_NAME[lv]}`:note}</small></div></div><svg class="sy" viewBox="0 0 24 24">${SYM22[info.fx||(big?'群體':'增益')]||SYM22.增益}</svg><span class="pip"></span>`};
+}
+const put22=(el,x,y,more='')=>{ el.style.translate=`${x}px ${y}px`; el.style.transform=more; };
 function renderHand(){
-  const {pj}=projection(), alive=aliveAllies();
-  const ults=alive.filter(c=>!SKILLS[c.ultKey].auto&&(pj.get(c).ult>=ultCost(c)||state.plan.some(p=>p.c===c&&p.kind==='ult')));
-  let html='';
-  alive.forEach(c=>c.skills.filter(k=>!SKILLS[k].energy).forEach(k=>html+=cardHtml(c,'skill',k,pj)));
-  if(ults.length){ html+='<span class="sep"></span>'; ults.forEach(c=>html+=cardHtml(c,'ult',c.ultKey,pj)); }
-  const sp=SPECIAL_CARDS.filter(s=>s.ok());
-  if(sp.length) html=sp.map((s,i)=>s.html().replace('<button ',`<button data-sp="${SPECIAL_CARDS.indexOf(s)}" `)).join('')+'<span class="sep"></span>'+html;
-  $('hand').innerHTML=html;
-  document.querySelectorAll('#hand [data-sp]').forEach(b=>b.onclick=()=>SPECIAL_CARDS[+b.dataset.sp].use());
-  $('hand').classList.toggle('locked',state.phase!=='plan');
-  const cards=[...document.querySelectorAll('#hand .card:not([data-sp])')];
-  cards.forEach((b,i)=>{
-    const c=allies[+b.dataset.c], kind=b.dataset.kind, k=b.dataset.k;
-    if(i<9)b.dataset.shortcut=i+1;
-    const show=()=>{ $('tip').innerHTML=cardDesc(c,kind,k); $('tip').classList.add('show'); };
-    const hide=()=>$('tip').classList.remove('show');
-    let timer,preview=false;
-    b.onpointerdown=e=>{
-      preview=false;
-      if(e.pointerType!=='mouse')timer=setTimeout(()=>{ preview=true; show(); },370);
-    };
-    b.onpointercancel=b.onpointerup=()=>{ clearTimeout(timer); hide(); };
-    b.oncontextmenu=e=>e.preventDefault();
-    b.onclick=()=>{ hide(); if(!preview)addPlan(c,kind,k); preview=false; };
-    b.onpointerenter=e=>{ if(e.pointerType==='mouse')show(); };
-    b.onpointerleave=b.onblur=hide;
-    b.onfocus=()=>{ if(b.matches(':focus-visible'))show(); };
+  const list=B22.list=handList(), box=$('hand'), u=U22(), W=innerWidth/u, H=innerHeight/u, keep=new Set(list.map(e=>e.id));
+  B22.cards.forEach((el,id)=>{ if(!keep.has(id)){ el.remove(); B22.cards.delete(id); } });
+  if(B22.chosen&&!keep.has(B22.chosen.id)) B22.chosen=null; if(B22.held&&!keep.has(B22.held.id)){ B22.held=null; B22.drag=false; Juice.unaim(); }
+  const fresh=!B22.cards.size, xs=[0]; for(let i=1;i<list.length;i++) xs.push(xs[i-1]+146+(list[i].c===list[i-1].c?10:38));
+  const room=W-230, end=xs[xs.length-1]||0, k=Math.min(1,room/(end+146)), cs=Math.max(.7,k), x0=26+(room-end*k-146*cs)/2,   // 排不下時牌一起縮小，不互相蓋住
+     busy=!myTurn();
+  box.classList.toggle('busy',busy);
+  list.forEach((e,i)=>{
+    let el=B22.cards.get(e.id); const f=cardFace(e); e.name=f.name; e.tip=f.tip;
+    if(!el){ el=document.createElement('button'); el.className='pcard '+(e.kind==='ult'?'ult':e.sp?'sp':''); el.dataset.id=e.id; el.style.setProperty('--e',toneOf(e.c)); B22.cards.set(e.id,el); el._new=true; }
+    if(el._f!==f.html){ el._f=f.html; el.innerHTML=f.html; }
+    if(box.children[i]!==el) box.insertBefore(el,box.children[i]||null);
+    const pts=e.sp?0:cardPts(e.c,e.kind,e.key,freeOf(e)), no=busy||e.sp?'':whyNot(e.c,e.kind,e.key), pip=el.querySelector('.pip');
+    pip.textContent=pts; pip.classList.toggle('hot',pts>=3); el.classList.toggle('off',!!no); el.classList.toggle('on',B22.chosen?.id===e.id);
+    el.setAttribute('aria-label',`${e.c.name} ${f.name}，花 ${pts} 點${no?'，'+no:''}`);
+    e.x=x0+xs[i]*k; e.cs=cs; el.style.setProperty('--u',u*cs+'px'); e.y=H-212*cs-(B22.chosen?.id===e.id?50:22);
+    if(B22.held?.id===e.id){ Object.assign(B22.held,{x:e.x,y:e.y}); if(B22.drag) return; }
+    if(el._new){ el._new=false; if(!calm22){ el.style.transition='none'; if(fresh){ const d=diceAt(); put22(el,d.x-73*u,d.y-106*u,'rotate(.5rad) scale(.3)'); } else { put22(el,e.x*u,e.y*u,'scale(.2)'); Juice.burst({x:(e.x+73)*u,y:(e.y+106)*u},'#f0cf74',12,130,.08); } void el.offsetWidth; el.style.transition=''; el.style.transitionDelay=fresh?i*35+'ms':'0ms'; setTimeout(()=>el.style.transitionDelay='',i*35+400); } }
+    put22(el,e.x*u,e.y*u);
   });
 }
-function renderPlan(){
-  const exec=state.phase==='exec'&&state.execQueue, list=exec?state.execQueue:(state.phase==='plan'?state.plan:[]);
-  $('plan').innerHTML=Array.from({length:Math.max((state.turnAP||TEAM_AP)+list.filter(x=>x.free).length,list.length)},(_,i)=>{
-    const p=list[i];
-    if(!p) return `<div class="step ${i<(exec?state.turnAP||TEAM_AP:state.ap)+list.filter(x=>x.free).length?'':'off'}"><span class="no">${i+1}</span></div>`;
-    const key=p.kind==='ult'?p.c.ultKey:p.key;
-    return `<div class="step filled ${p.kind==='ult'?'ult':''} ${p.free?'free':''} ${exec?(i<state.execIdx?'done':i===state.execIdx?'now':''):''}" style="--c:${CHARS[p.c.id].color}" data-i="${i}" title="點擊移除">
-      <span class="no">${i+1}</span><div class="mini">${SKILLS[key].cardIdx!=null?`<div class="ecard"><b>${p.c.cards[SKILLS[key].cardIdx]}</b></div>`:artFace(p.c.id)}</div>
-      <div class="txt"><b>${SKILLS[key].name}</b><small>${p.free?'免費・':''}${p.target?'→ '+p.target.name:''}</small></div></div>`;
-  }).join('');
-  document.querySelectorAll('#plan .step.filled').forEach(el=>el.onclick=()=>removePlan(+el.dataset.i));
+
+// ---------- 說明 ----------
+const SIDE22={foe:'敵人',ally:'我方',self:'場上'}, aimOf=e=>e.sp?'any':cardAim(e.c,e.kind,e.key);
+const fits22=(e,u)=>{ const a=aimOf(e); return a==='foe'?!u.isAlly:a==='ally'?u.isAlly:true; };
+function tell22(){
+  const box=$('note22'), e=B22.held||B22.chosen; let h=''; B22.marks.clear();
+  if(e){
+    if(e.sp) h=`<h3>${e.c.name}・${e.name}　不占格</h3><p>${e.tip||'特殊卡'}</p><em>拉到場上放開</em>`;
+    else { const sk=SKILLS[e.key], free=freeOf(e), no=whyNot(e.c,e.kind,e.key), acts=!sk.noAct&&!sk.energy&&e.kind!=='ult';
+      h=`<h3>${e.c.name}・${sk.name}　花 ${cardPts(e.c,e.kind,e.key,free)} 點${free?'　不占格':''}${acts?`　出手 ${e.c.actions}／${maxActs(e.c)}`:''}</h3><p>${sk.desc(e.c)}</p><em>${myTurn()&&no?no:`拉到${SIDE22[aimOf(e)]}${aimOf(e)==='self'?'放開':'身上放開'}`}</em>`; if(no&&myTurn()) B22.marks.no=1; else B22.marks.no=0; }
+    if(!B22.marks.no&&myTurn()) [...allies,...enemies].forEach(u=>{ if(u.alive&&fits22(e,u)) B22.marks.set(uidOf(u),u===B22.over?2:1); });
+  } else if(B22.peek&&B22.peek.alive&&[...allies,...enemies].includes(B22.peek)){
+    const u=B22.peek, it=!u.isAlly&&intentOf(u), rows=rowsOf(u).map(r=>r.t).join('　');
+    h=`<h3>${u.name}　生命 ${u.hp.toLocaleString()}／${u.maxHp.toLocaleString()}　攻擊 ${Math.round(stat(u,'atk')).toLocaleString()}　防禦 ${Math.round(stat(u,'def')).toLocaleString()}</h3><p>${it?`下一步：${it.t}${it.s?'　'+it.s:''}<br>`:''}${rows||'身上沒有狀態'}${u.shield>0?`<br>護盾 ${u.shield.toLocaleString()}`:''}</p>`;
+    B22.marks.set(uidOf(u),1);
+  }
+  if(box._h!==h){ box._h=h; box.innerHTML=h?plate('dark',h):''; }
+  if(state.rolled&&$('dice').firstChild) { const want=e&&!e.sp?cardPts(e.c,e.kind,e.key,freeOf(e)):0; $('dice').classList.toggle('low',want>state.pts); $('dice').querySelectorAll('p i').forEach((d,i)=>d.className=i>=state.pts?'off':i>=state.pts-want?'want':''); }
 }
+
+// ---------- 出牌：拖曳或點選 ----------
+const areaOf=u=>{ const el=unitEl(u); if(!el||el.style.display==='none') return null; const r=el.getBoundingClientRect(), w=Math.max(r.width,parseFloat(el.dataset.pw)||0); return {x:r.left+r.width/2-w/2,y:r.top,w,h:r.height}; };
+function unitAt(x,y){ let best=null,near=1e9; [...allies,...enemies].forEach(u=>{ if(!u.alive) return; const a=areaOf(u); if(!a||x<a.x||x>a.x+a.w||y<a.y||y>a.y+a.h+92*U22()) return; const d=Math.abs(a.x+a.w/2-x); if(d<near){ near=d; best=u; } }); return best; }
+const homeOf=e=>{ const u=U22(); return {x:e.x*u,y:e.y*u,w:146*u*e.cs,h:212*u*e.cs}; };
+function point22(e,x,y,u){ const h=homeOf(e), from={x:h.x+h.w/2,y:h.y}, yes=u&&fits22(e,u); if(!yes&&y>h.y) return Juice.unaim(); if(!yes) return Juice.aim(from,{x,y},false); const a=areaOf(u); Juice.aim(from,{x:a.x+a.w/2,y:a.y+a.h/2},true,a); }
+function pop22(x,y,text,px,col,stay=.75){ const d=document.createElement('div'); d.className='pop22'; d.textContent=text; d.style.cssText=`left:${x}px;top:${y}px;font-size:${px*U22()}px;color:${col};--stay:${stay*Math.max(.25,state.speed||1)+.3}s`; $('fx').appendChild(d);
+  const r=d.offsetWidth/2+8; d.style.left=Math.max(r,Math.min(innerWidth-r,x))+'px'; setTimeout(()=>d.remove(),1000*(stay+.35)); }
+function deny22(e){ const el=B22.cards.get(e.id), h=homeOf(e), no=whyNot(e.c,e.kind,e.key); if(!calm22) kick(el,'deny'); if(no==='點數不夠') kick($('dice'),'no'); pop22(h.x+h.w/2,h.y-40*U22(),no,30,'#ffb08a'); }
+function use22(e,u,x,y){
+  if(!myTurn()) return false;
+  if(u&&!fits22(e,u)){ const a=areaOf(u); pop22(a.x+a.w/2,a.y+a.h/2,`這張要拉到${SIDE22[aimOf(e)]}身上`,32,'#fff4cf'); return false; }
+  if(!u&&(!['self','any'].includes(aimOf(e))||y>homeOf(e).y)) return false;
+  if(!e.sp&&whyNot(e.c,e.kind,e.key)) return false;
+  const el=B22.cards.get(e.id), r=el.getBoundingClientRect(), box={x:r.left,y:r.top,w:r.width,h:r.height}, sp=e.sp, a=areaOf(u||e.c)||box, to={x:a.x+a.w/2,y:a.y+a.h*.55}, me=areaOf(e.c)||a, pts=sp?0:cardPts(e.c,e.kind,e.key,freeOf(e));
+  B22.chosen=B22.held=B22.peek=B22.over=null; B22.drag=false; Juice.unaim(); Juice.fresh();
+  Juice.shatter(box,toneOf(e.c),to,e.kind==='ult'); Juice.fly(diceAt(),{x:me.x+me.w/2,y:me.y+me.h*.55},pts,'#ea9a5c');
+  if(!calm22){ const U=U22(); el.style.transition='none'; put22(el,e.x*U,e.y*U,'scale(.1)'); void el.offsetWidth; el.style.transition=''; }   // 牌留在手上：在原位重新長出來
+  if(sp){ if(u) (u.isAlly?state.allyTarget=u:state.target=enemies.indexOf(u)); sp.use(); return true; }
+  playCard(e.c,e.kind,e.key,u&&!u.isAlly?u:null,u&&u.isAlly?u:null); return true;
+}
+const entry=el=>el&&B22.list.find(e=>e.id===el.dataset.id);
+$('hand').addEventListener('pointerdown',ev=>{ const e=entry(ev.target.closest('.pcard')); if(!e||ev.button) return; ev.preventDefault(); B22.held=e; B22.drag=B22.told=false; B22.x=ev.clientX; B22.y=ev.clientY; B22.pid=ev.pointerId; B22.peek=null; B22.cards.get(e.id).classList.add('press'); tell22(); });
+addEventListener('pointermove',ev=>{
+  if(!document.body.classList.contains('mode-game')) return; const e=B22.held, x=ev.clientX, y=ev.clientY, U=U22();
+  if(e){ if(ev.pointerId!==B22.pid) return; const el=B22.cards.get(e.id), far=Math.hypot(x-B22.x,y-B22.y)>(ev.pointerType==='touch'?10:8);
+    if(!B22.drag&&far&&myTurn()){ if(!e.sp&&whyNot(e.c,e.kind,e.key)){ if(!B22.told){ B22.told=true; deny22(e); } } else { B22.drag=true; B22.chosen=null; el.classList.add('drag'); el._x=x; renderHand(); } }
+    if(B22.drag){ const lean=calm22?0:Math.max(-.24,Math.min(.24,(x-(el._x??x))*.02)); el._x=x; put22(el,x-73*U,y-46*U,`rotate(${lean}rad) scale(.75)`); const u=unitAt(x,y); if(u!==B22.over){ B22.over=u; tell22(); } point22(e,x,y,u); }
+    return; }
+  if(B22.chosen&&myTurn()){ const u=unitAt(x,y); if(u!==B22.over){ B22.over=u; tell22(); } point22(B22.chosen,x,y,u); }
+});
+const drop22=ev=>{
+  const e=B22.held; if(!e||ev.pointerId!==B22.pid) return false; const was=B22.drag, el=B22.cards.get(e.id); el?.classList.remove('press','drag'); B22.held=null; B22.drag=false; B22.over=null; Juice.unaim();
+  if(ev.type==='pointercancel'){ renderHand(); tell22(); return true; }
+  if(was){ if(use22(e,unitAt(ev.clientX,ev.clientY),ev.clientX,ev.clientY)) return true; }
+  else if(!B22.told&&myTurn()) B22.chosen=B22.chosen?.id===e.id?null:e;
+  renderHand(); tell22(); return true;
+};
+addEventListener('pointercancel',drop22);
+addEventListener('pointerup',ev=>{
+  if(!document.body.classList.contains('mode-game')||drop22(ev)) return;
+  if(ev.button||ev.target.closest('button,.modal,#logPanel,#enSeq,.toolShade')) return;
+  const u=unitAt(ev.clientX,ev.clientY), c=B22.chosen; Juice.unaim(); B22.over=null;
+  if(c&&use22(c,u,ev.clientX,ev.clientY)) return;
+  B22.chosen=null; B22.peek=u&&u!==B22.peek?u:null; renderHand(); tell22();
+});
+$('hand').addEventListener('click',ev=>{ if(ev.detail) return; const e=entry(ev.target.closest('.pcard')); if(e&&myTurn()){ B22.chosen=B22.chosen?.id===e.id?null:e; renderHand(); tell22(); } });   // 鍵盤選牌
+document.addEventListener('contextmenu',e=>{ if(document.body.classList.contains('mode-game')&&e.target.closest('#game,#world')) e.preventDefault(); });
+// 鍵盤：數字選牌，Enter 打出去（或跳過這格），Esc 放回去
+function key22(e){
+  if(!myTurn()||e.repeat) return;
+  if(/^[1-9]$/.test(e.key)){ const c=B22.list[+e.key-1]; if(c){ B22.chosen=B22.chosen?.id===c.id?null:c; renderHand(); tell22(); } }
+  if(e.key==='Escape'&&B22.chosen){ B22.chosen=null; Juice.unaim(); renderHand(); tell22(); }
+  if(e.key==='Enter'&&!e.target.closest?.('button:not(.pcard)')){ const c=B22.chosen; e.preventDefault(); if(!c) return skipSlot(); if(!c.sp&&whyNot(c.c,c.kind,c.key)) return deny22(c); use22(c,aimOf(c)==='foe'?T():c.c,0,0); }
+}
+addEventListener('resize',()=>{ if(document.body.classList.contains('mode-game')&&allies.length&&state.phase!=='select') render(); });
+
+function cardDesc(c,kind,key){ const sk=SKILLS[key]; return `<h3>${c.name}・${sk.name}</h3><p>${sk.desc(c)}</p>`; }
 // ---------- 能量技能序列（戰場上方）：點一下部署／撤下，拖曳調整順序 ----------
 function renderEnSeq(){
   const box=$('enSeq'), {on,off}=enLists(), all=[...on,...off]; box.hidden=!all.length; if(!all.length) return;
@@ -14025,13 +14628,13 @@ function renderEnSeq(){
   const card=(q,i)=>{ const h=plan&&i<on.length?pr.hits[q.key]||0:0, out=i>=on.length;
     return `<button class="enCard ${out?'out':plan&&!h?'idle':''} ${state.enNow===q.key?'now':''}" style="--c:${CHARS[q.c.id].color}" aria-pressed="${!out}" aria-label="${SKILLS[q.key].name}：${out?'未部署':`第 ${i+1} 個`}">
       <span class="no">${out?'＋':i+1}</span><span class="en">⚡${SKILLS[q.key].energy}</span>${SKILLS[q.key].enOnce?'<span class="once" title="一卡：每回合只放一次">一卡</span>':''}<span class="face">${artFace(q.c.id)}</span><b>${SKILLS[q.key].name}</b>${h?`<em>×${h}</em>`:''}</button>`; };
-  box.innerHTML=`<div class="enHead"><b>能量技能 ${on.length}/${enMin()*2}<small>最少 ${enMin()}</small></b><span>${plan?(n?`預計施放 ${n} 次・剩 ${pr.en} 點`:`能量 ${pr.en}・先排能量卡`):`能量 ${state.en||0}`}</span></div>
+  box.innerHTML=`<div class="enHead"><b>能量技能 ${on.length}/${enMin()*2}<small>最少 ${enMin()}</small></b><span>${plan?(n?`預計施放 ${n} 次・剩 ${pr.en} 點`:`能量 ${pr.en}・打出能量卡就會施放`):`能量 ${state.en||0}`}</span></div>
     <div class="enRow">${on.map(card).join('<i>›</i>')}<i class="loop" title="還有能量就從最左邊再來一輪">↺</i>${off.length?`<span class="enBench">${off.map((q,i)=>card(q,i+on.length)).join('')}</span>`:''}</div>`;
   const cards=[...box.querySelectorAll('.enCard')], bench=box.querySelector('.enBench');
   cards.forEach((b,i)=>{
-    const q=all[i], hide=()=>$('tip').classList.remove('show');
+    const q=all[i], hide=()=>tell22();
     let x0=null,moved=false;
-    b.onpointerenter=e=>{ if(e.pointerType==='mouse'&&x0===null){ $('tip').innerHTML=cardDesc(q.c,'skill',q.key); $('tip').classList.add('show'); } };
+    b.onpointerenter=e=>{ if(e.pointerType==='mouse'&&x0===null){ $('note22')._h=''; $('note22').innerHTML=plate('dark',cardDesc(q.c,'skill',q.key)); } };
     b.onpointerleave=hide;
     b.onpointerdown=e=>{ if(state.phase!=='plan'||e.button) return; x0=e.clientX; moved=false; b.setPointerCapture(e.pointerId); };
     b.onpointermove=e=>{ if(x0===null) return; const dx=e.clientX-x0; if(Math.abs(dx)>6){ moved=true; hide(); b.classList.add('drag'); } if(moved) b.style.transform=`translateX(${dx}px)`; };
@@ -14044,738 +14647,34 @@ function renderEnSeq(){
     b.onclick=()=>{ if(moved){ moved=false; return; } hide(); enPlace(q.key,i<on.length?-1:on.length); };
   });
 }
-// 手機直拿：目標列跟著下方指令區的高度往上排（css/modes.css 的 --cmdH）
-if(window.ResizeObserver){ const cmd=document.querySelector('#game .cmd'); if(cmd) new ResizeObserver(()=>document.documentElement.style.setProperty('--cmdH',cmd.offsetHeight+'px')).observe(cmd); }
 
 ;
 'use strict';
-// 看板與出擊隊伍各自保存，選擇關卡沿用戰鬥的設定。
-let featuredId;
-// 有大廳高清立繪的角色（GPT 重畫，tools/art/gpt-batch2.md）
-const LOBBY_HD=new Set(['balloon','arthur','marugu','baimo','bard','belle','berlina','beryl','crow','disco','dobalina','duming','fangh','fanny','flower','fur','gauss','haina','hollow','horace','jasmine','karl','limobai','lindsay','lody','lolita','mandy','marin','mary','melanie','mibai','michiko','mick','mitalan','mors','morse','moss','napo','pearl','samik','sarah','semira','sos','stone','tephe','ussi','wenfu']);
-LOBBY_HD.add('coconette');
-LOBBY_HD.add('yushuxin');
-LOBBY_HD.add('clara');
-LOBBY_HD.add('cain');
-LOBBY_HD.add('agnes');
-LOBBY_HD.add('jupiter');
+// ====================== 大廳（3022）：站在海面上，天上兩顆相撞的星球，被撞飛的碎塊是入口 ======================
+// 畫面在 title22.js；要改碎塊的字、位置、大小就改 ROCKS22（單位：畫面高，相對黑太陽中心）
+let featuredId; try{ featuredId=localStorage.getItem('w3022.featured'); }catch(e){}
+const ROCKS22=[
+  {el:$('lbGo'),   word:'出擊',seed:21,tilt:-4,at:[.655,-.095],size:[.36,.25]},
+  {el:$('lbHeroes'),word:'角色',seed:33,tilt:3,at:[.53,.135],size:[.225,.165]},
+  {el:$('lbQuest'),word:'任務',seed:46,tilt:-3,at:[.745,.15],size:[.225,.165]},
+];
 function showLobby(){
-  showScreen('lobby');
-  leaveMode();
-  missionOpen(false);
-  stageSetActors([]);
-  swapping=false;
-  try{
-    localStorage.setItem('apwar.team',JSON.stringify(picked));
-    featuredId=localStorage.getItem('apwar.featured')||featuredId;
-    setHomeView(localStorage.getItem('apwar.homeView')==='full');
-  }catch(e){}
-  if(!CHAR_ORDER.includes(featuredId))featuredId=picked[0]||CHAR_ORDER[0];
-  $('homeDust').textContent=grow.dust.toLocaleString();
-  renderFeatured();
-  renderMission();
+  leaveMode(); showScreen('lobby'); stageSetActors([]);
+  try{ localStorage.setItem('w3022.team',JSON.stringify(picked)); }catch(e){}
+  if(!CHAR_ORDER.includes(featuredId)) featuredId=picked[0]||CHAR_ORDER[0];
+  const src=hasArt(featuredId)?artUrl(featuredId):'';
+  $('lbHero').innerHTML=`<img src="${src}" alt="${CHARS[featuredId].name}" draggable="false"><img class="mir" src="${src}" alt="" draggable="false"><i></i>`;
+  Title22.lobby($('lobby22'),ROCKS22);
 }
-function renderFeatured(){
-  const d=CHARS[featuredId];
-  closeNote();
-  // 近景：有大廳高清立繪（assets/lobby/<id>.webp，馬爾古是 assets/lobby-marugu.webp）就用，沒有或載入失敗就退回戰鬥立繪
-  const id=featuredId, hd=id==='marugu'&&!skinOf(id)?'assets/lobby-marugu.webp':`assets/lobby/${artKey(id)}.webp`;
-  const close=!$('lobby').classList.contains('fullView')&&LOBBY_HD.has(id);
-  $('featured').classList.toggle('closeArt',close);
-  $('featured').innerHTML=close?`<img class="art" alt="${d.name}" src="${hd}" draggable="false">`:artImg(id);
-  if(close) $('featured').querySelector('img').onerror=()=>{ LOBBY_HD.delete(id); if(featuredId===id) renderFeatured(); };
-  CHARFX[id]?.lobby?.($('featured'),close);
-  $('heroInfo').innerHTML=`<small>Lv.${lvOf(featuredId)}　${d.elem==='—'?'無':d.elem}屬性</small><strong>${d.name}</strong>`;
-}
-function rotateFeatured(dir){
-  featuredId=CHAR_ORDER[(CHAR_ORDER.indexOf(featuredId)+dir+CHAR_ORDER.length)%CHAR_ORDER.length];
-  try{localStorage.setItem('apwar.featured',featuredId);}catch(e){}
-  renderFeatured();
-}
-function openRoster(tab,id){
-  viewing=id||picked[0]||featuredId;
-  $('findHero').value='';
-  elemTab='全部';
-  switchTab(tab);
-  showSelect();
-  $('roster').querySelector('.view')?.scrollIntoView({block:'nearest'});
-}
-function renderMission(){
-  const stage=STAGES[stageKey],endless=isEndless(),ready=picked.length>0;
-  $('homeStages').innerHTML=Object.keys(STAGES).filter(k=>!STAGES[k].hidden).map(k=>
-    `<button data-stage="${k}" aria-pressed="${k===stageKey}">${{normal:'一般',hard:'高難',endless:'怪異調查'}[k]||STAGES[k].name}</button>`).join('');
-  $('homeStage').textContent=stageKey==='normal'?'一般關卡':stage.name;
-  $('missionSummary').textContent=$('homeStage').textContent+(endless?'':'　/　難度 '+tierOf(stageKey));
-  $('homeCount').textContent=picked.length+' / '+TEAM_SIZE;
-  $('homeTier').hidden=endless;
-  if(!endless){
-    $('homeTier').disabled=tierOpen(stageKey)<2;
-    $('homeTier').textContent='難度 '+tierOf(stageKey)+(tierOpen(stageKey)>1?'  ↻':'');
-  }
-  $('homeCases').hidden=!endless;
-  if(endless) $('homeCases').innerHTML=ED_CASES.map((C,i)=>{ const b=edBest(i);
-    return `<button data-case="${i}" aria-pressed="${i===edCase}"><small>${C.no}</small><b>${C.name}</b>${b?edBadge(b,i):'<em>未調查</em>'}</button>`; }).join('')+`<p class="edintro">${edCur().intro}</p>`;
-  $('homeProgress').innerHTML=endless?'最高紀錄　'+endlessBest().toLocaleString()+' 分　'+(endlessBest()?edBadge(endlessBest()):''):
-    `共 ${stage.waves.length} 波敵人　·　已解鎖難度 ${tierOpen(stageKey)} / ${GROWTH.maxTier}`;
-  $('homeParty').innerHTML=Array.from({length:TEAM_SIZE},(_,i)=>{
-    const id=picked[i];
-    return `<button data-slot="${i}" aria-label="${id?CHARS[id].name:'編入第 '+(i+1)+' 位隊員'}">${id?artFace(id)+'<span>Lv.'+lvOf(id)+'</span>':'＋'}</button>`;
-  }).join('');
-  $('homeGo').textContent=ready?'開始出擊':'前往編隊';
-}
-$('homeStages').onclick=e=>{
-  const k=e.target.dataset.stage;
-  if(k){setStage(k);renderMission();}
-};
-$('homeCases').onclick=e=>{ const b=e.target.closest('[data-case]'); if(b){ edSetCase(+b.dataset.case); renderMission(); } };
-$('homeTier').onclick=()=>{tierStep();renderMission();};
-$('homeParty').onclick=e=>{
-  const b=e.target.closest('button');
-  if(b)openRoster('skill',picked[Number(b.dataset.slot)]);
-};
-$('prevHero').onclick=()=>rotateFeatured(-1);
-$('nextHero').onclick=()=>rotateFeatured(1);
-$('heroInfo').onclick=()=>openRoster('skill',featuredId);
-$('homeTeam').onclick=()=>openRoster('skill');
-$('homeGrow').onclick=()=>openRoster('grow',featuredId);
-$('homeGo').onclick=()=>picked.length?startBattle():openRoster('skill');
-$('homeBack').onclick=()=>showTitle();
-$('homeRules').onclick=()=>$('rules').classList.add('show');
-$('ovHome').onclick=()=>{ $('overlay').classList.remove('show');showLobby(); };
-function missionOpen(open){
-  $('mission').hidden=!open;
-  $('lobby').classList.toggle('planning',open);
-  $('sortie').setAttribute('aria-expanded',String(open));
-  closeNote();
-}
-function setHomeView(full){
-  $('lobby').classList.toggle('fullView',full);
-  $('homeView').setAttribute('aria-pressed',String(full));
-  $('homeView').textContent=full?'近景':'全身';
-}
-$('homeView').onclick=()=>{
-  const full=!$('lobby').classList.contains('fullView');
-  setHomeView(full);
-  renderFeatured();
-  try{localStorage.setItem('apwar.homeView',full?'full':'close');}catch(e){}
-};
-$('sortie').onclick=()=>missionOpen(true);
-$('closeMission').onclick=()=>missionOpen(false);
-function closeNote(){
-  $('homeNote').hidden=true;
-  $('featured').setAttribute('aria-expanded','false');
-}
-$('featured').onclick=()=>{
-  if(!$('homeNote').hidden)return closeNote();
-  const d=CHARS[featuredId],passive=d.passives[0];
-  $('homeNote').innerHTML=`<b>${d.name}　·　${passive?.[0]||'定位'}</b><p>${passive?.[1]||d.tags}</p>`;
-  $('homeNote').hidden=false;
-  $('featured').setAttribute('aria-expanded','true');
-};
-$('homeNote').onclick=closeNote;
-function listFeatured(){
-  const q=$('homeQuery').value.trim().toLowerCase();
-  $('pickerList').innerHTML=CHAR_ORDER.filter(k=>CHARS[k].name.toLowerCase().includes(q))
-    .map(k=>`<button data-id="${k}" aria-pressed="${k===featuredId}" style="--tone:${CHARS[k].color}">${artFace(k)}<span>${CHARS[k].name}</span></button>`).join('')||'<p>找不到角色</p>';
-}
-$('homeChange').onclick=()=>{
-  $('homeQuery').value='';
-  listFeatured();
-  $('heroPicker').showModal();
-  $('pickerList').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
-};
-$('homeQuery').oninput=listFeatured;
-$('closePicker').onclick=()=>$('heroPicker').close();
-$('pickerList').onclick=e=>{
-  const b=e.target.closest('button');
-  if(!b)return;
-  featuredId=b.dataset.id;
-  rotateFeatured(0);
-  $('heroPicker').close();
-};
-document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape'||!document.body.classList.contains('mode-lobby')||$('heroPicker').open||$('rules').classList.contains('show'))return;
-  if(!$('homeNote').hidden)closeNote();
-  else missionOpen(false);
-});
-
-;
-'use strict';
-// ====================== 畫面切換：標題／編隊／戰鬥／結算 ======================
-let picked=[];
-try{ const s=JSON.parse(localStorage.getItem('apwar.team')||'[]'); if(Array.isArray(s)) picked=s.filter(id=>CHARS[id]).slice(0,TEAM_SIZE); }catch(e){}
-let swapping=false, detailTab='skill';
-let viewing=picked[0]||CHAR_ORDER[0], elemTab='全部';
-try{ JSON.parse(localStorage.getItem('apwar.crystal')||'[]').forEach(id=>CRYSTALS[id]&&crystalOn.add(id)); }catch(e){}
-try{ JSON.parse(localStorage.getItem('apwar.crystalAlt')||'[]').forEach(id=>CRYSTALS[id]&&CRYSTALS[id].alt&&crystalAlt.add(id)); }catch(e){}
-
-function showScreen(name){
-  document.body.className=document.body.className.replace(/\bmode-\w+/g,'').trim()+' mode-'+name;
-  stageCam(name==='game'?'battle':name);
-  if(name!=='game') $('huds').innerHTML='';
-}
-
-// ---------- 標題 ----------
-function showTitle(){
-  showScreen('title');
-  stageSetActors([]);
-}
-$('tStart').onclick=()=>showLobby();
-$('tRules').onclick=()=>$('rules').classList.add('show');
-
-// ---------- 編隊 ----------
-const ELEMS=['全部','火','水','木','土','光','暗'];
-function detailHtml(id){
-  const d=CHARS[id];
-  const sk=(k,label)=>`<div class="blk"><span class="k">${label}</span><b>${SKILLS[k].name}</b><p>${SKILLS[k].desc(null)}</p></div>`;
-  const stat=(n,v)=>`<div><small>${n}</small><b>${v}</b></div>`, g=growStats(id), m=g.mods;
-  return `<div style="--c:${d.color};--e:${elemCol(d.elem)}">
-    <div class="dh"><span class="el">${d.elem}</span><h3>${d.name}</h3><span class="stars">${'★'.repeat(d.star)}</span></div>
-    <div class="sub">${d.ver}・${d.gender}・${d.tags}</div>
-    <div class="stats">${stat('生命',g.hp.toLocaleString())}${stat('攻擊',g.atk)}${stat('防禦',g.def)}${stat('爆率',pct(d.cr+(m.critRate||0)))}${stat('爆傷',pct(d.cd+(m.critDmg||0)))}</div>
-    <section class="growthPanel">${growHtml(id)}</section><section class="skillPanel">
-    ${d.passives.map((p,i)=>`<div class="blk"><span class="k">${d.passives.length>1?'天賦'+(i+1):'被動'}</span><b>${p[0]}</b><p>${p[1]}</p></div>`).join('')}
-    ${d.skills.map((k,i)=>sk(k,'技能 '+(i+1))).join('')}${sk(d.ult,'大招')}
-    ${skinsOf(id).length?`<div class="blk skin"><span class="k">造型</span><b>${skinOf(id)?SKINS[skinOf(id)].name:'原始造型'}</b>
-      <div class="gb skins"><button class="btn sm ${skinOf(id)?'':'on'}" data-skin="">原始造型</button>${skinsOf(id).map(k=>`<button class="btn sm ${skinOf(id)===k?'on':''}" data-skin="${k}">${SKINS[k].rarity?`<small>${SKINS[k].rarity}</small>`:''}${SKINS[k].name}</button>`).join('')}</div>
-      ${skinOf(id)?`<p>${SKINS[skinOf(id)].desc}</p>`:''}</div>`:''}
-    ${CRYSTALS[id]?`<div class="blk crys ${crystalOn.has(id)?'on':''}"><span class="k">${crysInfo(id).ver} 晶化之心</span><b>${crysInfo(id).name}</b>
-      ${CRYSTALS[id].alt?`<div class="gb">${['未晶化','第一套','第二套'].map((t,n)=>`<button class="btn sm crysPick ${crysSet(id)===n?'on':''}" data-n="${n}">${t}</button>`).join('')}</div>`:`<button class="btn sm crysBtn" data-id="${id}">${crystalOn.has(id)?'已晶化・點擊關閉':'未晶化・點擊開啟'}</button>`}<p>${crysInfo(id).lines.join('<br>')}</p></div>`:''}
-    ${SHAPES[id]?`<div class="blk shape ${shapeLv(id)?'on':''}"><span class="k">${shapeSet(id).isFlux?'流變':'塑造'}</span><b>${shapeSet(id).name}</b>       <div class="gb shapes">${[0,1,2,3,4,5].map(n=>`<button class="btn sm shapeBtn ${shapeLv(id)===n?'on':''}" data-id="${id}" data-lv="${n}">${n===0?'未塑造':(shapeSet(id).isFlux?'流變':'塑造')+['一','二','三','四','五'][n-1]}</button>`).join('')}</div>       <p>${shapeLv(id)?shapeSet(id).levels.slice(0,shapeLv(id)).join('<br>'):'選擇塑造等級（可累進）。'}${SHAPES[id].flux?`<br><small>${shapeSet(id).isFlux?'已晶化，塑造變成流變；關閉晶化就變回塑造。':'開啟晶化後，同一級塑造會變成流變。'}</small>`:''}</p></div>`:''}
-  </section></div>`;
-}
-// 養成區塊：等級與武器
-const wpRow=(k,v,n)=>`<li class="${v?'':'off'}"><span>${k}</span><b>+${wpPct(v)}</b>${n>v?`<i>→ +${wpPct(n)}</i>`:''}</li>`;
-// 某把武器給某角色用時的屬性列；lv＝0 時用 1 級的數值預覽
-function wpRows(w,id,withNext){ const W=WEAPONS[w], own=w===id, lv=wpLv(w), up=withNext?Math.min(GROWTH.maxWp,lv+1):0, a=wpMods(w,lv,own), b=wpMods(w,up,own), g=GROWTH.wpMain[W.m];
-  return wpRow(WP_MAIN[W.m],g*lv,g*up)+wpRow(WP_FX[W.s][0],a[W.s]||0,b[W.s]||0)+(own?wpRow(WP_FX[W.r][0]+'（共鳴）',a[W.r]||0,b[W.r]||0):''); }
-const wpFxHtml=(w,id)=>{ const W=WEAPONS[w], lv=wpLv(w); return `<p class="wfx"><em>${W.fx}</em>${W.t(wpPower(w,lv||1,w===id))}</p>`; };
-function growHtml(id){
-  const lv=lvOf(id), w=weaponOf(id), W=WEAPONS[w], wl=wpLv(w), own=w===id, p10=lvPlan(id,10), pm=lvPlan(id,99), wm=wpPlan(w,99), c1=GROWTH.lvCost(lv), wc=GROWTH.wpCost(wl);
-  const btn=(act,txt,cost,dis)=>`<button class="btn sm" data-g="${act}" ${dis?'disabled':''}>${txt}${cost?`<small>${cost.toLocaleString()}</small>`:''}</button>`;
-  return `<div class="blk grow"><span class="k">等級</span><b>Lv.${lv}<small>／${GROWTH.maxLv}</small></b><div class="bar"><i style="width:${lv/GROWTH.maxLv*100}%"></i></div>
-      <div class="gb">${lv>=GROWTH.maxLv?'<span class="full">已滿級</span>':btn('lv1','+1 級',c1,grow.dust<c1)+btn('lv10',`+${p10.k>1?p10.k:10} 級`,p10.cost,p10.k<2)+btn('lvm','升到最高',pm.cost,!pm.k)}</div></div>
-    <div class="blk grow wp ${wl?'on':''}"><span class="k">武器</span><b>${W.n}<small> ${wl?`Lv.${wl}／${GROWTH.maxWp}`:'未取得'}</small></b>${own?'<span class="res">共鳴</span>':`<span class="res no">${CHARS[w].name}的武器</span>`}
-      <ul>${wpRows(w,id,true)}</ul>${wpFxHtml(w,id)}
-      <div class="gb">${wl>=GROWTH.maxWp?'<span class="full">已滿級</span>':btn('wp1',wl?'強化':'取得',wc,grow.dust<wc)+btn('wpm','升到最高',wm.cost,!wm.k)}${btn('swap','更換武器')}</div></div>`;
-}
-// 選武器：每把只有一把，拿走別人的會和他互換
-function showWeapons(id){
-  const cur=weaponOf(id), order=[cur,...(cur===id?[]:[id]),...CHAR_ORDER.filter(w=>w!==cur&&w!==id).sort((a,b)=>wpLv(b)-wpLv(a))];
-  $('wpTitle').textContent=`${CHARS[id].name}・更換武器`;
-  $('wpList').innerHTML=order.map(w=>{ const W=WEAPONS[w], lv=wpLv(w), h=wpHolder(w), team=picked.includes(h)&&h!==id;
-    return `<div class="wpi ${w===cur?'cur':''}" style="--c:${CHARS[w].color};--e:${elemCol(CHARS[w].elem)}"><div class="face">${artFace(w)}</div>
-      <div class="wi"><b>${W.n}</b><small>${lv?`Lv.${lv}`:'未取得'}${w===id?'・共鳴':''}${h!==id?`・${CHARS[h].name}持有${team?'（隊伍中）':''}`:''}</small>
-        <div class="ws">${WP_MAIN[W.m]} +${wpPct(GROWTH.wpMain[W.m]*(lv||1))}・${WP_FX[W.s][0]} +${wpPct(wpMods(w,lv||1)[W.s])}${w===id?`・${WP_FX[W.r][0]} +${wpPct(WP_FX[W.r][1]*(.4+.6*((lv||1)-1)/(GROWTH.maxWp-1)))}`:''}</div>${wpFxHtml(w,id)}</div>
-      ${w===cur?'<span class="full">裝備中</span>':`<button class="btn sm" data-w="${w}">裝備</button>`}</div>`; }).join('');
-  $('wpList').scrollTop=0; $('wpModal').classList.add('show');
-  document.querySelectorAll('#wpList [data-w]').forEach(b=>b.onclick=()=>{ wpEquip(id,b.dataset.w); $('wpModal').classList.remove('show'); renderSelect(); });
-}
-function showDetail(id){
-  const top=$('detail').dataset.id===id?$('detail').scrollTop:0; $('detail').dataset.id=id;
-  $('detail').innerHTML=detailHtml(id); $('detail').scrollTop=top;
-  document.querySelectorAll('#detail [data-g]').forEach(b=>b.onclick=()=>{ const a=b.dataset.g;
-    if(a==='swap') return showWeapons(id); if(a[0]==='w'?wpUp(weaponOf(id),a==='wp1'?1:99):lvUp(id,a==='lv1'?1:a==='lv10'?10:99)) renderSelect(); });
-  const d=CHARS[id]; $('selName').innerHTML=`<small style="color:${elemCol(d.elem)}">${d.elem}・${'★'.repeat(d.star)}</small><b>${d.name}</b>`;
-  stageSetActors([{uid:'s-'+id,key:id,unit:null,face:1,x:0,z:0,scale:2.3}]);
-  document.querySelectorAll('#detail [data-skin]').forEach(b=>b.onclick=()=>{ setSkin(id,b.dataset.skin); renderSelect(); });
-  const b=document.querySelector('#detail .crysBtn');
-  if(b) b.onclick=e=>{ e.stopPropagation(); const k=b.dataset.id; crystalOn.has(k)?crystalOn.delete(k):crystalOn.add(k);
-    try{ localStorage.setItem('apwar.crystal',JSON.stringify([...crystalOn])); }catch(err){} viewing=k; renderSelect(); };
-  document.querySelectorAll('#detail .crysPick').forEach(btn=>btn.onclick=e=>{ e.stopPropagation(); const n=+btn.dataset.n;
-    n?crystalOn.add(id):crystalOn.delete(id); n===2?crystalAlt.add(id):crystalAlt.delete(id);
-    try{ localStorage.setItem('apwar.crystal',JSON.stringify([...crystalOn])); localStorage.setItem('apwar.crystalAlt',JSON.stringify([...crystalAlt])); }catch(err){} viewing=id; renderSelect(); });
-  document.querySelectorAll('#detail .shapeBtn').forEach(btn=>btn.onclick=e=>{ e.stopPropagation(); const k=btn.dataset.id, lv=Number(btn.dataset.lv)||0; shapeOn[k]=lv; if(!lv) delete shapeOn[k];
-    try{ localStorage.setItem('apwar.shape',JSON.stringify(shapeOn)); }catch(err){} viewing=k; renderSelect(); });
-}
-function updateRoster(){
-  const query=$('findHero').value.trim().toLowerCase();
-  let count=0;
-  for(const tile of $('roster').querySelectorAll('.tile')){
-    const d=CHARS[tile.dataset.id];
-    tile.hidden=!(d.name+' '+d.tags).toLowerCase().includes(query);
-    if(!tile.hidden)count++;
-  }
-  $('heroCount').textContent=count?count+' 名':'無符合角色';
-}
-$('findHero').oninput=()=>{ updateRoster(); $('roster').scrollTop=0; };
-function switchTab(tab){
-  detailTab=tab;
-  $('detail').dataset.tab=tab;
-  for(const id of ['skill','grow'])$(id+'Tab').setAttribute('aria-pressed',String(tab===id));
-  $('detail').scrollTop=0;
-}
-$('skillTab').onclick=()=>switchTab('skill');
-$('growTab').onclick=()=>switchTab('grow');
-switchTab(detailTab);
-function togglePick(){
-  const n=picked.indexOf(viewing);
-  if(n>=0)picked.splice(n,1);
-  else if(picked.length<TEAM_SIZE)picked.push(viewing);
-  else swapping=!swapping;
-  renderSelect();
-}
-$('pickHero').onclick=togglePick;
-function renderSelect(){
-  $('dustNo').textContent=grow.dust.toLocaleString();
-  $('elemTabs').innerHTML=ELEMS.map(e=>`<button class="tab ${e===elemTab?'on':''}" data-e="${e}" style="--e:${e==='全部'?'#d9b46a':elemCol(e)}">${e==='—'?'無':e}</button>`).join('');
-  document.querySelectorAll('#elemTabs .tab').forEach(b=>b.onclick=()=>{ elemTab=b.dataset.e; renderSelect(); $('roster').scrollTop=0; });
-  const list=CHAR_ORDER.filter(id=>elemTab==='全部'||CHARS[id].elem===elemTab);
-  $('roster').innerHTML=list.map(id=>{ const d=CHARS[id], n=picked.indexOf(id);
-    return `<button type="button" class="tile ${n>=0?'on':''} ${id===viewing?'view':''}" style="--c:${d.color};--e:${elemCol(d.elem)}" data-id="${id}">
-      <div class="pf">${artFace(id)}</div>${n>=0?`<span class="num">${n+1}</span>`:''}
-      <span class="el">${d.elem==='—'?'無':d.elem}</span>${crystalOn.has(id)?`<span class="cr">晶${crysSet(id)===2?'2':''}</span>`:''}
-      <span class="lv">${lvOf(id)}</span><div class="nm">${d.name}</div></button>`; }).join('');
-  updateRoster();
-  showDetail(viewing);
-  $('pickHero').textContent=swapping?'取消替換':picked.includes(viewing)?'移出隊伍':picked.length===TEAM_SIZE?'替換隊員':'加入隊伍';
-  $('slots').classList.toggle('swapping',swapping);
-  $('goBtn').textContent=swapping?'點選替換位置':!picked.length?'選擇隊員':picked.length<TEAM_SIZE?`${picked.length} 人出擊  ›`:'出擊  ›';
-  $('goBtn').disabled=swapping||!picked.length;
-  $('slots').innerHTML=Array.from({length:TEAM_SIZE},(_,i)=>{ const id=picked[i];
-    return id?`<div class="slot filled" style="--c:${CHARS[id].color}" data-i="${i}" title="點擊移出">${artFace(id)}<span>${i+1}・${CHARS[id].name}<small>Lv.${lvOf(id)}${wpOf(id)?`・武 ${wpOf(id)}`:''}</small></span></div>`
-      :`<div class="slot"><span>${i+1}</span></div>`; }).join('');
-  $('stageBtn').innerHTML=`關卡：${STAGES[stageKey].name}${isEndless()?`<small>最高 ${endlessBest().toLocaleString()} 分 ${edRank(endlessBest())}</small>`:''}`; $('stageBtn').className=`btn stage ${stageKey}`;
-  const tn=$('tierBtn'); tn.hidden=isEndless()||!!STAGES[stageKey].hidden; tn.innerHTML=`難度 ${tierOf(stageKey)}<small>已解鎖 ${tierOpen(stageKey)}／${GROWTH.maxTier}</small>`; tn.disabled=tierOpen(stageKey)<2;
-
-  document.querySelectorAll('#roster .tile').forEach(el=>{
-    el.onclick=()=>{ const id=el.dataset.id;
-      if(viewing!==id){ swapping=false; viewing=id; renderSelect(); return; }       // 第一次點：看介紹；再點一次：加入或移出隊伍
-      togglePick(); };
-    el.ondblclick=e=>e.preventDefault();
-  });
-  document.querySelectorAll('#slots .slot.filled').forEach(el=>el.onclick=()=>{ if(swapping)picked[+el.dataset.i]=viewing; else picked.splice(+el.dataset.i,1); swapping=false; renderSelect(); });
-}
-function showSelect(){ showScreen('select'); stageBg('ruins'); renderSelect(); }
-$('selBack').onclick=()=>stageKey==='camp'?showCamp(false):showLobby();
-$('stageBtn').onclick=()=>{ if(isEndless()&&edCase<ED_CASES.length-1){ edSetCase(edCase+1); renderSelect(); return; } const ks=Object.keys(STAGES).filter(k=>!STAGES[k].hidden), n=ks[(ks.indexOf(stageKey)+1)%ks.length]; if(n==='endless') edSetCase(0); setStage(n); renderSelect(); };
-$('tierBtn').onclick=()=>{ tierStep(); renderSelect(); };
-$('goBtn').onclick=()=>startBattle();
-
-// ---------- 戰鬥 ----------
-function startBattle(){
-  if(!picked.length) return;
-  try{ localStorage.setItem('apwar.team',JSON.stringify(picked)); }catch(e){}
-  showScreen('game');
-  T3.actors.forEach((a,uid)=>stageDrop(uid));
-  $('log').innerHTML='';
-  allies=picked.map(makeAlly);
-  battleStart();
-  $('overlay').classList.remove('show');
-  state.turn=1; state.wave=0; state.phase='wave';
-  spawnWave(0); if(STAGES[stageKey].onStart) STAGES[stageKey].onStart();
-  stageBg(STAGES[stageKey].bg||{normal:'ruins',hard:'abyss',endless:'eclipse'}[stageKey]);
-  log(`隊伍：${allies.map(a=>a.name).join('、')}`);
-  log(isEndless()?`—— 怪異調查・${edCur().no} ${edCur().title} ——`:'—— 第 1 波 ——','turn');
-  say(isEndless()?'「這隻打不死！每點傷害就是一分，分數越高牠越兇，看你能撐到哪。」':`「好，觀眾帶了 ${allies.map(a=>a.name).join('、')} 上場。來看看這隊怎麼分五點。」`);
-  startPlayerTurn(false);
-}
-$('endTurn').onclick=runPlan;
-$('undoPlan').onclick=()=>removePlan(state.plan.length-1);
-$('clearPlan').onclick=()=>{ if(state.phase==='plan'){ state.plan=[]; render(); } };
-// 怪異調查：自己收手結算（按兩下確認）
-let settleT=0;
-const settleReset=()=>{ clearTimeout(settleT); settleT=0; $('settleBtn').textContent='結算'; };
-$('settleBtn').onclick=()=>{ if(state.phase!=='plan'||!isEndless()) return;
-  if(!settleT){ $('settleBtn').textContent='再按一次結算'; settleT=setTimeout(settleReset,2500); return; }
-  settleReset(); state.plan=[]; gameOver(false); };
-$('speedBtn').onclick=()=>{ state.speed=state.speed===1?.5:state.speed===.5?.25:1; $('speedBtn').textContent=`速度 ×${1/state.speed}`; };
-$('logBtn').onclick=()=>$('logPanel').classList.toggle('open');
-$('rulesBtn').onclick=()=>$('rules').classList.add('show');
-document.addEventListener('keydown',e=>{
-  if(!document.body.classList.contains('mode-game')){ if(e.key==='Escape') ['rules','wpModal'].forEach(k=>$(k).classList.remove('show')); return; }
-  if(document.querySelector('.modal.show')){ if(e.key==='Escape') $('rules').classList.remove('show'); return; }
-  if(e.key==='Escape') $('logPanel').classList.remove('open');
-  if(!e.repeat&&state.phase==='plan'&&/^[1-9]$/.test(e.key))document.querySelectorAll('#hand .card')[Number(e.key)-1]?.click();
-  if(e.key==='Enter'&&e.target.tagName!=='BUTTON') runPlan(); if(e.key==='Backspace'&&state.phase==='plan'&&state.plan.length){ state.plan.pop(); render(); } if(e.key==='Escape') $('rules').classList.remove('show'); });
-
-// ---------- 結算 ----------
-const _gameOver=gameOver;
-gameOver=function(win){
-  _gameOver(win);
-  if(win) allies.filter(a=>a.alive).forEach((a,i)=>setTimeout(()=>stagePlay(a,'victory'),i*120));
-  const max=Math.max(1,...allies.map(a=>a.stats.dealt));
-  const team=allies.map(a=>a.name).join('、');
-  $('ovTitle').innerHTML=`<small>${STAGES[stageKey].name}${STAGES[stageKey].hidden?'':`・難度 ${state.reward?state.reward.tier:1}`}</small>${win?'勝利':'全滅'}`;
-  $('overlay').querySelector('.box').className='box result '+(win?'win':'lose');
-  if(isEndless()){ $('ovTitle').innerHTML=`<small>${STAGES[stageKey].name}</small>挑戰結束`; $('overlay').querySelector('.box').className='box result win'; }
-  $('ovText').innerHTML=`${isEndless()?endlessResultHtml():`<p class="cast">${win?`「${team}，${state.turn} 回合打穿 ${WAVES.length} 波，這行動點分配我給過！」`:`「撐到第 ${state.wave+1} 波、第 ${state.turn} 回合。配隊跟行動點都再想想。」`}</p>`}${growRewardHtml()}
-    <div class="rows">${allies.map(a=>{ const s=a.stats, d=CHARS[a.id];
-      return `<div class="row" style="--c:${d.color}"><div class="face">${artFace(a.id)}</div><div class="who"><b>${a.name}</b>
-        <div class="dbar"><i style="width:${s.dealt/max*100}%"></i></div></div>
-        <div class="nums"><span><small>傷害</small>${Math.round(s.dealt).toLocaleString()}</span><span><small>承傷</small>${Math.round(s.taken).toLocaleString()}</span>
-        <span><small>治療</small>${Math.round(s.healed).toLocaleString()}</span><span><small>護盾</small>${Math.round(s.shielded).toLocaleString()}</span></div></div>`; }).join('')}
-      ${glowOn()?`<div class="row glow"><div class="who"><b>餘暉（全隊共用）</b></div><div class="nums"><span><small>傷害</small>${Math.round(state.glowDealt||0).toLocaleString()}</span></div></div>`:''}</div>`;
-};
-$('ovRetry').onclick=()=>{ $('overlay').classList.remove('show'); startBattle(); };
-$('ovBack').onclick=()=>{ $('overlay').classList.remove('show'); showSelect(); };
-
-// threeInit() 與 showTitle() 在 index.html 最後呼叫（要等 modes.js、audio.js 載入）
-
-;
-'use strict';
-// ====================== 征途地圖／星軌迷宮／任務 的畫面 ======================
-const foeName=k=>ENEMY_DEFS[k].name, foeArt=k=>{ const d=ENEMY_DEFS[k], a=d.art||(d.fallback&&!hasArt(k)?d.fallback:k); return artFace(a); };
-const foeRow=waves=>[...new Set(waves.flat())].map(k=>`<span class="foe ${ENEMY_DEFS[k].boss?'boss':''}" title="${foeName(k)}">${foeArt(k)}<small>${foeName(k)}</small></span>`).join('');
-const teamRow=(ids,hp)=>ids.map(id=>`<span class="mate">${artFace(id)}<small>${hp?Math.round(hp[id]*100)+'%':'Lv.'+lvOf(id)}</small>${hp?`<i style="width:${hp[id]*100}%"></i>`:''}</span>`).join('');
-function toast(t){ const d=document.createElement('div'); d.className='toast'; d.textContent=t; document.body.appendChild(d); setTimeout(()=>d.remove(),2200); }
-
-// ---------- 征途 ----------
-let campView=0, campNode=0;
-function showCamp(jump=true){
-  if(jump){ let best=[0,0]; CAMP.forEach((ch,c)=>ch.nodes.forEach((_,i)=>{ if(campOpen(c,i)) best=[c,i]; })); [campView,campNode]=best; }
-  showScreen('camp'); stageSetActors([]); renderCamp();
-}
-function renderCamp(){
-  const ch=CAMP[campView], N=ch.nodes[campNode], open=campOpen(campView,campNode), s=starOf(campView,campNode), lv=campLv(campView,campNode);
-  $('camp').style.setProperty('--x',[4,36,66,97][campView]+'%');
-  $('campStar').textContent=`${campTotal()} / 72`;
-  $('campTabs').innerHTML=CAMP.map((x,c)=>`<button data-c="${c}" aria-pressed="${c===campView}" ${campOpen(c,0)?'':'disabled'}><small>第 ${c+1} 章</small>${x.n}<i>${x.nodes.reduce((t,_,i)=>t+starOf(c,i),0)}/18</i></button>`).join('');
-  $('campPath').innerHTML=`<svg viewBox="0 0 600 300" preserveAspectRatio="none"><path d="M50 210 L150 110 L250 190 L350 90 L450 180 L550 80"/></svg>`+ch.nodes.map((n,i)=>{ const st=starOf(campView,i), ok=campOpen(campView,i);
-    return `<button class="node ${i===5?'bossNode':''} ${st?'done':''}" data-i="${i}" aria-label="${campId(campView,i)} ${n[0]}" aria-pressed="${i===campNode}" ${ok?'':'disabled'} style="left:${(50+i*100)/6}%;top:${[70,36.7,63.3,30,60,26.7][i]}%"><b>${campId(campView,i)}</b><span>${'★'.repeat(st)}${'☆'.repeat(3-st)}</span></button>`; }).join('');
-  const low=picked.length&&picked.reduce((t,id)=>t+lvOf(id),0)/picked.length<lv-6;
-  $('campInfo').innerHTML=`<small>${campId(campView,campNode)}${campNode===5?'・首領':''}</small><h3>${N[0]}</h3>
-    <p class="rec ${low?'low':''}">建議等級 ${lv}　共 ${N[1].length} 波</p>
-    ${ch.rule?`<p class="rule"><b>${ch.rule.n}</b>${ch.rule.t}</p>`:''}
-    <div class="foes">${foeRow(N[1])}</div>
-    <ul class="goals">${['通關','無人倒下',`${campTurns(campView,campNode)} 回合內通關`].map((t,k)=>`<li class="${s>k?'on':''}">★ ${t}</li>`).join('')}</ul>
-    <p class="pay">星塵 <b>${campPay(campView,campNode).toLocaleString()}</b>${s?'':`　首通 <b>+${(campPay(campView,campNode)*2).toLocaleString()}</b>`}</p>
-    <button class="teamBtn" id="campTeam">${teamRow(picked)}<em>${picked.length?'調整隊伍':'前往編隊'}</em></button>
-    <button class="goBig" id="campGo" ${open&&picked.length?'':'disabled'}>挑戰</button>`;
-  $('campTeam').onclick=()=>{ campSelect(campView,campNode); openRoster('skill'); };
-  $('campGo').onclick=()=>{ campSelect(campView,campNode); startBattle(); };
-}
-$('campTabs').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; campView=+b.dataset.c; campNode=0; CAMP[campView].nodes.forEach((_,i)=>{ if(campOpen(campView,i)) campNode=i; }); renderCamp(); };
-$('campPath').onclick=e=>{ const b=e.target.closest('button'); if(b){ campNode=+b.dataset.i; renderCamp(); } };
-$('campBack').onclick=$('mazeBack').onclick=()=>showLobby();
-
-// ---------- 星軌迷宮 ----------
-function showMaze(){ showScreen('maze'); stageSetActors([]); renderMaze(); }
-const blessCard=(k,i)=>{
-  if(k.startsWith('ev:')){ const e=MZ_EVENT[k.slice(3)]; return `<button class="bless r${e.r} ev" data-k="${k}" style="--d:${i*.08}s"><i>❖</i><b>${e.n}</b><p>${e.t}</p><small>命運</small></button>`; }
-  const b=BLESS[k], n=maze.bless[k]||0; return `<button class="bless r${b.r}${b.x?' mech':''}" data-k="${k}" style="--d:${i*.08}s"><i>${b.x?'✧':'✦'}</i><b>${b.n}${n?`<em>Lv.${n+1}</em>`:''}</b><p>${b.t}</p><small>${b.x?'機制・':''}${['','星輝','月華','日耀'][b.r]}</small></button>`; };
-let mazePick='star';
-const mzBestOf=m=>m==='star'?mazeBest:(mazeBests[m]||0);
-function renderMaze(){
-  const B=$('mazeBody'), ready=picked.length>0;
-  if(!maze){
-    const C=MAZES[mazePick]; $('mazeBest').textContent=`${C.n}・最高 ${mzBestOf(mazePick)} / ${C.top} 層`;
-    B.innerHTML=`<div class="mazeIntro"><h3>選擇迷宮</h3>
-      <div class="mzList">${MAZE_ORDER.map(m=>{ const c=MAZES[m]; return `<button class="mzPick ${m===mazePick?'on':''}" data-m="${m}"><b>${c.n}</b><span class="mzStar">${'★'.repeat(c.stars)}${'☆'.repeat(5-c.stars)}</span><small>${c.top} 層・最高 ${mzBestOf(m)}</small></button>`; }).join('')}</div>
-      <div class="mzInfo"><b>${C.n}</b><p>${C.desc}${C.ruleT?`<br><em>${C.ruleT}</em>`:''}${mazePick!=='star'?'<br>新迷宮有機制卡牌、詛咒與命運之門；獎勵 ×'+C.pay:''}</p></div>
-      <p>每次勝利選一張卡牌，效果一路疊到最後；生命會帶進下一層，全隊倒下就結束。</p><div class="teamLine">${teamRow(picked)}</div>
-      <button class="goBig" id="mazeGo">${ready?'開始冒險':'前往編隊'}</button></div>`;
-    B.querySelectorAll('.mzPick').forEach(b=>b.onclick=()=>{ mazePick=b.dataset.m; renderMaze(); });
-    $('mazeGo').onclick=()=>{ if(!ready) return openRoster('skill'); mazeNew(mazePick); renderMaze(); };
-    return;
-  }
-  const C=mzCfg(), top=C.top, boss=f=>maze.m==='star'?MZ_BOSS[f]:C.boss[f];
-  $('mazeBest').textContent=`${C.n}・最高 ${mzBestOf(maze.m||'star')} / ${top} 層`;
-  const doors=()=>maze.doors.map((d,i)=>`<button class="door ${d.k}" data-i="${i}" style="--d:${i*.08}s"><b>${MZ_DOOR[d.k][0]}</b><p>${d.k==='rest'&&C.spring?`不戰鬥，全隊回復 ${C.spring*100}% 生命`:MZ_DOOR[d.k][1]}</p>${d.w?`<div class="foes">${foeRow(d.w)}</div><small>${d.w.length} 波</small>`:`<div class="spring">${d.k==='event'?'❖':'✧'}</div>`}</button>`).join('');
-  const curses=Object.entries(maze.curse||{}).map(([k,n])=>`<span class="curse" title="${CURSE[k].t}">☠${CURSE[k].n}${n>1?` ×${n}`:''}</span>`).join('');
-  const ev=maze.offer&&maze.offer[0]&&maze.offer[0].startsWith('ev:');
-  B.innerHTML=`<div class="floors">${Array.from({length:top},(_,i)=>`<i class="${i+1<maze.floor?'done':i+1===maze.floor?'now':''} ${boss(i+1)?'b':''}">${i+1}</i>`).join('')}</div>
-    <h3>${ev?'命運之門・選擇一項':maze.offer?'選擇一張卡牌':`${C.n}・第 ${maze.floor} 層・選擇去路`}</h3>${C.ruleT?`<div class="mzRule">${C.ruleT}</div>`:''}
-    <div class="choices">${maze.offer?maze.offer.map(blessCard).join(''):doors()}</div>
-    <div class="mazeFoot"><div class="teamLine">${teamRow(maze.team,maze.hp)}</div><div class="owned">${curses}${Object.entries(maze.bless).map(([k,n])=>`<span class="r${BLESS[k].r}" title="${BLESS[k].t}">${BLESS[k].n}${n>1?` ×${n}`:''}</span>`).join('')||(curses?'':'還沒有卡牌')}</div><button id="mazeQuit">放棄這趟</button></div>`;
-  B.querySelectorAll('.bless').forEach(b=>b.onclick=()=>{ mazeTake(b.dataset.k); renderMaze(); });
-  B.querySelectorAll('.door').forEach(b=>b.onclick=()=>{ const k=maze.doors[+b.dataset.i].k; if(mazeEnter(+b.dataset.i)) startBattle(); else{ if(k==='rest') toast(`全隊回復 ${(C.spring||.4)*100}% 生命`); renderMaze(); } });
-  let sure=false; $('mazeQuit').onclick=e=>{ if(!sure){ sure=true; e.target.textContent='再按一次放棄'; return; } maze=null; mazeSave(); renderMaze(); };
-}
-
-// ---------- 任務 ----------
-let questTab=0;
-function renderQuest(){
-  questDay();
-  document.querySelectorAll('#quest [data-q]').forEach(b=>{ b.setAttribute('aria-pressed',String(+b.dataset.q===questTab)); b.classList.toggle('dot',questReady(+b.dataset.q)>0); });
-  const list=questTab?FEATS:DAILY, box=questTab?quest.feat:quest.got;
-  $('questList').innerHTML=list.map(([k,n,pay,t],i)=>{ const v=Math.min(n,questVal(questTab,k)), got=box[k+n], ok=v>=n&&!got;
-    return {o:got?2:ok?0:1,h:`<div class="q ${got?'got':''}"><div><b>${t}</b><div class="qb"><i style="width:${v/n*100}%"></i></div></div><span>${v.toLocaleString()} / ${n.toLocaleString()}</span><button data-i="${i}" ${ok?'':'disabled'}>${got?'已領取':`✦ ${pay.toLocaleString()}`}</button></div>`}; }).sort((a,b)=>a.o-b.o).map(x=>x.h).join('');
-  lobbyDots();
-}
-function lobbyDots(){
-  $('homeQuest').classList.toggle('dot',questReady(0)+questReady(1)>0);
-  $('campMini').textContent=`★ ${campTotal()} / 72`;
-  $('mazeMini').textContent=maze?`${mzCfg().n} 第 ${maze.floor} 層進行中`:`最高 ${mazeBest} 層`;
-  $('homeDust').textContent=grow.dust.toLocaleString();
-}
-$('questList').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const n=questClaim(questTab,+b.dataset.i); if(n){ toast(`獲得星塵 +${n.toLocaleString()}`); sfx('reward'); renderQuest(); } };
-document.querySelectorAll('#quest [data-q]').forEach(b=>b.onclick=()=>{ questTab=+b.dataset.q; renderQuest(); });
-$('homeQuest').onclick=()=>{ renderQuest(); $('quest').classList.add('show'); };
-$('questClose').onclick=()=>$('quest').classList.remove('show');
-$('homeCamp').onclick=()=>showCamp();
-$('homeMaze').onclick=showMaze;
-// 回大廳時離開征途／迷宮的隱藏關卡
+// 離開征途／迷宮的隱藏關卡時，換回一般關卡
 function leaveMode(){
-  if(STAGES[stageKey].hidden){ let k='normal'; try{ k=localStorage.getItem('apwar.stage')||k; }catch(e){} setStage(STAGES[k]&&!STAGES[k].hidden?k:'normal'); }
+  if(STAGES[stageKey].hidden){ let k='normal'; try{ k=localStorage.getItem('w3022.stage')||k; }catch(e){} setStage(STAGES[k]&&!STAGES[k].hidden?k:'normal'); }
   lobbyDots();
 }
-
-// ---------- 撤退（按兩下） ----------
-let fleeT=0;
-$('fleeBtn').onclick=()=>{ if(state.phase!=='plan') return; const b=$('fleeBtn');
-  if(!fleeT){ b.textContent='再按一次'; fleeT=setTimeout(()=>{ fleeT=0; b.textContent='撤退'; },2500); return; }
-  clearTimeout(fleeT); fleeT=0; b.textContent='撤退'; state.plan=[]; gameOver(false); };
-
-// ---------- 結算按鈕依模式改變 ----------
-const _modeOver=gameOver;
-gameOver=function(win){
-  _modeOver(win);
-  const R=$('ovRetry'), B=$('ovBack'), hide=()=>$('overlay').classList.remove('show');
-  B.hidden=false; R.textContent='再戰一次'; R.onclick=()=>{ hide(); startBattle(); }; B.textContent='回到編隊'; B.onclick=()=>{ hide(); showSelect(); };
-  if(stageKey==='camp'){ const [c,i]=campAt, next=i<5?[c,i+1]:c<3?[c+1,0]:null;
-    if(win&&next){ R.textContent='下一關'; R.onclick=()=>{ hide(); campSelect(...next); [campView,campNode]=next; startBattle(); }; }
-    B.textContent='回到地圖'; B.onclick=()=>{ hide(); [campView,campNode]=win&&next?next:[c,i]; showCamp(false); }; }
-  if(stageKey==='maze'){ R.textContent=maze?'選擇卡牌':'回到迷宮'; R.onclick=()=>{ hide(); showMaze(); }; B.hidden=true; }
-};
-
-;
-'use strict';
-// ====================== 音樂與音效（WebAudio 即時合成，沒有音檔） ======================
-// bgm(name) 切換配樂、sfx(name) 播音效。瀏覽器規定要先點一下畫面才能出聲
-const AU={ctx:null,on:true,name:'',step:0,next:0,last:{}};
-try{ AU.on=localStorage.getItem('apwar.sound')!=='off'; }catch(e){}
-const hz=n=>440*Math.pow(2,(n-69)/12);
-// 每首：速度、四個和弦（MIDI 音）、琶音順序、鼓（0 無～3 最滿）
-const SONGS={
-  lobby:{bpm:78,ch:[[57,60,64,71],[53,57,60,67],[48,55,64,67],[55,59,62,69]],arp:[0,2,1,3,2,1,3,2],wave:'triangle',drum:0,bass:'sine',vol:.8},
-  camp:{bpm:92,ch:[[50,57,62,65],[46,53,58,65],[53,57,60,67],[48,55,60,64]],arp:[0,1,2,3,2,1,2,3],wave:'triangle',drum:1,bass:'triangle',vol:.8},
-  battle:{bpm:134,ch:[[50,57,62,65],[46,53,58,62],[48,55,60,64],[45,52,57,61]],arp:[0,2,3,2,1,3,2,3],wave:'square',drum:2,bass:'sawtooth',vol:.62},
-  boss:{bpm:150,ch:[[48,55,60,63],[44,51,56,60],[46,53,58,62],[43,50,55,59]],arp:[3,2,0,2,3,1,0,1],wave:'sawtooth',drum:3,bass:'sawtooth',vol:.62},
-};
-function auInit(){
-  if(AU.ctx||!AU.on) return; const C=window.AudioContext||window.webkitAudioContext; if(!C) return;
-  const c=AU.ctx=new C(), gain=(v,to)=>{ const g=c.createGain(); g.gain.value=v; g.connect(to); return g; };
-  const lim=c.createDynamicsCompressor(); lim.connect(c.destination);
-  AU.master=gain(.55,lim); AU.music=gain(.3,AU.master); AU.fx=gain(.5,AU.master);
-  const d=c.createDelay(1), fb=gain(.36,d), wet=gain(.4,AU.music); d.delayTime.value=.33; d.connect(fb); d.connect(wet); AU.echo=d;
-  AU.noise=c.createBuffer(1,c.sampleRate,c.sampleRate); const x=AU.noise.getChannelData(0); for(let i=0;i<x.length;i++) x[i]=Math.random()*2-1;
-  AU.next=c.currentTime+.1; setInterval(auTick,60);
-}
-function tone(t,f,len,vol,type,out,to){
-  const c=AU.ctx, o=c.createOscillator(), g=c.createGain(); o.type=type; o.frequency.setValueAtTime(f,t); if(to) o.frequency.exponentialRampToValueAtTime(to,t+len);
-  g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+Math.min(.02,len*.2)); g.gain.exponentialRampToValueAtTime(.0001,t+len);
-  o.connect(g); g.connect(out); o.start(t); o.stop(t+len+.02); return g;
-}
-function hiss(t,len,vol,freq,out,type='bandpass'){
-  const c=AU.ctx, s=c.createBufferSource(), f=c.createBiquadFilter(), g=c.createGain(); s.buffer=AU.noise; f.type=type; f.frequency.value=freq;
-  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0001,t+len); s.connect(f); f.connect(g); g.connect(out); s.start(t,Math.random()*.5); s.stop(t+len);
-}
-function auTick(){
-  const c=AU.ctx, S=SONGS[AU.name]; if(!AU.on||document.hidden||!S||c.state!=='running'){ AU.next=Math.max(AU.next,c.currentTime+.05); return; }
-  AU.next=Math.max(AU.next,c.currentTime);
-  const dt=60/S.bpm/4, M=AU.music, v=S.vol, hard=S.drum>1;
-  while(AU.next<c.currentTime+.18){
-    const n=AU.step++, t=AU.next, bar=Math.floor(n/16), ch=S.ch[bar%4], k=n%16; AU.next+=dt;
-    if(k===0) ch.forEach(x=>tone(t,hz(x),dt*16,.05*v,'sine',M));                                                        // 襯底和弦
-    if(k%2===0) tone(t,hz(ch[S.arp[k/2]]+12),dt*(hard?2.2:5),(hard?.035:.075)*v,S.wave,M).connect(AU.echo);             // 琶音
-    if(bar%8>=4&&k%4===0&&!(k===12&&bar%2)) tone(t,hz(ch[(bar+k/4)%4]+24),dt*5,.04*v,'triangle',M).connect(AU.echo);    // 後半段加主旋律
-    if(hard?k%2===0:k%8===0) tone(t,hz(ch[0]-12),dt*(hard?1.8:7),.11*v,S.bass,M);
-    if(S.drum===1&&k===0||hard&&(k%(S.drum===3?4:8)===0||k===10)) tone(t,130,.16,.5*v,'sine',M,42);                      // 大鼓
-    if(hard&&k%8===4) hiss(t,.14,.22*v,1900,M);
-    if(hard&&k%2===1||S.drum===1&&k%4===2) hiss(t,.035,.06*v,8500,M,'highpass');
-  }
-}
-function bgm(name){ if(AU.name===name) return; AU.name=name; AU.step=0; if(AU.ctx) AU.next=AU.ctx.currentTime+.25; }
-const SOUNDS={
-  camelotBell:(t,o)=>{
-    tone(t,158,1.45,.2,'sine',o);
-    tone(t,316,1.02,.09,'sine',o);
-    tone(t,421,.77,.06,'triangle',o);
-  },
-  camelotClash:(t,o)=>{
-    hiss(t,.17,.22,3300,o,'highpass');
-    tone(t,126,.24,.22,'triangle',o,55);
-    tone(t,902,.18,.11,'sine',o,610);
-  },
-  boilerLatch:(t,o)=>{
-    tone(t,520,.087,.14,'triangle',o,271);
-    hiss(t,.09,.14,2100,o,'highpass');
-  },
-  boilerVent:(t,o)=>{
-    hiss(t,.52,.29,3000,o,'highpass');
-    tone(t,155,.42,.12,'triangle',o,330);
-  },
-  boilerHammer:(t,o)=>{
-    tone(t,96,.27,.31,'sine',o,32);
-    tone(t,463,.18,.11,'triangle',o,156);
-    hiss(t,.26,.24,1060,o);
-  },
-  click:(t,o)=>tone(t,880,.07,.12,'sine',o,1320),
-  card:(t,o)=>{ hiss(t,.09,.18,3200,o); tone(t,520,.08,.1,'triangle',o,780); },
-  hit:(t,o)=>{ hiss(t,.12,.4,900,o); tone(t,190,.13,.35,'square',o,60); },
-  crit:(t,o)=>{ hiss(t,.2,.6,1500,o); tone(t,320,.2,.4,'sawtooth',o,50); tone(t,1500,.16,.12,'triangle',o,2400); },
-  hurt:(t,o)=>{ hiss(t,.14,.35,420,o); tone(t,120,.18,.4,'sine',o,45); },
-  heal:(t,o)=>[0,4,7,12].forEach((n,i)=>tone(t+i*.05,hz(76+n),.28,.1,'sine',o)),
-  ult:(t,o)=>{ tone(t,90,.9,.4,'sawtooth',o,700); hiss(t,.9,.22,2600,o); [0,7,12,16].forEach((n,i)=>tone(t+.55+i*.04,hz(62+n),.8,.12,'triangle',o)); },
-  win:(t,o)=>[[60,0],[64,.14],[67,.28],[72,.42],[76,.42],[79,.42]].forEach(([n,d])=>tone(t+d,hz(n),.9,.18,'triangle',o)),
-  lose:(t,o)=>[[57,0],[53,.3],[50,.6],[45,.9]].forEach(([n,d])=>tone(t+d,hz(n),.9,.2,'triangle',o)),
-  reward:(t,o)=>[0,4,7,11,14].forEach((n,i)=>tone(t+i*.06,hz(79+n),.35,.1,'sine',o)),
-};
-// 同一種音效 70 毫秒內只響一次，多段攻擊才不會爆音
-function sfx(k){ if(!AU.on||!AU.ctx||AU.ctx.state!=='running'||!SOUNDS[k]) return; const t=AU.ctx.currentTime; if(t-(AU.last[k]||-1)<.07) return; AU.last[k]=t; SOUNDS[k](t,AU.fx); }
-const auLabel=()=>document.querySelectorAll('.sndBtn').forEach(b=>{ b.textContent=AU.on?'♪ 開':'♪ 關'; b.setAttribute('aria-pressed',String(AU.on)); });
-function auToggle(){ AU.on=!AU.on; try{ localStorage.setItem('apwar.sound',AU.on?'on':'off'); }catch(e){}
-  if(AU.on){ auInit(); if(AU.ctx) AU.ctx.resume(); } if(AU.master) AU.master.gain.value=AU.on?.55:0; auLabel(); }
-document.querySelectorAll('.sndBtn').forEach(b=>b.onclick=auToggle); auLabel();
-document.addEventListener('pointerdown',()=>{ auInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); });
-document.addEventListener('click',e=>{ const b=e.target.closest('button,.card'); if(b) sfx(b.closest('#hand')?'card':'click'); },true);
-
-// ---------- 接到畫面與戰鬥 ----------
-const _auScreen=showScreen; showScreen=function(n){ _auScreen(n); bgm({camp:'camp',maze:'camp',game:'battle'}[n]||'lobby'); };
-const _auSpawn=spawnWave; spawnWave=function(i){ _auSpawn(i); bgm(enemies.some(e=>e.boss)?'boss':'battle'); };
-const _auFloat=floatText; floatText=function(u,txt,cls){ _auFloat(u,txt,cls); if(cls==='info') return; sfx(cls==='heal'?'heal':u.isAlly?'hurt':/crit/.test(cls||'')?'crit':'hit'); };
-const _auCut=vfxCutin; vfxCutin=function(...a){ _auCut(...a); sfx('ult'); };
-const _auOver=gameOver; gameOver=function(win){ _auOver(win); sfx(win||isEndless()?'win':'lose'); bgm('lobby'); };
-
-;
-'use strict';
-// ====================== 手機版：戰鬥選單、加入主畫面（全螢幕 App）引導 ======================
-(function(){
-  // ---------- 戰鬥右上角 ☰：結算／撤退／音效／日誌／規則 ----------
-  const tools=document.querySelector('#game .tools'), menu=document.createElement('button'), shade=document.createElement('div');
-  menu.id='menuBtn'; menu.className='btn sm'; menu.textContent='☰'; menu.setAttribute('aria-label','選單'); menu.setAttribute('aria-expanded','false');
-  shade.className='toolShade'; tools.after(shade); tools.appendChild(menu);
-  const toggle=on=>{ let i=0; [...tools.children].forEach(b=>{ if(b!==menu&&b.id!=='speedBtn'&&!b.hidden) b.style.setProperty('--i',i++); });
-    tools.classList.toggle('open',on); shade.classList.toggle('on',on); menu.setAttribute('aria-expanded',String(on)); };
-  menu.onclick=e=>{ e.stopPropagation(); toggle(!tools.classList.contains('open')); };
-  shade.onclick=()=>toggle(false);
-  // 結算、撤退要再按一次確認，所以不關選單；其他按完就收起來
-  tools.addEventListener('click',e=>{ const b=e.target.closest('button'); if(b&&!['menuBtn','speedBtn','settleBtn','fleeBtn'].includes(b.id)) toggle(false); });
-  new MutationObserver(()=>{ if(!document.body.classList.contains('mode-game')) toggle(false); }).observe(document.body,{attributes:true,attributeFilter:['class']});
-
-  // 敵人很高時，名牌會被上排（直拿還有能量列）遮住：往下推到看得見
-  let tick=0;
-  if(typeof T3!=='undefined') T3.hooks.push(()=>{ if(T3.mode!=='battle'||!document.body.classList.contains('tb')) return;
-    if(tick++%6) return;   // 讀版面高度很貴：一秒量 10 次就夠
-    const top=document.querySelector('#game .top').offsetHeight+4;
-    [...document.querySelectorAll('#huds .hud.enemy')].map(el=>{ const tag=el.querySelector('.tag'); return el._y==null||!tag?null:[el,Math.round(Math.max(0,top-(el._y-4-tag.offsetHeight)))]; })
-      .forEach(q=>{ if(q&&q[0]._drop!==q[1]){ q[0]._drop=q[1]; q[0].style.setProperty('--drop',q[1]+'px'); } }); });
-
-  // ---------- 版本號與更新提醒 ----------
-  const ver=document.querySelector('meta[name=build]')?.content||'dev', tag=document.createElement('small');
-  tag.id='verTag'; tag.textContent='版本 '+(ver==='dev'?'開發中':ver); document.getElementById('title').appendChild(tag);
-  // 從背景切回來時看看有沒有新版；戰鬥中不打擾
-  let seen=0;
-  const check=async()=>{ if(ver==='dev'||document.hidden||Date.now()-seen<60000||document.getElementById('newVer')) return; seen=Date.now();
-    try{ const t=await (await fetch(location.pathname,{cache:'no-cache'})).text(), m=/name="build" content="([^"]+)"/.exec(t); if(!m||m[1]===ver) return;
-      const b=document.createElement('button'); b.id='newVer'; b.className='btn main'; b.textContent='有新版本，點這裡更新'; b.onclick=()=>location.reload(); document.body.appendChild(b); }catch(e){} };
-  document.addEventListener('visibilitychange',check); setTimeout(check,3000);
-
-  // ---------- 加入主畫面 ----------
-  const ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1), android=/Android/.test(ua);
-  const app=navigator.standalone===true||matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||/; wv\)/.test(ua);
-  const inApp=/\bLine\/|FBAN|FBAV|Instagram|MicroMessenger|Threads/i.test(ua), URL0='https://saiaserd.github.io/return-2778/';
-  // LINE 內建瀏覽器：加這個參數會直接改用手機本來的瀏覽器開
-  if(/\bLine\//i.test(ua)&&location.protocol==='https:'&&!/openExternalBrowser/.test(location.search)){ location.replace(location.pathname+'?openExternalBrowser=1'); return; }
-
-  // ---------- 手機只玩橫向：直拿時蓋一張「請轉橫」；安卓可以直接全螢幕並鎖成橫的（iPhone 不開放網頁鎖方向） ----------
-  if((ios||android)&&Math.min(screen.width,screen.height)<600){
-    document.body.classList.add('phone');
-    const lock=async()=>{ try{ if(!app&&!document.fullscreenElement) await document.documentElement.requestFullscreen({navigationUI:'hide'}); }catch(e){} try{ await screen.orientation.lock('landscape'); }catch(e){} };
-    const turn=document.createElement('div'); turn.id='turn';
-    turn.innerHTML=`<svg viewBox="0 0 120 120"><rect x="42" y="18" width="36" height="66" rx="6"/><path d="M52 76h16"/></svg><b>請把手機轉成橫的</b><p>${android?'點一下畫面可以直接切成橫向全螢幕':'轉了沒反應？從螢幕右上角往下滑，關掉「直向鎖定」'}</p>`;
-    document.body.appendChild(turn);
-    if(android){ turn.onclick=lock; if(!app) document.getElementById('tStart').addEventListener('click',lock); else lock(); }
-  }
-  if(app||!(ios||android)) return;
-  let ask=null;
-  const btn=document.createElement('button'); btn.id='installBtn'; btn.className='btn on'; btn.textContent=ios?'加到主畫面':'安裝成 App';
-  document.querySelector('#title .menu').appendChild(btn);
-  addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); ask=e; });
-  const share='<svg viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>', plus='<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg>';
-  const steps=inApp?['點畫面角落的「⋯」或分享圖示，選「用瀏覽器開啟」'+(ios?'（Safari）':''),'開好以後，再按一次這個「'+btn.textContent+'」按鈕']
-    :ios?[`點 Safari 的分享圖示 ${share}（沒看到就先點網址列旁的「⋯」）`,`往下滑，選「加入主畫面」 ${plus}`,'按右上角「加入」，回到桌面點「重返未來」圖示開始玩']
-    :['點瀏覽器右上角的「⋮」','選「加到主畫面」或「安裝應用程式」','回到桌面點「重返未來」圖示開始玩'];
-  const box=document.createElement('div'); box.className='modal'; box.id='install';
-  box.innerHTML=`<div class="box"><h2>全螢幕玩</h2>加到主畫面後，就會像一般 App 一樣開啟，沒有網址列，畫面比較大。
-    <ol>${steps.map(s=>`<li>${s}</li>`).join('')}</ol>${window.top!==window?`<p class="note">先用手機瀏覽器開這個網址：<br><a href="${URL0}" target="_blank" rel="noopener" style="color:#7dd3fc">${URL0}</a></p>`:''}
-    <p class="note">${ios?'主畫面版和 Safari 的存檔是分開的，建議先加好再開始玩。':'裝好之後，從桌面圖示開啟。'}</p>
-    <div class="mbtns"><button class="btn main" id="installOk">知道了</button></div></div>`;
-  document.body.appendChild(box);
-  box.querySelector('#installOk').onclick=()=>box.classList.remove('show');
-  btn.onclick=async()=>{ if(ask){ const p=ask; ask=null; try{ await p.prompt(); return; }catch(e){} } box.classList.add('show'); };
-  addEventListener('appinstalled',()=>btn.remove());
-})();
-
-;
-'use strict';
-// ====================== 手機戰鬥介面（排版在 css/battle-touch.css） ======================
-(function(){
-  const mq=matchMedia('(max-width:820px),(max-height:520px)'), on=()=>mq.matches, buzz=n=>{ try{ navigator.vibrate&&navigator.vibrate(n); }catch(e){} };
-  const inBattle=()=>document.body.classList.contains('mode-game');
-  const _render=render;
-  render=window.render=function(){ _render(); if(on()&&state.phase!=='select') regroup(); };
-  const sync=()=>{ document.body.classList.toggle('tb',on()); if(inBattle()&&allies.length) render(); };
-  mq.addEventListener('change',sync); addEventListener('resize',()=>{ if(on()) sync(); }); sync();
-
-  // ---------- 牌依角色分組，隊友面板搬到自己的牌上面 ----------
-  function regroup(){
-    const hand=$('hand'), cards=[...hand.querySelectorAll('.card')], pcs=[...$('party').querySelectorAll('.pc')];
-    hand.textContent='';
-    const sp=cards.filter(b=>b.dataset.sp!=null);
-    if(sp.length){ const r=document.createElement('div'); r.className='spRow'; r.append(...sp); hand.append(r); }
-    allies.forEach((a,i)=>{ const g=document.createElement('div'), pc=pcs[i], row=document.createElement('div'); g.className='grp'; row.className='gc';
-      const nm=pc.querySelector('.nm'); nm.insertAdjacentHTML('beforeend',`<em>${a.hp.toLocaleString()}${a.shield>0?`＋${a.shield.toLocaleString()}`:''}</em>`);
-      pc.onclick=()=>allySheet(a);
-      cards.filter(b=>b.dataset.sp==null&&+b.dataset.c===i).forEach(b=>{ row.append(b);
-        // 停用的按鈕在手機上收不到長按：改成看起來變暗，點了說明原因
-        if(b.disabled){ b.disabled=false; b.classList.add('off'); b.setAttribute('aria-disabled','true'); b.onclick=()=>{ buzz(30); toast(plannedAP()>=state.ap?'行動點用完了，可以按「撤回」重排':`${a.name} 這張牌現在不能用`); }; }
-        else b.addEventListener('click',()=>buzz(10)); });
-      g.append(pc,row); hand.append(g); });
-    const btn=$('endTurn');
-    // 人少時行動點用不完：只寫實際還能排的張數
-    if(state.phase==='plan'){ let left=state.ap-plannedAP();
-      if(!enChars().length){ const {pj}=projection(); left=Math.max(1,Math.min(left,aliveAllies().reduce((n,c)=>n+Math.max(0,maxActs(c)-pj.get(c).acts),0))); } btn.innerHTML=btn.disabled?`再選<br>${left} 張`:'開始<br>行動'; if(innerHeight>innerWidth) btn.innerHTML=btn.innerHTML.replace('<br>',' '); }
-    // 橫拿：排程列放在上排的空位；空位不夠就往下一排
-    const row=document.querySelector('#game .planrow'), l=document.querySelector('#game .chips').getBoundingClientRect().right+8, r=innerWidth-document.querySelector('#game .tools').getBoundingClientRect().left+8;
-    row.style.setProperty('--pl',l+'px'); row.style.setProperty('--pr',r+'px'); row.classList.toggle('low',innerWidth-l-r<235);
-  }
-  $('endTurn').addEventListener('click',()=>buzz(22));
-
-  // ---------- 說明：長按牌、敵人；點頭像 ----------
-  function sheet(html){ closeSheet(); const d=document.createElement('div'); d.id='sheet'; d.innerHTML=`<div class="sb">${html}</div>`; d.onclick=closeSheet; document.body.append(d); }
-  function closeSheet(){ const d=document.getElementById('sheet'); if(d) d.remove(); }
-  const buffs=u=>{ const h=buffHtml(u); return h?`<h4>目前狀態</h4>${h}`:''; };
-  function allySheet(a){ const d=CHARS[a.id], res=d.res?d.res(a):'';
-    sheet(`<b>${a.name}</b><small>${d.elem}・生命 ${a.hp.toLocaleString()}／${a.maxHp.toLocaleString()}${a.shield>0?`・護盾 ${a.shield.toLocaleString()}`:''}・大招點 ${a.ult}／${ultCost(a)}</small>${barHtml(a,false)}${res?`<h4>角色資源</h4>${res}`:''}${buffs(a)}
-      ${d.passives.length?'<h4>天賦</h4>'+d.passives.map(p=>`<p><b>${p[0]}</b>　${p[1]}</p>`).join(''):''}`); }
-  function foeSheet(u){ const it=state.phase==='plan'&&intentOf(u);
-    sheet(`<b>${u.name}</b><small>生命 ${u.hp.toLocaleString()}／${u.maxHp.toLocaleString()}${u.shield>0?`・護盾 ${u.shield.toLocaleString()}`:''}</small>${barHtml(u,false)}${it?`<h4>下一步</h4>${it.t}${it.s?`　${it.s}`:''}`:''}${buffs(u)}`); }
-  let timer=0, sx=0, sy=0, eat=false;
-  const what=t=>{ const card=t.closest('#hand .card:not([data-sp])'); if(card) return ()=>sheet(cardDesc(allies[+card.dataset.c],card.dataset.kind,card.dataset.k));
-    const en=t.closest('#enSeq .enCard'); if(en){ const {on:a,off}=enLists(), q=[...a,...off][[...document.querySelectorAll('#enSeq .enCard')].indexOf(en)]; return q&&(()=>sheet(cardDesc(q.c,'skill',q.key))); }
-    const h=t.closest('#huds .hud.enemy'), u=h&&enemies.find(e=>uidOf(e)===h.dataset.uid); return u&&u.alive&&(()=>foeSheet(u)); };
-  document.addEventListener('pointerdown',e=>{ eat=false; clearTimeout(timer); if(!on()||!inBattle()) return; const f=what(e.target); if(!f) return;
-    sx=e.clientX; sy=e.clientY; timer=setTimeout(()=>{ eat=true; buzz(15); f(); },340); },true);
-  document.addEventListener('pointermove',e=>{ if(Math.hypot(e.clientX-sx,e.clientY-sy)>10) clearTimeout(timer); },true);
-  ['pointerup','pointercancel'].forEach(k=>document.addEventListener(k,()=>clearTimeout(timer),true));
-  document.addEventListener('click',e=>{ if(eat){ eat=false; e.stopPropagation(); e.preventDefault(); } },true);   // 長按放開的那一下不算點擊
-  document.addEventListener('contextmenu',e=>{ if(on()&&inBattle()) e.preventDefault(); });
-
-  // ---------- 鏡頭：把角色放在上排和牌之間的空位（T3.view 在 stage.js 套用） ----------
-  T3.hooks.push(()=>{
-    if(T3.mode!=='battle'||!on()){ T3.view=null; return; }
-    if(T3.focus||T3.shake>0) return;
-    const v=T3.view||(T3.view={zoom:1,y:0,tz:1,ty:0}), H=innerHeight, land=innerWidth>H, plan=state.phase==='plan';
-    const foot=stageScreen(new THREE.Vector3(0,0,.55)), cmd=document.querySelector('#game .cmd').offsetHeight;
-    const goal=H-cmd-(land?plan?8:16:H*(plan?.05:.12)), ty=foot.y+v.y-goal;
-    if(Math.abs(ty-v.ty)>3) v.ty=Math.max(-H*.25,ty);
-    v.tz=land?.72:.76;
-  });
-
-  // ---------- 進場載入：角色都到齊才開場；選角時就先偷跑下載 ----------
-  let box=null, t0=0, fx0=0, done=true;
-  T3.hooks.push(()=>{
-    if(T3.mode!=='battle'){ done=false; if(box){ box.remove(); box=null; } return; }
-    if(done||!on()||!T3.actors.size) return;
-    const all=[...T3.actors.values()], ok=all.filter(a=>a.rig||a.failed).length, fx=T3.warming();   // fx：還沒準備好的特效圖
-    if((ok<all.length||fx)&&!box){ t0=performance.now(); fx0=0; box=document.createElement('div'); box.id='bload'; box.innerHTML=`<div class="fs">${allies.map(a=>`<div>${artFace(a.id)}</div>`).join('')}</div><div class="ln"><i></i></div><span>角色準備中…</span>`; document.body.append(box); }
-    if(box) box.querySelector('i').style.width=Math.round(ok/all.length*(fx?85:100))+'%';
-    if(ok===all.length&&!fx0) fx0=performance.now();
-    if((ok===all.length&&(!fx||performance.now()-fx0>6000))||(box&&performance.now()-t0>15000)){ done=true; const b=box; box=null; if(b){ b.classList.add('out'); setTimeout(()=>b.remove(),400); }
-      setTimeout(()=>preload(WAVES.flat()),1500); }   // 接著先載後面幾波的敵人
-  });
-  const got=new Set(), preload=ids=>ids.forEach(id=>{ const k=typeof artKey==='function'?artKey(id):id; if(got.has(k)) return; got.add(k); rigLoad(id).catch(()=>{}); });
-  const _toggle=togglePick; togglePick=window.togglePick=function(){ _toggle.apply(this,arguments); if(on()) preload(picked); };
-})();
+function lobbyDots(){ ROCKS22[2].dot=questReady(0)+questReady(1)>0; $('lbDust').textContent=grow.dust.toLocaleString(); }
+$('lbBack').onclick=()=>showTitle();
+$('lbGo').onclick=()=>showSortie();
+$('lbHeroes').onclick=()=>showHeroes();
+$('lbHero').onclick=()=>showHeroes(featuredId);
+$('lbRules').onclick=()=>$('rules').classList.add('show');
+$('ovHome').onclick=()=>{ $('overlay').classList.remove('show'); showLobby(); };

@@ -1,6 +1,6 @@
 'use strict';
 // ====================== 征途：4 章 24 關，三星評價 ======================
-// 關卡用 STAGES.camp 這個隱藏關卡跑，選關時把波次與倍率換成那一關的；星數存在 localStorage『apwar.camp』
+// 關卡用 STAGES.camp 這個隱藏關卡跑，選關時把波次與倍率換成那一關的；星數存在 localStorage『w3022.camp』
 const CAMP=[
   { n:'星海遺跡', bg:'ruins', rule:null, nodes:[
     ['墜星碼頭',[['slime','slime']]], ['碎月長廊',[['slime','slime','slime'],['knight','slime']]], ['無聲拱門',[['lantern','slime'],['knight','lantern']]],
@@ -16,7 +16,7 @@ const CAMP=[
     ['沉沒王座',[['coral','lantern','coral'],['coral','leviathan','lantern']]], ['吞月之夜',[['priest','boss','priest'],['abyss']]], ['月蝕君王',[['knight','priest','knight'],['forgelord','leviathan'],['eclipseking']]] ] },
 ];
 const campIdx=(c,i)=>c*6+i, campId=(c,i)=>`${c+1}-${i+1}`;
-let campStars={}; try{ const s=JSON.parse(localStorage.getItem('apwar.camp')||'{}'); if(s&&typeof s==='object') campStars=s; }catch(e){}
+let campStars={}; try{ const s=JSON.parse(localStorage.getItem('w3022.camp')||'{}'); if(s&&typeof s==='object') campStars=s; }catch(e){}
 const starOf=(c,i)=>growInt(campStars[campId(c,i)],0,3);
 const campOpen=(c,i)=>campIdx(c,i)===0||(i?starOf(c,i-1):starOf(c-1,5))>0;       // 前一關過了就開
 const campTotal=()=>CAMP.reduce((s,_,c)=>s+[0,1,2,3,4,5].reduce((t,i)=>t+starOf(c,i),0),0);
@@ -38,7 +38,7 @@ STAGES.camp={ name:'征途', hidden:true, waves:[['slime']], hp:1, atk:1,
   // 星：通關／沒人倒下／回合數內。首次通關雙倍，每顆新的星再給一份
   reward(win){ const [c,i]=campAt, pay=campPay(c,i); if(!win) return {n:pay*.25*state.wave/WAVES.length};
     const got=[true,allies.every(a=>a.alive),state.turn<=campTurns(c,i)], n=got.filter(Boolean).length, old=starOf(c,i), first=!old;
-    if(n>old){ campStars[campId(c,i)]=n; try{ localStorage.setItem('apwar.camp',JSON.stringify(campStars)); }catch(e){} }
+    if(n>old){ campStars[campId(c,i)]=n; try{ localStorage.setItem('w3022.camp',JSON.stringify(campStars)); }catch(e){} }
     return {n:pay+(first?pay*2:0)+Math.max(0,n-old)*500,
       extra:`<div class="starRow">${['通關','無人倒下',`${campTurns(c,i)} 回合內`].map((t,k)=>`<span class="${got[k]?'on':''}"><i>★</i>${t}</span>`).join('')}</div>${first?'<em>首次通關獎勵</em>':''}`}; },
 };

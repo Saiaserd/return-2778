@@ -49,11 +49,11 @@ if(typeof ART_META!=='undefined'){
   ART_META.stone_archive={fs:.211,fx:.552,fy:.128,h:1536,w:1024,v:1798000041};
   ART_META.beryl_christmas={fs:.166,fx:.557,fy:.119,h:1536,w:1024,v:1797651000};
 }
-let skinSel=(()=>{ try{ return JSON.parse(localStorage.getItem('apwar.skins'))||{}; }catch(e){ return {}; } })();
+let skinSel=(()=>{ try{ return JSON.parse(localStorage.getItem('w3022.skins'))||{}; }catch(e){ return {}; } })();
 const skinsOf=id=>Object.keys(SKINS).filter(s=>SKINS[s].char===id);
 const skinOf=id=>{ const s=skinSel[id]; return s&&SKINS[s]&&SKINS[s].char===id?s:null; };
 const artKey=id=>{ const s=skinOf(id); return s&&typeof ART_META!=='undefined'&&ART_META[s]?s:id; };
-function setSkin(id,s){ if(s) skinSel[id]=s; else delete skinSel[id]; try{ localStorage.setItem('apwar.skins',JSON.stringify(skinSel)); }catch(e){} }
+function setSkin(id,s){ if(s) skinSel[id]=s; else delete skinSel[id]; try{ localStorage.setItem('w3022.skins',JSON.stringify(skinSel)); }catch(e){} }
 const hasArt=k=>typeof ART_META!=='undefined'&&ART_META[k]&&!ART_FAIL.has(k);
 const artUrl=(k,full=false)=>{ const a=artKey(k); if(full&&ART_META[a].fullArt) return (typeof RIG_BASE!=='undefined'?RIG_BASE:'')+ART_META[a].fullArt; return `${typeof RIG_BASE!=='undefined'?RIG_BASE:''}assets/chars/${a}.webp?v=${ART_META[a].v||1}`; };
 const ELEM_HUE={'火':'#ff7a45','水':'#4fb3ff','木':'#6fd36f','土':'#d6a15a','光':'#ffe27a','暗':'#b07aff','—':'#c9c3b5'};

@@ -31,17 +31,23 @@ function battleStart(){
 // ---------- 調節（水晶迪斯可／美智子） ----------
 function adjLevel(c,key){
   if(c.id==='michiko'&&c.crystal) return 1;   // 晶化美智子改用自己的調節一～七（js/chars/michiko.js）
-  let lv=1+(c.adj||0);
+  const d=dsSteps(c); let lv=1+(c.adj||0)+d;
   if(c.evoII) lv=3; else if(c.evoI&&key===c.skills[0]) lv=Math.max(lv,2);
-  return Math.min(3,lv);
+  return Math.min(d?4:3,lv);
 }
-const adjMult=lv=>lv>=3?1.3:lv===2?1.15:1;
+// 晶化水晶迪斯可給的調節：大招的只到這回合（dsAdj），不醉不歸的持續兩回合（dsLong）
+const dsSteps=c=>(c.dsAdj||0)+(c.dsLong||0);
+// 調節的倍率：一般每階 +0.15；晶化迪斯可給的每階 +0.25，不醉不歸給的再照黑夜能量放大
+function adjMult(lv,c){ let v=1+.15*(lv-1); const d=c?Math.min(lv-1,dsSteps(c)):0, j=d&&findAlly('disco'); if(d) v+=.1*d+(j?.25*Math.min(d,c.dsLong||0)*dsRicher(j):0); return v; }
 function adjUsed(c,lv,noSelf){
   if(lv<2) return;
-  const d=findAlly('disco'); if(d){ addUlt(d,lv-1); floatText(d,`大招點 +${lv-1}`,'info'); }
+  const d=findAlly('disco'); if(d){ const n=Math.min(2,lv-1); addUlt(d,n); floatText(d,`大招點 +${n}`,'info'); }
   if(!noSelf&&c.id==='michiko'&&!c.adjUltGot){ c.adjUltGot=true; addUlt(c,1); floatText(c,'大招點 +1','info'); }
 }
-const discoNight=c=>c.night>30?.35:c.night>20?.25:c.night>10?.15:0;
+// 黑夜能量在第幾檔：一般要「超過」10／20／30，晶化是「達到」10／20／30／40
+const dsTier=c=>c.crystal?Math.min(4,Math.floor(c.night/10)):Math.min(3,Math.max(0,Math.floor((c.night-1)/10)));
+const discoNight=c=>(c.crystal?[0,.2,.35,.5,.65]:[0,.15,.25,.35])[dsTier(c)];
+const dsRicher=c=>c.crystal?.25*dsTier(c):0;
 // ---------- 燃燒（泰普荷／珍珠） ----------
 const burnCap=()=>30+(typeof cocoOn==='function'&&cocoOn()?(cocoMates().length>=3?10:5):0);   // 可可妮特在場時燃燒上限提高
 function addBurn(e,n,src){
@@ -187,7 +193,7 @@ async function gsUlt(c){
 const crack=t=>{ if(t.alive) addBuff(t,{key:'crack',name:'裂痕',turns:2,good:false,mods:{magDefDown:.2}}); };
 function semiStore(c,k){ c.stored.push(k); c.light=Math.min(10,c.light+1); floatText(c,`儲存 ${k==='S1'?'距離':'尺標'}`,'info'); }
 function semiraFire(c,key,n,storedIndex){
-  const sk=key==='S1'?'smS1':'smS2', lv=adjLevel(c,sk), m=adjMult(lv); adjUsed(c,lv,true);
+  const sk=key==='S1'?'smS1':'smS2', lv=adjLevel(c,sk), m=adjMult(lv,c); adjUsed(c,lv,true);
   if(key==='S1') dealDamage(c,T(),1.55*(1+.1*n)*m,{type:'magic',storedIndex,storedSkill:key,critRateBonus:.2,label:`儲存・距離 +${n*10}%`});
   else twoTargets().forEach(t=>{ dealDamage(c,t,1.2*m,{type:'magic',storedIndex,storedSkill:key,label:'儲存・尺標'}); crack(t); });
 }

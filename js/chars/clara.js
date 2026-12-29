@@ -1,7 +1,7 @@
 'use strict';
 // 克拉拉（3.6下半）水系 女性・大招／副C／輔助（Claude 設計，機制參考《重返未來：1999》虛構集與她的狂想）
 // 樂譜：隊友放大招時累積，單體大招 → 獨奏 clSolo、其餘 → 合奏 clEns；每次固定 4 層（免費大招也算），各最多 20 層
-// 安可曲 clCard：特殊卡，不耗行動點，讓大招點最高的隊友立刻免費放一次大招（層數 ×2）
+// 安可曲 clCard：特殊卡，不佔行動格，讓大招點最高的隊友立刻免費放一次大招（層數 ×2）
 const CL_MAX=20;
 const clOn=()=>findAlly('clara');
 const clSingle=u=>{ let t=''; try{ t=String(SKILLS[u.ultKey].desc(u)); }catch(e){} return /單體/.test(t); };
@@ -24,14 +24,14 @@ async function clEncore(c){
   state.phase='plan'; fixPlan(); render();
 }
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  ok:()=>{ const c=clOn(); return !!c&&c.clCard>0&&state.phase==='plan'&&!!clMate(c); },
-  html:()=>`<button class="card spcard" title="不耗行動點，隊友立刻免費放大招"><span class="spgem"></span><b>安可曲</b><small>${clMate(clOn()).name}・大招</small><em>特殊</em></button>`,
+  who:'clara', ok:()=>{ const c=clOn(); return !!c&&c.clCard>0&&state.phase==='plan'&&!!clMate(c); },
+  html:()=>`<button class="card spcard" title="不佔行動格，隊友立刻免費放大招"><span class="spgem"></span><b>安可曲</b><small>${clMate(clOn()).name}・大招</small><em>特殊</em></button>`,
   use:()=>{ const c=clOn(); if(c) clEncore(c); } });
 
 CHARS.clara={ name:'克拉拉', ver:'3.6下半', star:5, elem:'水', gender:'女性', tags:'大招/副C/輔助', color:'#5aa9e6',
   hp:1000, atk:120, def:52, cr:.15, cd:.6, ultMax:8,
   passives:[
-    ['自動演奏','大招點上限變為 8，入場獲得三點大招點與一張「安可曲」。隊友放單體大招時獲得獨奏、放其他大招時獲得合奏：每次固定四層（免費的大招也算），各最多 20 層。隊友每放一次大招，自身大招點 +1（每回合最多四點）。<br>安可曲（特殊卡，最多持有一張）：不耗行動點，讓大招點最高的隊友立刻放一次大招，不消耗他的大招點。這次獲得的樂譜加倍，自身大招點再 +1。'],
+    ['自動演奏','大招點上限變為 8，入場獲得三點大招點與一張「安可曲」。隊友放單體大招時獲得獨奏、放其他大招時獲得合奏：每次固定四層（免費的大招也算），各最多 20 層。隊友每放一次大招，自身大招點 +1（每回合最多四點）。<br>安可曲（特殊卡，最多持有一張）：不佔行動格，讓大招點最高的隊友立刻放一次大招，不消耗他的大招點。這次獲得的樂譜加倍，自身大招點再 +1。'],
     ['尾聲','一次大招消耗十層以上樂譜時，下回合開始獲得一張安可曲。每消耗一層，自身大招傷害 +1%，最多 +40%（整場）。<br>每消耗一層獨奏或合奏，自身物理創傷（造成的物理傷害）+1%，最多 +100%（整場，當次大招立即生效）。<br>入場時，自身攻擊力 +35%（永久）。'] ],
   init:c=>{ Object.assign(c,{clSolo:0,clEns:0,clCard:1,clTail:false,clTale:0,clWound:0,clTurn:-1,clGot:0,clEnc:false}); c.ult=3; },
   res:c=>`獨奏 ${c.clSolo}/20・合奏 ${c.clEns}/20・大招傷害 +${c.clTale}%・物理創傷 +${c.clWound}%${c.clCard?'・安可曲':c.clTail?'・下回合安可曲':''}`,

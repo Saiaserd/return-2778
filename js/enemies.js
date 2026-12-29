@@ -22,9 +22,9 @@ const STAGES={
   endless:{ name:'怪異調查・積分', waves:[ ['eternal'] ], hp:1, atk:1 },
 };
 let stageKey='normal';
-try{ const k=STAGES[localStorage.getItem('apwar.stage')]; if(k&&!k.hidden) stageKey=localStorage.getItem('apwar.stage'); }catch(e){}
+try{ const k=STAGES[localStorage.getItem('w3022.stage')]; if(k&&!k.hidden) stageKey=localStorage.getItem('w3022.stage'); }catch(e){}
 const WAVES=[];
-function setStage(k){ stageKey=k; WAVES.length=0; STAGES[k].waves.forEach(w=>WAVES.push(w)); if(!STAGES[k].hidden) try{ localStorage.setItem('apwar.stage',k); }catch(e){} }
+function setStage(k){ stageKey=k; WAVES.length=0; STAGES[k].waves.forEach(w=>WAVES.push(w)); if(!STAGES[k].hidden) try{ localStorage.setItem('w3022.stage',k); }catch(e){} }
 edBoot(); setStage(stageKey);
 function makeFoe(k,n,wave){
   const st=STAGES[stageKey], d=ENEMY_DEFS[k], t=tierOf(stageKey), hk=(d.noScale?1:st.hp)*GROWTH.foeHp(t), ak=(d.noScale?1:st.atk)*GROWTH.foeAtk(t);   // t＝難度
