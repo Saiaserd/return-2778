@@ -7,7 +7,7 @@
 // 礦脈 e.lnWeld（全場只有一個目標）：被我方攻擊時萊諾 +1 琥珀光；魔法攻擊再 +1，且目標魔法防禦 -1%（最多 -50%）
 // 裂隙 e.lnK：崩岩命中時消耗一層，觸發該力場階數的額外效果
 // 鑽掘 c.lnSew：剩餘回合數（可疊加），每次我方回合結束自動打一次「崩岩」（lnStrike）
-const LN_A=60, LN_V=240, LN_K=.02;   // 使用者定：.03 砍到 .008 太狠，回調至少一半（2%，約 1365 萬）
+const LN_A=60, LN_V=240, LN_K=.03;   // 使用者定：砍到 .008 是測法誤判，2026-12-29 調回 3%，不要自行下修
 // 改層數一律走 lnSet，攻擊加成才會同步
 function lnSet(c,a,v){ a=Math.min(LN_A,a); v=Math.min(LN_V,v); c.permAtk=(c.permAtk||0)+.003*(a+v-c.lnA-c.lnV); c.lnA=a; c.lnV=v; }
 const lnArc=(c,n)=>lnSet(c,c.lnA+n,c.lnV);
