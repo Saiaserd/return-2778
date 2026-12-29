@@ -749,7 +749,10 @@ const _auOver=gameOver; gameOver=function(win){ _auOver(win); sfx(win||isEndless
     const turn=document.createElement('div'); turn.id='turn';
     turn.innerHTML=`<svg viewBox="0 0 120 120"><rect x="42" y="18" width="36" height="66" rx="6"/><path d="M52 76h16"/></svg><b>請把手機轉成橫的</b><p>${android?'點一下畫面可以直接切成橫向全螢幕':'轉了沒反應？從螢幕右上角往下滑，關掉「直向鎖定」'}</p>`;
     document.body.appendChild(turn);
-    if(android){ turn.onclick=lock; if(!app) document.getElementById('tStart').addEventListener('click',lock); else lock(); }
+    if(android){ turn.onclick=lock; if(!app) document.getElementById('tStart').addEventListener('click',lock);
+      else{ lock();
+        // 主畫面開啟時，有些手機上方還是留著系統的狀態列：點畫面時若畫面沒佔滿螢幕，就改成真正的全螢幕
+        if(!/; wv\)/.test(ua)) addEventListener('click',()=>{ if(!document.fullscreenElement&&screen.height-innerHeight>2) document.documentElement.requestFullscreen({navigationUI:'hide'}).then(lock).catch(()=>{}); },true); } }
   }
   if(app||!(ios||android)) return;
   let ask=null;

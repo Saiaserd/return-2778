@@ -6,7 +6,7 @@
   --serif:"Noto Serif TC","Source Han Serif TC","PMingLiU",serif;--sans:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#0b0a10}
+html,body{margin:0;height:100%;overflow:hidden;background:#10201c}
 body{color:var(--ink);font-family:var(--sans);font-size:14px;-webkit-font-smoothing:antialiased;user-select:none}
 button{font-family:inherit;color:inherit}
 b,h1,h2,h3{font-family:var(--serif)}
