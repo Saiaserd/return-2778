@@ -47,8 +47,9 @@
     document.body.appendChild(turn);
     if(android){ turn.onclick=lock; if(!app) document.getElementById('tStart').addEventListener('click',lock);
       else{ lock();
-        // 主畫面開啟時，有些手機上方還是留著系統的狀態列：點畫面時若畫面沒佔滿螢幕，就改成真正的全螢幕
-        if(!/; wv\)/.test(ua)) addEventListener('click',()=>{ if(!document.fullscreenElement&&screen.height-innerHeight>2) document.documentElement.requestFullscreen({navigationUI:'hide'}).then(lock).catch(()=>{}); },true); } }
+        // manifest 不用 display:fullscreen：安卓 Chrome 會藏起狀態列卻留一條白的。改成 standalone，由這裡進全螢幕。
+        // 點畫面時若畫面沒佔滿螢幕，就改成真正的全螢幕
+        if(!/; wv\)/.test(ua)) addEventListener('click',()=>{ if(!document.fullscreenElement&&(screen.height-innerHeight>2||screen.width-innerWidth>2)) document.documentElement.requestFullscreen({navigationUI:'hide'}).then(lock).catch(()=>{}); },true); } }
   }
   if(app||!(ios||android)) return;
   let ask=null;
