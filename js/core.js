@@ -32,7 +32,7 @@ function stat(u,k){
     case 'def': return Math.max(0,u.def*(1+mod(u,'defPct')+(u.permDef||0)+(u.isAlly?state.teamDef:0)));
     case 'critRate': return Math.min(1.5,rawCr(u));
     case 'critDmg': return u.critDmg+mod(u,'critDmg')+(u.permCritDmg||0)+furCr(u,'cd')+(u.semiCd||0)
-      +(u.isAlly?(state.teamCd||0)+belleGem()+dmSoul()*.01+ussiShare('cd')+hollowCrit(u)+(hasBuff(u,'lolJoy')?(u.lolCd||0):0)+(overflowOn(u)?1:hasBuff(u,'dsJoy')&&findAlly('disco')?findAlly('disco').night*.01:0)*Math.max(0,rawCr(u)-1):0);
+      +(u.isAlly?(state.teamCd||0)+belleGem()+dmSoul()*.01+ussiShare('cd')+hollowCrit(u)+(hasBuff(u,'lolJoy')?(u.lolCd||0):0)+(overflowOn(u)?1:hasBuff(u,'dsJoy')&&findAlly('disco')?findAlly('disco').night*.02:0)*Math.max(0,rawCr(u)-1):0);
   }
 }
 const hasBuff=(u,key)=>u.buffs.some(b=>b.key===key);
