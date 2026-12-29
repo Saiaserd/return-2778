@@ -24,7 +24,7 @@ const crysWord=id=>{ const c=CRYSTALS[id], s=SHAPES[id]; if(!c&&!s) return 'æ²’æ
 
 function showHeroes(id,roster){
   if(id&&CHARS[id]) viewing=id; else if(!roster&&!CHARS[viewing]) viewing=CHAR_ORDER[0];
-  leaf22=''; showScreen('heroes'); stageSetActors([]); $('hRoster').hidden=!roster; Title22.page($('heroes')); renderHero(); if(roster) openRoster22();
+  leaf22=''; showScreen('heroes'); stageSetActors([]); $('hRoster').hidden=!roster; $('hBack').hidden=!!roster; Title22.page($('heroes')); renderHero(); if(roster) openRoster22();
 }
 function renderHero(dir=0){
   const id=viewing, d=CHARS[id], g=growStats(id), kit=kit22(id), tone=toneId(id), w=weaponOf(id), W=WEAPONS[w], sk=skinOf(id);

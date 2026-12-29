@@ -1412,7 +1412,7 @@ body .modal .btn{color:#10201c;background:linear-gradient(#fdf4da,#d8bf87);borde
 
 /* ====================== 大廳、角色頁、出擊（3022）。尺寸單位 --u 和戰鬥一樣＝1920×1080 設計稿上的 1 像素 ====================== */
 .p22{--ink:#10201c;--pale:#fff4cf;--gold:#f0cf74;--ember:#e27a26;--edge:#784e18;--L:calc(var(--u)*56 + var(--sl));--R:calc(var(--u)*56 + var(--sr));--T:calc(var(--u)*30 + var(--st));color:var(--pale);font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;font-weight:700;overflow:hidden;background:var(--ink)}
-.p22 *{box-sizing:border-box}.p22 button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent}.p22 button:disabled{cursor:default}
+.p22 *{box-sizing:border-box}.p22 button{all:unset;box-sizing:border-box;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}.p22 button:disabled{cursor:default}
 .p22 :is(b,h2,h3,h4,h5,h6,small,p,i,em,span){font-family:inherit;letter-spacing:0;margin:0}.p22 :is(i,em){font-style:normal}.p22 [hidden]{display:none!important}
 .p22 button:focus-visible{outline:calc(var(--u)*4) solid var(--ember);outline-offset:calc(var(--u)*3)}
 .mode-lobby #lobby22,.mode-heroes #heroes,.mode-sortie #sortie{display:block}
