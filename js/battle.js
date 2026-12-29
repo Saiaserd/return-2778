@@ -83,7 +83,8 @@ async function playCard(c,kind,key,target,ally,copy){
 }
 async function skipSlot(){                  // 跳過這一格；行動軸已經走完就是結束回合
   if(!myTurn()) return; state.phase='exec';
-  if(state.axis[state.at]){ state.axis[state.at].by='skip'; state.at++; state.ap--; }
+  if(!state.axis[state.at]) return endRound();   // 還有免費的牌也照樣結束
+  state.axis[state.at].by='skip'; state.at++; state.ap--;
   await walkAxis();
 }
 // 往下走：敵人的格子自己跑，輪到我方就停下來等出牌
