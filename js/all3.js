@@ -238,7 +238,8 @@ const Title22=(()=>{
   function loop(now){
     raf=0; if(!on22()) return; raf=requestAnimationFrame(loop);
     if(document.hidden||now-last<wait) return;
-    const dt=min(.05,(now-last)/1000||0); last=now; const t=performance.now(); step(dt); draw();
+    const dt=min(.25,(now-last)/1000||0); last=now;   // 手機很慢時也照真實時間演，入口才不會晚出現
+    const t=performance.now(); step(dt); draw();
     if(!on22()) return;
     wait=performance.now()-t>10||at22==='page'?30:0;                 // 手機畫不動就改成一秒 30 張
   }
