@@ -118,3 +118,5 @@ button,.card,.tile{touch-action:manipulation}
 #install li:before{content:counter(s);position:absolute;left:0;top:10px;width:26px;height:26px;border-radius:50%;background:#7dd3fc;color:#06203b;font-weight:700;text-align:center;line-height:26px}
 #install svg{width:20px;height:20px;vertical-align:-4px;stroke:#7dd3fc;fill:none;stroke-width:2}
 #install .note{font-size:13px;color:#ffd98a;margin:8px 0 0;line-height:1.55}
+#title #verTag{pointer-events:auto;cursor:pointer;padding:14px 0 6px 24px}
+#barTest{position:fixed;left:calc(12px + var(--sl));right:calc(12px + var(--sr));top:50%;transform:translateY(-50%);z-index:120;padding:12px;background:#10201cf2;color:#fff4cf;display:flex;flex-wrap:wrap;gap:8px}#barTest pre{flex:1 0 100%;margin:0;font:600 12px/1.6 sans-serif;white-space:pre-wrap}#barTest button{min-height:46px;padding:0 14px;border:0;background:#e27a26;color:#fff;font:700 15px sans-serif}

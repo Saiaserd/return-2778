@@ -31,6 +31,23 @@
       const b=document.createElement('button'); b.id='newVer'; b.className='btn main'; b.textContent='有新版本，點這裡更新'; b.onclick=()=>location.reload(); document.body.appendChild(b); }catch(e){} };
   document.addEventListener('visibilitychange',check); setTimeout(check,3000);
 
+  // ---------- 畫面測試：點標題右下角的版本號打開，用來找安卓上方白條的原因（找到後就刪） ----------
+  tag.onclick=()=>{ if(window.barTest) return; window.barTest=1;
+    const root=document.documentElement, vp=document.querySelector('meta[name=viewport]'), th=document.querySelector('meta[name=theme-color]'), vp0=vp.content, th0=th.content, box=document.createElement('div'); let last='';
+    const full=()=>root.requestFullscreen({navigationUI:'hide'}), T={
+      '1 取消鏡頭區延伸':()=>{ vp.content=vp0.replace(',viewport-fit=cover',''); },
+      '2 離開全螢幕':()=>document.fullscreenElement&&document.exitFullscreen(),
+      '3 進全螢幕':full,
+      '4 取消延伸＋重進':async()=>{ vp.content=vp0.replace(',viewport-fit=cover',''); if(document.fullscreenElement) await document.exitFullscreen(); await new Promise(r=>setTimeout(r,400)); await full(); },
+      '5 解除橫向鎖定':()=>screen.orientation.unlock(),
+      '6 狀態列改橘色':()=>{ th.content='#e27a26'; },
+      '關閉':()=>{ vp.content=vp0; th.content=th0; clearInterval(tm); box.remove(); window.barTest=0; } };
+    box.id='barTest'; box.innerHTML='<pre></pre>'+Object.keys(T).map(k=>`<button>${k}</button>`).join('');
+    box.onclick=async e=>{ e.stopPropagation(); const b=e.target.closest('button'); if(!b) return; last=b.textContent; try{ await T[last](); last+=' ✓'; }catch(x){ last+=' ✗ '+x.name; } show(); };
+    const show=()=>{ const cs=getComputedStyle(root), v=window.visualViewport, mode=['fullscreen','standalone','minimal-ui','browser'].find(m=>matchMedia(`(display-mode:${m})`).matches);
+      box.firstChild.textContent=`${ver}　${mode}　全螢幕:${document.fullscreenElement?'是':'否'}　${last}\n視窗 ${innerWidth}×${innerHeight}　外框 ${outerWidth}×${outerHeight}　螢幕 ${screen.width}×${screen.height}　可見 ${v?Math.round(v.width)+'×'+Math.round(v.height)+' y'+Math.round(v.offsetTop):'-'}\n安全區 上${cs.getPropertyValue('--st')} 右${cs.getPropertyValue('--sr')} 下${cs.getPropertyValue('--sb')} 左${cs.getPropertyValue('--sl')}　倍率 ${devicePixelRatio}　${(ua.match(/(Chrome|SamsungBrowser)\/[\d.]+/g)||[]).join(' ')}`; };
+    document.body.appendChild(box); show(); const tm=setInterval(show,700); };
+
   // ---------- 加入主畫面 ----------
   const ua=navigator.userAgent, ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1), android=/Android/.test(ua);
   const app=navigator.standalone===true||matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||/; wv\)/.test(ua);
@@ -49,7 +66,7 @@
       else{ lock();
         // manifest 不用 display:fullscreen：安卓 Chrome 會藏起狀態列卻留一條白的。改成 standalone，由這裡進全螢幕。
         // 點畫面時若畫面沒佔滿螢幕，就改成真正的全螢幕
-        if(!/; wv\)/.test(ua)) addEventListener('click',()=>{ if(!document.fullscreenElement&&(screen.height-innerHeight>2||screen.width-innerWidth>2)) document.documentElement.requestFullscreen({navigationUI:'hide'}).then(lock).catch(()=>{}); },true); } }
+        if(!/; wv\)/.test(ua)) addEventListener('click',()=>{ if(!window.barTest&&!document.fullscreenElement&&(screen.height-innerHeight>2||screen.width-innerWidth>2)) document.documentElement.requestFullscreen({navigationUI:'hide'}).then(lock).catch(()=>{}); },true); } }
   }
   if(app||!(ios||android)) return;
   let ask=null;
