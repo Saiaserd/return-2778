@@ -23,7 +23,7 @@ jobs:
           npm init -y >/dev/null
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           mkdir www && rsync -a --exclude .git --exclude .github ../site/ www/
-          npx cap init "基本世界 3022" com.saiaserd.return2778 --web-dir www
+          npx cap init "重返未來 2778" com.saiaserd.return2778 --web-dir www
           npx cap add android
           mkdir -p assets && cp www/assets/icon-1024.png assets/icon-only.png
           cp www/assets/icon-1024.png assets/icon-foreground.png
@@ -41,4 +41,4 @@ jobs:
           cp app/android/app/build/outputs/apk/debug/app-debug.apk return-2778.apk
           cd site
           gh release delete latest -y --cleanup-tag || true
-          gh release create latest ../return-2778.apk -t "基本世界 3022 Android 版" -n "手機下載 return-2778.apk 後安裝（需允許安裝未知來源的應用程式）"
+          gh release create latest ../return-2778.apk -t "重返未來 2778 Android 版" -n "手機下載 return-2778.apk 後安裝（需允許安裝未知來源的應用程式）"

@@ -54,8 +54,8 @@
   addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); ask=e; });
   const share='<svg viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>', plus='<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg>';
   const steps=inApp?['點畫面角落的「⋯」或分享圖示，選「用瀏覽器開啟」'+(ios?'（Safari）':''),'開好以後，再按一次這個「'+btn.textContent+'」按鈕']
-    :ios?[`點 Safari 的分享圖示 ${share}（沒看到就先點網址列旁的「⋯」）`,`往下滑，選「加入主畫面」 ${plus}`,'按右上角「加入」，回到桌面點「基本世界」圖示開始玩']
-    :['點瀏覽器右上角的「⋮」','選「加到主畫面」或「安裝應用程式」','回到桌面點「基本世界」圖示開始玩'];
+    :ios?[`點 Safari 的分享圖示 ${share}（沒看到就先點網址列旁的「⋯」）`,`往下滑，選「加入主畫面」 ${plus}`,'按右上角「加入」，回到桌面點「重返未來」圖示開始玩']
+    :['點瀏覽器右上角的「⋮」','選「加到主畫面」或「安裝應用程式」','回到桌面點「重返未來」圖示開始玩'];
   const box=document.createElement('div'); box.className='modal'; box.id='install';
   box.innerHTML=`<div class="box"><h2>全螢幕玩</h2>加到主畫面後，就會像一般 App 一樣開啟，沒有網址列，畫面比較大。
     <ol>${steps.map(s=>`<li>${s}</li>`).join('')}</ol>${window.top!==window?`<p class="note">先用手機瀏覽器開這個網址：<br><a href="${URL0}" target="_blank" rel="noopener" style="color:#7dd3fc">${URL0}</a></p>`:''}

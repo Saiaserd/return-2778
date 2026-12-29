@@ -1,9 +1,9 @@
 'use strict';
-// 標題畫面（3022）：年份往上跑，另一顆星球越靠越近，數到 3022 那一刻撞上黑太陽。
+// 標題畫面（3022）：年份往上跑，另一顆星球越靠越近，數到 2778 那一刻撞上黑太陽。
 // 畫法和 Godot 版一樣；碎塊形狀在 assets/title/shapes.js（從 Godot 匯出）。
 // 三層：gl＝天空與海面（著色器）、layer＝殘骸＋星球＋數字（畫好後交給 gl，海面才照得到）、front＝人影、浮石、前景岩塊
 const Title22=(()=>{
-  const NAME='基本世界', FROM=2026, TO=3022;
+  const NAME='重返未來', FROM=2026, TO=2778;
   let INK=[16,32,28]; const HIGH=[207,138,28], LOW=[240,207,116], PALE=[255,244,207];
   const EMBER=[216,112,28], CRUST=[122,69,23], DARK2=[90,49,16], LIGHT2=[168,101,28];
   const AT=[.66,-.54], R2=.6, HIT=T22.hit, TAU=Math.PI*2;
@@ -284,6 +284,6 @@ const Title22=(()=>{
   addEventListener('resize',()=>{ if(still&&on22()) draw(); });
   const skip=e=>{ if(intro>=0&&document.body.classList.contains('mode-title')){ e.preventDefault(); e.stopPropagation(); settle(); } };
   addEventListener('click',skip,true); addEventListener('keydown',skip,true);
-  setup(); raw.onload=()=>{ dye(); if(still) draw(); }; document.fonts?.load('900 100px "Noto Serif TC"','3022基本世界').then(()=>still&&draw());
+  setup(); raw.onload=()=>{ dye(); if(still) draw(); }; document.fonts?.load('900 100px "Noto Serif TC"','0123456789重返未來').then(()=>still&&draw());
   return {open,go,backdrop,lobby,page};
 })();

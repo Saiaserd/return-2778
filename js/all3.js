@@ -1,9 +1,9 @@
 'use strict';
-// 標題畫面（3022）：年份往上跑，另一顆星球越靠越近，數到 3022 那一刻撞上黑太陽。
+// 標題畫面（3022）：年份往上跑，另一顆星球越靠越近，數到 2778 那一刻撞上黑太陽。
 // 畫法和 Godot 版一樣；碎塊形狀在 assets/title/shapes.js（從 Godot 匯出）。
 // 三層：gl＝天空與海面（著色器）、layer＝殘骸＋星球＋數字（畫好後交給 gl，海面才照得到）、front＝人影、浮石、前景岩塊
 const Title22=(()=>{
-  const NAME='基本世界', FROM=2026, TO=3022;
+  const NAME='重返未來', FROM=2026, TO=2778;
   let INK=[16,32,28]; const HIGH=[207,138,28], LOW=[240,207,116], PALE=[255,244,207];
   const EMBER=[216,112,28], CRUST=[122,69,23], DARK2=[90,49,16], LIGHT2=[168,101,28];
   const AT=[.66,-.54], R2=.6, HIT=T22.hit, TAU=Math.PI*2;
@@ -284,7 +284,7 @@ const Title22=(()=>{
   addEventListener('resize',()=>{ if(still&&on22()) draw(); });
   const skip=e=>{ if(intro>=0&&document.body.classList.contains('mode-title')){ e.preventDefault(); e.stopPropagation(); settle(); } };
   addEventListener('click',skip,true); addEventListener('keydown',skip,true);
-  setup(); raw.onload=()=>{ dye(); if(still) draw(); }; document.fonts?.load('900 100px "Noto Serif TC"','3022基本世界').then(()=>still&&draw());
+  setup(); raw.onload=()=>{ dye(); if(still) draw(); }; document.fonts?.load('900 100px "Noto Serif TC"','0123456789重返未來').then(()=>still&&draw());
   return {open,go,backdrop,lobby,page};
 })();
 
@@ -481,7 +481,7 @@ const foeKey=k=>{ const d=ENEMY_DEFS[k]; return d.art||(d.fallback&&!hasArt(k)?d
 const foes22=w=>[...new Set(w.flat())].sort((a,b)=>ENEMY_DEFS[a].maxHp-ENEMY_DEFS[b].maxHp);
 const names22=l=>{ const n={}; l.forEach(k=>n[k]=(n[k]||0)+1); return Object.keys(n).map(k=>ENEMY_DEFS[k].name+(n[k]>1?` ×${n[k]}`:'')).join('、'); };
 const waves22=w=>w.map((l,i)=>`第 ${i+1} 波　${names22(l)}`);
-const MODES22={stage:'一般',camp:'征途',case:'怪異調查',maze:'迷宮'};
+const MODES22={stage:'關卡',camp:'征途',case:'怪異調查',maze:'迷宮'};
 let mode22='stage', step22s='pick', chap22=0, node22=0, maze22='star', only22s='';
 try{ const m=localStorage.getItem('w3022.mode'); if(MODES22[m]) mode22=m; }catch(e){}
 let stage22=stageKey==='hard'?'hard':'normal';
@@ -490,17 +490,24 @@ function showSortie(step='pick',mode){ if(mode) mode22=mode; step22s=run22()?'pi
 // 每種玩法：左邊的卡片、第二排、右邊的情報
 const PICK22={
   stage(){ const S=STAGES[stage22], t=tierOf(stage22), most=tierOpen(stage22), f=foes22(S.waves), pay=GROWTH.win[stage22]*(1+GROWTH.tierGain*(t-1));
-    return {row:['normal','hard'].map(k=>[k,STAGES[k].name,k===stage22]), cells:Array.from({length:GROWTH.maxTier},(_,i)=>({v:i+1,name:`難度 ${i+1}`,sub:i+1>most?'未開放':i+1===most?'可挑戰':'已通過',foe:f[i%f.length],on:i+1===t,shut:i+1>most})),
-      title:`${S.name}・難度 ${t}`, sub:`星塵 ${Math.round(pay).toLocaleString()}`, foe:f[f.length-1], text:[...waves22(S.waves),t>1&&`敵人生命 +${Math.round((GROWTH.foeHp(t)-1)*100)}%、攻擊 +${Math.round((GROWTH.foeAtk(t)-1)*100)}%`,t===most&&t<GROWTH.maxTier&&`打贏會開放難度 ${t+1}`]}; },
+    const big=k=>{ const l=foes22(STAGES[k].waves), n=tierOpen(k); return `<button class="po ${k===stage22?'on':''}" data-k="${k}" style="--e:${foeTone(l[l.length-1])}"><span class="pf2"><span class="ar grp">${ORB22}${l.slice(-4).map(foeImg).join('')}</span><span class="nb"><b>${STAGES[k].name}</b><small>${n>1?`已通過難度 ${n-1}`:'尚未通過'}</small></span></span></button>`; };
+    return {left:`<div class="ps two">${['normal','hard'].map(big).join('')}</div><h3 class="th">難度 ${t}<small>${t>=GROWTH.maxTier?'最高難度':t===most?`打贏會開放難度 ${t+1}`:'已通過'}</small></h3><div class="tr">${Array.from({length:GROWTH.maxTier},(_,i)=>`<button data-v="${i+1}" class="${i+1<most?'won':''}" aria-pressed="${i+1===t}" ${i+1>most?'disabled':''} aria-label="難度 ${i+1}">${i+1}</button>`).join('')}</div>`,
+      title:`${S.name}・難度 ${t}`, sub:`星塵 ${Math.round(pay).toLocaleString()}`, foe:f[f.length-1], waves:S.waves, text:[t>1&&`敵人生命 +${Math.round((GROWTH.foeHp(t)-1)*100)}%、攻擊 +${Math.round((GROWTH.foeAtk(t)-1)*100)}%`]}; },
   camp(){ const C=CAMP[chap22]; if(!campOpen(chap22,node22)) node22=0; const N=C.nodes[node22], s=starOf(chap22,node22), ok=campOpen(chap22,node22);
-    return {row:CAMP.map((c,i)=>[i,c.n,i===chap22]), cells:C.nodes.map((n,i)=>({v:i,name:`${campId(chap22,i)} ${n[0]}`,sub:campOpen(chap22,i)?'★'.repeat(starOf(chap22,i))+'☆'.repeat(3-starOf(chap22,i)):'未開放',foe:foes22(n[1]).pop(),on:i===node22&&ok,shut:!campOpen(chap22,i)})),
-      title:`${campId(chap22,node22)} ${N[0]}`, sub:`建議 Lv.${campLv(chap22,node22)}　星塵 ${campPay(chap22,node22).toLocaleString()}${s?'':'（首通 ×3）'}`, foe:foes22(N[1]).pop(), shut:!ok, text:[...waves22(N[1]),`三星：通關、無人倒下、${campTurns(chap22,node22)} 回合內`,C.rule&&`${C.rule.n}：${C.rule.t}`,ok?`總星數 ${campTotal()} / 72`:'先通關前一章最後一關']}; },
+    const X=[9.500,26,42.500,59,75.500,91], Y=[61,31,61,31,61,35], got=C.nodes.reduce((n,_,i)=>n+starOf(chap22,i),0);
+    const road=C.nodes.slice(1).map((_,i)=>`<line x1="${X[i]}%" y1="${Y[i]}%" x2="${X[i+1]}%" y2="${Y[i+1]}%" class="${campOpen(chap22,i+1)?'ok':''}"/>`).join('');
+    const seen={}, face=C.nodes.map((n,i)=>{ const l=foes22(n[1]), f=i===5?l[l.length-1]:l.reduce((a,k)=>(seen[k]||0)<=(seen[a]||0)?k:a); seen[f]=(seen[f]||0)+1; return f; });   // 每站盡量放不同的敵人
+    const stop=(n,i)=>{ const f=face[i], can=campOpen(chap22,i), k=starOf(chap22,i); return `<button class="nd ${i===5?'last':''}" data-v="${i}" aria-pressed="${i===node22&&can}" style="left:${X[i]}%;top:${Y[i]}%;--e:${foeTone(f)}" ${can?'':'disabled'}><span class="nf"><span>${foeImg(f)}</span></span><b>${campId(chap22,i)} ${n[0]}</b><small>${can?'★'.repeat(k)+'☆'.repeat(3-k):'未開放'}</small></button>`; };
+    return {row:CAMP.map((c,i)=>[i,c.n,i===chap22]), left:`<div class="rd">${ORB22}<svg class="ln">${road}</svg>${C.nodes.map(stop).join('')}<p>${C.n}　★ ${got} / ${C.nodes.length*3}</p></div>`,
+      title:`${campId(chap22,node22)} ${N[0]}`, sub:`建議 Lv.${campLv(chap22,node22)}　星塵 ${campPay(chap22,node22).toLocaleString()}${s?'':'（首通 ×3）'}`, foe:foes22(N[1]).pop(), waves:N[1], shut:!ok, text:[`三星：通關、無人倒下、${campTurns(chap22,node22)} 回合內`,C.rule&&`${C.rule.n}：${C.rule.t}`,ok?`總星數 ${campTotal()} / 72`:'先通關前一章最後一關']}; },
   case(){ const C=edCur(), b=edBest(edCase); return {cells:ED_CASES.map((x,i)=>({v:i,name:x.title,sub:edBest(i)?`${edRank(edBest(i),i)}　${edBest(i).toLocaleString()}`:'未調查',foe:x.id,on:i===edCase})),
-      title:C.title, sub:`${C.no}　${C.name}`, foe:C.id, text:[C.intro,`${ENDLESS.turns} 回合內累積傷害當積分，血條每打空一次威脅升一級。`,b&&`最高紀錄 ${b.toLocaleString()} 分（${edRank(b)}）`]}; },
+      title:C.title, sub:`${C.no}　${C.name}`, foe:C.id, noArt:1, text:[C.intro,`大招【${C.ult}】${C.s}`,`${ENDLESS.turns} 回合內累積傷害當積分，血條每打空一次威脅升一級。`], more:`<span class="rks">${ED_RANKS.map(([n,v])=>{ const need=v*(C.rank||1); return `<span class="${b&&edRank(b)===n?'me':''}"><b>${n}</b><i>${need?need.toLocaleString():'參加就有'}</i></span>`; }).join('')}</span><p>${b?`最高紀錄 ${b.toLocaleString()} 分`:'還沒有紀錄'}</p>`}; },
   maze(){ const C=MAZES[maze22], lord=m=>{ const B=m==='star'?MZ_BOSS:MAZES[m].boss, k=Object.keys(B); return B[k[k.length-1]][0]; }, first={star:'slime',forge:'forgelord',mirror:'leviathan',void:'abyss',sand:'knight',throne:'eclipseking'};
     return {cells:MAZE_ORDER.map(m=>({v:m,name:MAZES[m].n,sub:'★'.repeat(MAZES[m].stars)+(mzBestOf(m)>=MAZES[m].top?'　通關':`　${mzBestOf(m)}／${MAZES[m].top} 層`),foe:first[m],on:m===maze22})),
       title:C.n, sub:`${'★'.repeat(C.stars)}　${C.top} 層`, foe:lord(maze22), text:[C.desc,C.ruleT||'沒有特殊規則','每層選一扇門，打贏選一張卡牌，生命帶到下一層。進去後不能換人。']}; },
 };
+// 每一波有誰：頭像＋數量
+const line22=w=>`<span class="wvs">${w.map((l,i)=>{ const n={}; l.forEach(k=>n[k]=(n[k]||0)+1); return `<span class="wv"><i>${w.length>1?`第 ${i+1} 波`:'敵人'}</i>${Object.keys(n).map(k=>`<span class="wf" style="--e:${foeTone(k)}"><span>${foeImg(k)}${n[k]>1?`<em>×${n[k]}</em>`:''}</span><small>${ENEMY_DEFS[k].name}</small></span>`).join('')}</span>`; }).join('')}</span>`;
 const poster22=c=>`<button class="po ${c.on?'on':''}" data-v="${c.v}" style="--e:${foeTone(c.foe)}" ${c.shut?'disabled':''}><span class="pf2"><span class="ar">${ORB22}${foeImg(c.foe)}</span><span class="nb"><b>${c.name}</b><small>${c.sub}</small></span></span></button>`;
 const mate22=(id,i,note)=>id?`<button class="mt" data-slot="${i}" style="--e:${toneId(id)}"><span class="pf2"><span class="ar">${face22(id)}</span><span class="nb"><b>${CHARS[id].name}</b><small>${note}</small></span></span></button>`:`<button class="mt none" data-slot="${i}"><span class="pf2"><b>${i+1}</b></span></button>`;
 function renderSortie(){
@@ -514,8 +521,8 @@ function renderSortie(){
         <h3>隊伍 ${picked.length}／${TEAM_SIZE}<button id="soInfo">${picked.length?'點隊員移出':''}</button></h3><div class="ms">${Array.from({length:TEAM_SIZE},(_,i)=>mate22(picked[i],i,'Lv.'+(picked[i]?lvOf(picked[i]):''))).join('')}</div>
         <button class="go22" id="soGo" ${picked.length?'':'disabled'}>${mode22==='maze'?'進入迷宮':'開戰'}</button></aside></div>`;
     B.querySelector('.fl').scrollTop=top; return; }
-  B.innerHTML=`<div class="so"><div class="lf2">${P.row?`<nav class="r2n" data-r="row">${P.row.map(([v,n,on])=>`<button data-k="${v}" aria-pressed="${on}">${n}</button>`).join('')}</nav>`:''}<div class="ps ${P.cells.length>6?'five':''}">${P.cells.map(poster22).join('')}</div></div>
-    <aside class="slate" style="--e:${foeTone(P.foe)}"><span class="pf2"><span class="ar">${ORB22}${foeImg(P.foe)}</span><span class="tx2"><b>${P.title}</b><small>${P.sub}</small><span class="ls">${P.text.filter(Boolean).map(t=>`<p>${t}</p>`).join('')}</span><button class="go22" id="soNext" ${P.shut?'disabled':''}>選擇隊伍 ›</button></span></span></aside></div>`;
+  B.innerHTML=`<div class="so"><div class="lf2">${P.row?`<nav class="r2n" data-r="row">${P.row.map(([v,n,on])=>`<button data-k="${v}" aria-pressed="${on}">${n}</button>`).join('')}</nav>`:''}${P.left||`<div class="ps">${P.cells.map(poster22).join('')}</div>`}</div>
+    <aside class="slate" style="--e:${foeTone(P.foe)}"><span class="pf2">${P.waves||P.noArt?'':`<span class="ar">${ORB22}${foeImg(P.foe)}</span>`}<span class="tx2"><b>${P.title}</b><small>${P.sub}</small>${P.waves?line22(P.waves):''}<span class="ls">${P.text.filter(Boolean).map(t=>`<p>${t}</p>`).join('')}${P.more||''}</span><button class="go22" id="soNext" ${P.shut?'disabled':''}>選擇隊伍 ›</button></span></span></aside></div>`;
 }
 // 正在走迷宮
 function renderRun(B){
@@ -533,8 +540,7 @@ $('soBack').onclick=()=>{ if(step22s==='team'){ step22s='pick'; renderSortie(); 
 let sureQuit=0;
 $('soBody').onclick=e=>{ const b=e.target.closest('button'); if(!b) return;
   if(b.dataset.k!=null){ const r=b.parentNode.dataset.r; if(r==='kind') only22s=b.dataset.k; else if(mode22==='stage') stage22=b.dataset.k; else{ chap22=+b.dataset.k; node22=0; CAMP[chap22].nodes.forEach((_,i)=>{ if(campOpen(chap22,i)) node22=i; }); } if(r==='kind') $('soBody').querySelector('.fl').scrollTop=0; return renderSortie(); }
-  if(b.dataset.v!=null){ const v=b.dataset.v; if(b.classList.contains('on')){ step22s='team'; return renderSortie(); }
-    if(mode22==='stage'){ grow.tier[stage22]=+v; growSave(); } else if(mode22==='camp') node22=+v; else if(mode22==='case') edSetCase(+v); else maze22=v; return renderSortie(); }
+  if(b.dataset.v!=null){ const v=b.dataset.v; if(mode22==='stage'){ grow.tier[stage22]=+v; growSave(); } else if(mode22==='camp') node22=+v; else if(mode22==='case') edSetCase(+v); else maze22=v; return renderSortie(); }
   if(b.id==='soNext'){ step22s='team'; return renderSortie(); }
   if(b.classList.contains('rc')){ const n=picked.indexOf(b.dataset.id); if(n>=0) picked.splice(n,1); else if(picked.length<TEAM_SIZE){ picked.push(b.dataset.id); preload22([b.dataset.id]); } else return toast(`最多 ${TEAM_SIZE} 位，先點隊員移出一位`); return renderSortie(); }
   if(b.dataset.slot!=null){ if(!run22()){ picked.splice(+b.dataset.slot,1); renderSortie(); } return; }
@@ -738,8 +744,8 @@ const _auOver=gameOver; gameOver=function(win){ _auOver(win); sfx(win||isEndless
   addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); ask=e; });
   const share='<svg viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>', plus='<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg>';
   const steps=inApp?['點畫面角落的「⋯」或分享圖示，選「用瀏覽器開啟」'+(ios?'（Safari）':''),'開好以後，再按一次這個「'+btn.textContent+'」按鈕']
-    :ios?[`點 Safari 的分享圖示 ${share}（沒看到就先點網址列旁的「⋯」）`,`往下滑，選「加入主畫面」 ${plus}`,'按右上角「加入」，回到桌面點「基本世界」圖示開始玩']
-    :['點瀏覽器右上角的「⋮」','選「加到主畫面」或「安裝應用程式」','回到桌面點「基本世界」圖示開始玩'];
+    :ios?[`點 Safari 的分享圖示 ${share}（沒看到就先點網址列旁的「⋯」）`,`往下滑，選「加入主畫面」 ${plus}`,'按右上角「加入」，回到桌面點「重返未來」圖示開始玩']
+    :['點瀏覽器右上角的「⋮」','選「加到主畫面」或「安裝應用程式」','回到桌面點「重返未來」圖示開始玩'];
   const box=document.createElement('div'); box.className='modal'; box.id='install';
   box.innerHTML=`<div class="box"><h2>全螢幕玩</h2>加到主畫面後，就會像一般 App 一樣開啟，沒有網址列，畫面比較大。
     <ol>${steps.map(s=>`<li>${s}</li>`).join('')}</ol>${window.top!==window?`<p class="note">先用手機瀏覽器開這個網址：<br><a href="${URL0}" target="_blank" rel="noopener" style="color:#7dd3fc">${URL0}</a></p>`:''}
