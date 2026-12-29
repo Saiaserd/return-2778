@@ -3,7 +3,7 @@
 // 畫法和 Godot 版一樣；碎塊形狀在 assets/title/shapes.js（從 Godot 匯出）。
 // 三層：gl＝天空與海面（著色器）、layer＝殘骸＋星球＋數字（畫好後交給 gl，海面才照得到）、front＝人影、浮石、前景岩塊
 const Title22=(()=>{
-  const NAME='重返未來', FROM=2026, TO=2778;
+  const NAME='基本世界', FROM=2026, TO=2778;
   let INK=[16,32,28]; const HIGH=[207,138,28], LOW=[240,207,116], PALE=[255,244,207];
   const EMBER=[216,112,28], CRUST=[122,69,23], DARK2=[90,49,16], LIGHT2=[168,101,28];
   const AT=[.66,-.54], R2=.6, HIT=T22.hit, TAU=Math.PI*2;
@@ -284,7 +284,7 @@ const Title22=(()=>{
   addEventListener('resize',()=>{ if(still&&on22()) draw(); });
   const skip=e=>{ if(intro>=0&&document.body.classList.contains('mode-title')){ e.preventDefault(); e.stopPropagation(); settle(); } };
   addEventListener('click',skip,true); addEventListener('keydown',skip,true);
-  setup(); raw.onload=()=>{ dye(); if(still) draw(); }; document.fonts?.load('900 100px "Noto Serif TC"','0123456789重返未來').then(()=>still&&draw());
+  setup(); raw.onload=()=>{ dye(); if(still) draw(); }; document.fonts?.load('900 100px "Noto Serif TC"','0123456789基本世界').then(()=>still&&draw());
   return {open,go,backdrop,lobby,page};
 })();
 
@@ -744,8 +744,8 @@ const _auOver=gameOver; gameOver=function(win){ _auOver(win); sfx(win||isEndless
   addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); ask=e; });
   const share='<svg viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>', plus='<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8m-4-4h8"/></svg>';
   const steps=inApp?['點畫面角落的「⋯」或分享圖示，選「用瀏覽器開啟」'+(ios?'（Safari）':''),'開好以後，再按一次這個「'+btn.textContent+'」按鈕']
-    :ios?[`點 Safari 的分享圖示 ${share}（沒看到就先點網址列旁的「⋯」）`,`往下滑，選「加入主畫面」 ${plus}`,'按右上角「加入」，回到桌面點「重返未來」圖示開始玩']
-    :['點瀏覽器右上角的「⋮」','選「加到主畫面」或「安裝應用程式」','回到桌面點「重返未來」圖示開始玩'];
+    :ios?[`點 Safari 的分享圖示 ${share}（沒看到就先點網址列旁的「⋯」）`,`往下滑，選「加入主畫面」 ${plus}`,'按右上角「加入」，回到桌面點「基本世界」圖示開始玩']
+    :['點瀏覽器右上角的「⋮」','選「加到主畫面」或「安裝應用程式」','回到桌面點「基本世界」圖示開始玩'];
   const box=document.createElement('div'); box.className='modal'; box.id='install';
   box.innerHTML=`<div class="box"><h2>全螢幕玩</h2>加到主畫面後，就會像一般 App 一樣開啟，沒有網址列，畫面比較大。
     <ol>${steps.map(s=>`<li>${s}</li>`).join('')}</ol>${window.top!==window?`<p class="note">先用手機瀏覽器開這個網址：<br><a href="${URL0}" target="_blank" rel="noopener" style="color:#7dd3fc">${URL0}</a></p>`:''}
