@@ -105,7 +105,7 @@ const Title22=(()=>{
   // ---------- 年份：天空前是墨色，壓在黑太陽上的部分反白 ----------
   const LEAN=[-3.2,1.6,-1.2,5].map(d=>d*PI/180);
   function digits(dx,dy){
-    if(at22==='page') return; const lob=at22==='lobby';
+    if(calm()) return; const lob=at22==='lobby';
     const s=String(Math.round(year)).padStart(4,'0'), pad=max(96*H/1080,W*.055), fs=lob?R*.8:H*.5, cell=lob?fs*.66:(W-pad*.7-W*.365)/4, x0=lob?W/2-cell*2:W*.365;
     const put=()=>{ g.font=`900 ${fs}px "Noto Serif TC",serif`; g.textAlign='center'; g.textBaseline='alphabetic';
       for(let i=0;i<4;i++){ const w=min(cell/g.measureText('0').width,1.12); g.save(); g.translate(x0+cell*(i+.5)+dx,hz+H*(lob?.006:.012)+dy); g.rotate(LEAN[i]*tilt); g.scale(w,1.22); g.fillText(s[i],0,0); g.restore(); } };
@@ -190,6 +190,7 @@ const Title22=(()=>{
     if(w===W&&h===H&&was22===at22) return; was22=at22; W=w; H=h; for(const c of [glc,fc,lc]){ c.width=W; c.height=H; }
     hz=H*.715; R=H*.285; const pad=max(96*H/1080,W*.055); sun=[pad+(W-pad)*.66,H*.375];
     if(at22==='lobby'){ hz=H*.6; R=min(H*.285,W*.168); sun=[W/2,hz-R*.88]; rocks.forEach(seat); }
+    if(at22==='sea'){ hz=H*.66; R=min(H*.4,W*.24); sun=[W*.35,hz-R*.86]; }
     if(at22==='page'){ hz=H*.667; R=H*.47; sun=[W*.455,H*.44]; }
   }
   function draw(){
@@ -199,9 +200,9 @@ const Title22=(()=>{
     l.globalAlpha=soft; l.save(); l.translate(jx*.5,jy*.5); ruins(); l.restore(); l.globalAlpha=1;
     const core=at(HIT); l.save(); l.translate(jx+core[0]-look[0]*H*.006,jy+core[1]); l.scale(zoomIn,zoomIn); l.translate(-core[0],-core[1]); planets(); l.restore();
     digits(-jx,-jy); if(at22==='lobby') rocks.forEach(rock);
-    if(ok){ gl.viewport(0,0,W,H); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,lc); gl.uniform2f(U.view,W,H); gl.uniform2f(U.sun,...sun); gl.uniform1f(U.R,R); gl.uniform1f(U.hz,hz); gl.uniform1f(U.clock,clock); gl.uniform1f(U.S,1080/H); gl.uniform1f(U.veil,at22==='page'?.5:0); gl.uniform3f(U.ink,...INK.map(v=>v/255)); gl.drawArrays(gl.TRIANGLES,0,3); }
+    if(ok){ gl.viewport(0,0,W,H); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,lc); gl.uniform2f(U.view,W,H); gl.uniform2f(U.sun,...sun); gl.uniform1f(U.R,R); gl.uniform1f(U.hz,hz); gl.uniform1f(U.clock,clock); gl.uniform1f(U.S,1080/H); gl.uniform1f(U.veil,at22==='page'?.5:at22==='sea'?.12:0); gl.uniform3f(U.ink,...INK.map(v=>v/255)); gl.drawArrays(gl.TRIANGLES,0,3); }
     g=f; f.clearRect(0,0,W,H); if(!ok) f.drawImage(lc,0,0);
-    if(at22==='page') return; if(at22==='title') figure(); f.globalAlpha=soft; near(); f.globalAlpha=1;
+    if(calm()) return; if(at22==='title') figure(); f.globalAlpha=soft; near(); f.globalAlpha=1;
     if(enter>=0){ const r=hypot(max(core[0],W-core[0]),max(core[1],H-core[1]))*min(1,enter)**3; if(r>0){ const e=f.createRadialGradient(...core,r,...core,r+H*.09); e.addColorStop(0,css(PALE)); e.addColorStop(1,css(PALE,0)); f.fillStyle=e; f.fillRect(0,0,W,H); } }
   }
 
@@ -224,7 +225,7 @@ const Title22=(()=>{
     clock+=dt;
     if(at22==='lobby'){ open22+=dt; burst=.3+.7*(1-2**(-10*min(1,open22/1.5))); rocks.forEach(b=>b.heat+=((b.want||0)-b.heat)*(1-Math.exp(-dt*12)));
       const t=matchMedia('(hover:hover)').matches?aim:[sin(clock*.35)*.5,sin(clock*.27)*.2]; look[0]+=(t[0]-look[0])*(1-Math.exp(-dt*4)); look[1]+=(t[1]-look[1])*(1-Math.exp(-dt*4)); const e=document.getElementById('lbHero'); if(e) e.style.transform=`translate(${(-look[0]*1.3).toFixed(2)}vh,${(-look[1]*.4).toFixed(2)}vh)`; return; }
-    if(at22==='page') return;
+    if(calm()) return;
     if(intro>=0){ intro+=dt; const a=clamp(intro/3), b=intro-3;
       year=lerp(FROM,TO,a**3); fall=1-a**3; shake=.25*(a>=1?1:2**(10*a-10)); burst=0; soft=0; tilt=0;
       if(b>0){ const q=clamp(b/1.1), n=1-clamp((b-.05)/.9); burst=max(0,back(q)); flash=b<.05?b/.05:clamp(1-(b-.05))**2; shake=b<.05?1:n*n; soft=clamp(b/.9); tilt=spring(b/.9); }
@@ -241,10 +242,10 @@ const Title22=(()=>{
     const dt=min(.25,(now-last)/1000||0); last=now;   // 手機很慢時也照真實時間演，入口才不會晚出現
     const t=performance.now(); step(dt); draw();
     if(!on22()) return;
-    wait=performance.now()-t>10||at22==='page'?30:0;                 // 手機畫不動就改成一秒 30 張
+    wait=performance.now()-t>10||calm()?30:0;                 // 手機畫不動就改成一秒 30 張
   }
-  const on22=()=>document.body.classList.contains('mode-'+({title:'title',lobby:'lobby',page:'heroes'})[at22]);
-  function move(page,host){ at22=page; host.prepend(glc,fc); fc.style.display=page==='page'?'none':''; still22=''; tidy=page==='page'; const p=page==='page'; INK=p?[94,58,16]:[16,32,28]; settle(); }
+  const on22=()=>document.body.classList.contains('mode-'+({title:'title',lobby:'lobby',page:'heroes',sea:'sortie'})[at22]), calm=()=>at22==='page'||at22==='sea';   // calm＝安靜的背景頁：只有天空、星球和海
+  function move(page,host){ at22=page; host.prepend(glc,fc); const p=calm(); fc.style.display=p?'none':''; still22=''; tidy=p; INK=page==='sea'?[132,78,20]:p?[94,58,16]:[16,32,28]; settle(); }
   // ---------- 大廳：被撞飛的碎塊＝入口 ----------
   // 每塊：{el 按鈕, word, seed, at 相對黑太陽, size}，單位是畫面高（或寬的 .565，取小的）
   function seat(b){ const u=min(H,W*.565), k=innerHeight/H; b.c=[sun[0]+b.at[0]*u,sun[1]+b.at[1]*u]; b.w=b.size[0]*u; b.h=b.size[1]*u;
@@ -272,6 +273,7 @@ const Title22=(()=>{
       host.addEventListener('pointermove',e=>{ if(e.pointerType==='mouse') aim=[e.clientX/innerWidth*2-1,e.clientY/innerHeight*2-1]; }); }
     move('lobby',host); if(still){ open22=9; draw(); return; } open22=0; burst=.3; run(); }
   function page(host){ move('page',host); burst=.9; soft=0; if(still) draw(); else run(); }
+  function sea(host){ if(at22==='sea'&&on22()&&raf) return; move('sea',host); burst=.9; soft=0; if(still) draw(); else run(); }
   function run(){ if(!raf){ last=performance.now(); raf=requestAnimationFrame(loop); } }
   function open(){
     if(at22!=='title'){ move('title',root); }
@@ -285,5 +287,5 @@ const Title22=(()=>{
   const skip=e=>{ if(intro>=0&&document.body.classList.contains('mode-title')){ e.preventDefault(); e.stopPropagation(); settle(); } };
   addEventListener('click',skip,true); addEventListener('keydown',skip,true);
   setup(); raw.onload=()=>{ dye(); if(still) draw(); }; document.fonts?.load('900 100px "Noto Serif TC"','0123456789基本世界').then(()=>still&&draw());
-  return {open,go,backdrop,lobby,page};
+  return {open,go,backdrop,lobby,page,sea};
 })();
