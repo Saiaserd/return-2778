@@ -48,10 +48,10 @@ function projection(){                      // 目前狀態（每個角色的次
   if(myTurn()) hits=enSim(en,new Map([...pj].map(([a,s])=>[a,{...s}])));
   return {pj,hits,en:state.en||0};
 }
-// 這張牌要花幾點。大招就算「免費」也照付點數，只是不占行動格；渡冥歌【暗助】讓全隊大招 −2
+// 這張牌要花幾點。大招就算「免費」也照付點數，只是不占行動格；渡冥歌【暗助】、晶化烏斯西在場都讓全隊大招 −2（可疊，最低 0）
 function cardPts(c,kind,key,free){
   if(free&&free!=='ult'&&free!=='slip') return 0; const off=dsVow(c)?1:0;
-  if(kind==='ult') return Math.max(0,ULT_PTS-(allies.some(u=>u.id==='duming'&&u.alive&&hasBuff(u,'dmDark'))?2:0)-off);
+  if(kind==='ult') return Math.max(0,ULT_PTS-(allies.some(u=>u.id==='duming'&&u.alive&&hasBuff(u,'dmDark'))?2:0)-(allies.some(u=>u.id==='ussi'&&u.crystal&&u.alive)?2:0)-off);
   return SKILLS[key].cardIdx!=null?1:Math.max(0,(CARD22[key]?.p??2)-off);
 }
 const cardAim=(c,kind,key)=>{ const k=kind==='ult'?c.ultKey:key, sk=SKILLS[k]; return sk.cardIdx!=null?'self':CARD22[k]?.aim||(sk.attack?'foe':'self'); };

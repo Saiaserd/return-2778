@@ -737,7 +737,7 @@ const CRYSTALS={
     '晶化一：結構性文法數值翻倍（每層 8% 爆率、16% 爆傷）但只能疊五層，且由我方全體共享；疊滿五層時，我方全體釋放大招不佔行動格。',
     '晶化二：我方全體可以額外儲存四點大招點數（最多 8 點），創作靈感的大招增傷改為我方全體共享。',
     '晶化三：技能與大招打中敵人時給予一層「提煉」，並獲得一點大招點數。',
-    '晶化四：開局釋放一次大招，且大招不佔行動格。' ] },
+    '晶化四：開局釋放一次大招，且大招不佔行動格。我方全體的大招花費點數 -2。' ] },
   marugu:{ name:'決裁', ver:'2.7', lines:[
     '晶化一：每回合獲得兩顆強化子彈；落花槍法本身的爆傷加成改為 35%。',
     '晶化二：落花槍法改為三段彈夾，依裝填的強化子彈數（0／1／2 顆）倍率為 200／235／270%。',
@@ -4771,10 +4771,10 @@ function projection(){                      // 目前狀態（每個角色的次
   if(myTurn()) hits=enSim(en,new Map([...pj].map(([a,s])=>[a,{...s}])));
   return {pj,hits,en:state.en||0};
 }
-// 這張牌要花幾點。大招就算「免費」也照付點數，只是不占行動格；渡冥歌【暗助】讓全隊大招 −2
+// 這張牌要花幾點。大招就算「免費」也照付點數，只是不占行動格；渡冥歌【暗助】、晶化烏斯西在場都讓全隊大招 −2（可疊，最低 0）
 function cardPts(c,kind,key,free){
   if(free&&free!=='ult'&&free!=='slip') return 0; const off=dsVow(c)?1:0;
-  if(kind==='ult') return Math.max(0,ULT_PTS-(allies.some(u=>u.id==='duming'&&u.alive&&hasBuff(u,'dmDark'))?2:0)-off);
+  if(kind==='ult') return Math.max(0,ULT_PTS-(allies.some(u=>u.id==='duming'&&u.alive&&hasBuff(u,'dmDark'))?2:0)-(allies.some(u=>u.id==='ussi'&&u.crystal&&u.alive)?2:0)-off);
   return SKILLS[key].cardIdx!=null?1:Math.max(0,(CARD22[key]?.p??2)-off);
 }
 const cardAim=(c,kind,key)=>{ const k=kind==='ult'?c.ultKey:key, sk=SKILLS[k]; return sk.cardIdx!=null?'self':CARD22[k]?.aim||(sk.attack?'foe':'self'); };
