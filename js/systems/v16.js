@@ -160,27 +160,31 @@ function napoReflect(c,passive){
 }
 // ---------- 高斯諾娃 ----------
 function gsUpdate(c){
-  const cr=c.gsStack*.04;
+  const cr=c.gsStack*(c.crystal?.06:.04);
   [c,c.bond].forEach(a=>{ if(!a) return; const b=a.buffs.find(x=>x.key==='gsCr');
     if(b) b.mods.critRate=cr; else addBuff(a,{key:'gsCr',name:'相遇',turns:999,good:true,dispellable:false,mods:{critRate:cr}}); });
 }
 function gsCharm(t){ if(!t.alive) return; t.charm=(t.charm||0)+1;
   if(t.charm>=3){ t.charm=0; t.stun=true; floatText(t,'💫控制','info'); log(`${t.name} 魅惑滿三層，被控制一回合`); } }
-function gsChase(c,label){
+function gsChase(c,label,follow){   // follow＝晶化一：跟著隊友的追擊打，不另外停頓、不給大招點
   if(!c.alive||!E().length) return;
   const el=c.bond?c.bond.elem:'', ew=el==='土'||el==='水', fw=el==='火'||el==='木', ld=el==='光'||el==='暗', strong=c.oath>=6;
-  anim(c,'lunge'); banner(`高斯諾娃・追擊 ${label||'別靠近'}`,CHARS.gauss.color);
-  (ew?E():[T()]).forEach(t=>{ dealDamage(c,t,1.75,{type:'magic',chase:true,forceCrit:strong&&ew,label:label||'別靠近'}); gsCharm(t); });
+  const m=c.crystal?2+Math.min(1.5,.02*c.gsTear):1.75;
+  if(!follow){ anim(c,'lunge'); banner(`高斯諾娃・追擊 ${label||'別靠近'}`,CHARS.gauss.color); }
+  (ew?E():[T()]).forEach(t=>{ dealDamage(c,t,m,{type:gsType(c),chase:true,forceCrit:strong&&ew,label:label||'別靠近'}); gsCharm(t); });
   c.gsStack=Math.min(12,c.gsStack+1); gsUpdate(c);
-  addUlt(c,1+(ld?1:0));
+  if(c.crystal){ c.gsTear++; if(c.gsEden<200) c.gsEden++;
+    aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='gsEden'), mods={[c.gsPhys?'physDmg':'magDmg']:.005*c.gsEden}; if(b) b.mods=mods; else addBuff(a,{key:'gsEden',name:'伊甸園',turns:9999,good:true,dispellable:false,mods}); });
+    if(ld&&!follow) addUlt(c,2); }
+  else addUlt(c,1+(ld?1:0));
   if(hasBuff(c,'gsVow')&&c.oath<6){ c.oath++;
     if(c.oath===6){ log(`💍 ${c.name} 誓言滿 6 層，強化「不同機緣巧合」`); if(fw) addBuff(c,{key:'gsFire',name:'誓言',turns:999,good:true,dispellable:false,mods:{chaseDmg:.15}}); } }
   chaseEvent(c);
-  if(c.ult>=ULT_MAX) react(()=>gsUlt(c));
+  if(!c.crystal&&c.ult>=ULT_MAX) react(()=>gsUlt(c));
 }
 async function gsUlt(c){
-  if(!c.alive||c.ult<ULT_MAX||!E().length) return;
-  c.ult-=ULT_MAX; log(`★ ${c.name} 大招點滿，自動釋放【${SKILLS.gsUlt.name}】`); banner('高斯諾娃・大招 黑色的眼神使你恐懼',CHARS.gauss.color,true);
+  if(!c.alive||c.ult<ultCost(c)||!E().length) return;
+  c.ult-=ultCost(c); log(`★ ${c.name} 大招點滿，自動釋放【${SKILLS.gsUlt.name}】`); banner('高斯諾娃・大招 黑色的眼神使你恐懼',CHARS.gauss.color,true);
   const show=typeof vfxOn==='function'&&vfxOn();
   if(show){
     await playUltCast(c,SKILLS.gsUlt);

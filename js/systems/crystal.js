@@ -130,6 +130,7 @@ function wenfuAuto(c){
       if(!c.alive||c.ult<ULT_MAX||c.hp<=c.maxHp*(wfF(c,3)?.15:.3)||!E().length) return;
       log(`🍷 ${c.name}【孤獨之夢・晶化】扣除 10% 生命，自動釋放大招`);
       state.acting=c; c.castKey='wUlt'; render();
+      for(const a of aliveAllies()) await CHARS[a.id].beforeUlt?.(a,c); if(!E().length) return;   // 高斯諾娃晶化
       await playUltCast(c,SKILLS.wUlt);
       burnHp(c,.1); c.ult-=ULT_MAX;
       c.casting='ult'; SKILLS.wUlt.use(c); c.casting=null;

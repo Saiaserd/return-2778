@@ -75,7 +75,7 @@ function hook(name,...args){ aliveAllies().forEach(a=>{ const h=CHARS[a.id][name
 // opt: type('phys'|'magic') pen chase counter ult extra(附加) critRateBonus critDmgBonus dmgBonus base forceCrit label
 function dealDamage(src,tgt,mult,opt={}){
   if(!tgt||!tgt.alive||!src||!src.alive) return {dmg:0,killed:false,crit:false};
-  const type=opt.type||'phys', d=src.isAlly&&CHARS[src.id], vsEnemy=src.isAlly&&!tgt.isAlly;
+  const type=src.gsPhys?'phys':opt.type||'phys', d=src.isAlly&&CHARS[src.id], vsEnemy=src.isAlly&&!tgt.isAlly;
   const tm=vsEnemy&&tgt.tree!=null?treeMods(tgt):{cr:0,mag:0,cd:0};
   const skillHit=src.casting==='skill'&&!opt.chase&&!opt.extra&&!opt.counter&&!opt.dot;
   const crit=!opt.noCrit&&(opt.forceCrit||Math.random()<stat(src,'critRate')+(opt.critRateBonus||0)+mod(tgt,'critResDown')+tm.cr);
@@ -86,7 +86,7 @@ function dealDamage(src,tgt,mult,opt={}){
   let bonus=(opt.dmgBonus||0)+mod(src,'dmgPct')+(src.permDmg||0)+tmod('dmgTaken');
   if(src.isAlly){
     if(type==='phys') bonus+=state.teamPhys+mod(src,'physDmg');
-    if(type==='magic') bonus+=tm.mag;
+    if(type==='magic') bonus+=tm.mag+mod(src,'magDmg');
     if(skillHit) bonus+=mod(src,'skillDmg');
     if(opt.counter) bonus+=mod(src,'counterDmg')+tmod('counterTaken')+marinResolve()+lodyRevenge();   // counterTaken：瑪琳第二套晶化【弱點攻擊】
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
@@ -105,7 +105,7 @@ function dealDamage(src,tgt,mult,opt={}){
   if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src,opt,type);   // 獨立乘區：萊諾【餘震】
   if(!opt.flat) dmg*=Math.max(.1,1+bonus);   // flat：固定數值，不吃增傷
   if(!opt.trueDmg&&!opt.ignoreDef){
-    let pen=(opt.pen||0)+(d&&d.penMod?d.penMod(src,type):0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
+    let pen=(opt.pen||0)+(d&&d.penMod?d.penMod(src,type):0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0)+((opt.ult||opt.ultLike)&&src.isAlly?gsPen(src):0);
     let def=stat(tgt,'def')*(1-Math.min(.9,pen));
     if(type==='phys'){ if(tgt.load) def*=1-.0075*tgt.load; def*=1-Math.min(.9,mod(tgt,'physDefDown')); }
     if(type==='magic') def*=1-Math.min(.9,mod(tgt,'magDefDown'));

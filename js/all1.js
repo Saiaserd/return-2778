@@ -75,7 +75,7 @@ function hook(name,...args){ aliveAllies().forEach(a=>{ const h=CHARS[a.id][name
 // opt: type('phys'|'magic') pen chase counter ult extra(附加) critRateBonus critDmgBonus dmgBonus base forceCrit label
 function dealDamage(src,tgt,mult,opt={}){
   if(!tgt||!tgt.alive||!src||!src.alive) return {dmg:0,killed:false,crit:false};
-  const type=opt.type||'phys', d=src.isAlly&&CHARS[src.id], vsEnemy=src.isAlly&&!tgt.isAlly;
+  const type=src.gsPhys?'phys':opt.type||'phys', d=src.isAlly&&CHARS[src.id], vsEnemy=src.isAlly&&!tgt.isAlly;
   const tm=vsEnemy&&tgt.tree!=null?treeMods(tgt):{cr:0,mag:0,cd:0};
   const skillHit=src.casting==='skill'&&!opt.chase&&!opt.extra&&!opt.counter&&!opt.dot;
   const crit=!opt.noCrit&&(opt.forceCrit||Math.random()<stat(src,'critRate')+(opt.critRateBonus||0)+mod(tgt,'critResDown')+tm.cr);
@@ -86,7 +86,7 @@ function dealDamage(src,tgt,mult,opt={}){
   let bonus=(opt.dmgBonus||0)+mod(src,'dmgPct')+(src.permDmg||0)+tmod('dmgTaken');
   if(src.isAlly){
     if(type==='phys') bonus+=state.teamPhys+mod(src,'physDmg');
-    if(type==='magic') bonus+=tm.mag;
+    if(type==='magic') bonus+=tm.mag+mod(src,'magDmg');
     if(skillHit) bonus+=mod(src,'skillDmg');
     if(opt.counter) bonus+=mod(src,'counterDmg')+tmod('counterTaken')+marinResolve()+lodyRevenge();   // counterTaken：瑪琳第二套晶化【弱點攻擊】
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
@@ -105,7 +105,7 @@ function dealDamage(src,tgt,mult,opt={}){
   if(d&&d.dmgMul&&!opt.flat) dmg*=d.dmgMul(src,opt,type);   // 獨立乘區：萊諾【餘震】
   if(!opt.flat) dmg*=Math.max(.1,1+bonus);   // flat：固定數值，不吃增傷
   if(!opt.trueDmg&&!opt.ignoreDef){
-    let pen=(opt.pen||0)+(d&&d.penMod?d.penMod(src,type):0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0);
+    let pen=(opt.pen||0)+(d&&d.penMod?d.penMod(src,type):0)+mod(src,'pen')+(!opt.dot&&!opt.chase?(src.castPen||0):0)+((opt.ult||opt.ultLike)&&src.isAlly?state.teamUltPen||0:0)+(src.isAlly&&src.secret>0&&isEW(src)?.2:0)+((opt.ult||opt.ultLike)&&src.isAlly?gsPen(src):0);
     let def=stat(tgt,'def')*(1-Math.min(.9,pen));
     if(type==='phys'){ if(tgt.load) def*=1-.0075*tgt.load; def*=1-Math.min(.9,mod(tgt,'physDefDown')); }
     if(type==='magic') def*=1-Math.min(.9,mod(tgt,'magDefDown'));
@@ -414,27 +414,31 @@ function napoReflect(c,passive){
 }
 // ---------- 高斯諾娃 ----------
 function gsUpdate(c){
-  const cr=c.gsStack*.04;
+  const cr=c.gsStack*(c.crystal?.06:.04);
   [c,c.bond].forEach(a=>{ if(!a) return; const b=a.buffs.find(x=>x.key==='gsCr');
     if(b) b.mods.critRate=cr; else addBuff(a,{key:'gsCr',name:'相遇',turns:999,good:true,dispellable:false,mods:{critRate:cr}}); });
 }
 function gsCharm(t){ if(!t.alive) return; t.charm=(t.charm||0)+1;
   if(t.charm>=3){ t.charm=0; t.stun=true; floatText(t,'💫控制','info'); log(`${t.name} 魅惑滿三層，被控制一回合`); } }
-function gsChase(c,label){
+function gsChase(c,label,follow){   // follow＝晶化一：跟著隊友的追擊打，不另外停頓、不給大招點
   if(!c.alive||!E().length) return;
   const el=c.bond?c.bond.elem:'', ew=el==='土'||el==='水', fw=el==='火'||el==='木', ld=el==='光'||el==='暗', strong=c.oath>=6;
-  anim(c,'lunge'); banner(`高斯諾娃・追擊 ${label||'別靠近'}`,CHARS.gauss.color);
-  (ew?E():[T()]).forEach(t=>{ dealDamage(c,t,1.75,{type:'magic',chase:true,forceCrit:strong&&ew,label:label||'別靠近'}); gsCharm(t); });
+  const m=c.crystal?2+Math.min(1.5,.02*c.gsTear):1.75;
+  if(!follow){ anim(c,'lunge'); banner(`高斯諾娃・追擊 ${label||'別靠近'}`,CHARS.gauss.color); }
+  (ew?E():[T()]).forEach(t=>{ dealDamage(c,t,m,{type:gsType(c),chase:true,forceCrit:strong&&ew,label:label||'別靠近'}); gsCharm(t); });
   c.gsStack=Math.min(12,c.gsStack+1); gsUpdate(c);
-  addUlt(c,1+(ld?1:0));
+  if(c.crystal){ c.gsTear++; if(c.gsEden<200) c.gsEden++;
+    aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='gsEden'), mods={[c.gsPhys?'physDmg':'magDmg']:.005*c.gsEden}; if(b) b.mods=mods; else addBuff(a,{key:'gsEden',name:'伊甸園',turns:9999,good:true,dispellable:false,mods}); });
+    if(ld&&!follow) addUlt(c,2); }
+  else addUlt(c,1+(ld?1:0));
   if(hasBuff(c,'gsVow')&&c.oath<6){ c.oath++;
     if(c.oath===6){ log(`💍 ${c.name} 誓言滿 6 層，強化「不同機緣巧合」`); if(fw) addBuff(c,{key:'gsFire',name:'誓言',turns:999,good:true,dispellable:false,mods:{chaseDmg:.15}}); } }
   chaseEvent(c);
-  if(c.ult>=ULT_MAX) react(()=>gsUlt(c));
+  if(!c.crystal&&c.ult>=ULT_MAX) react(()=>gsUlt(c));
 }
 async function gsUlt(c){
-  if(!c.alive||c.ult<ULT_MAX||!E().length) return;
-  c.ult-=ULT_MAX; log(`★ ${c.name} 大招點滿，自動釋放【${SKILLS.gsUlt.name}】`); banner('高斯諾娃・大招 黑色的眼神使你恐懼',CHARS.gauss.color,true);
+  if(!c.alive||c.ult<ultCost(c)||!E().length) return;
+  c.ult-=ultCost(c); log(`★ ${c.name} 大招點滿，自動釋放【${SKILLS.gsUlt.name}】`); banner('高斯諾娃・大招 黑色的眼神使你恐懼',CHARS.gauss.color,true);
   const show=typeof vfxOn==='function'&&vfxOn();
   if(show){
     await playUltCast(c,SKILLS.gsUlt);
@@ -796,6 +800,7 @@ function wenfuAuto(c){
       if(!c.alive||c.ult<ULT_MAX||c.hp<=c.maxHp*(wfF(c,3)?.15:.3)||!E().length) return;
       log(`🍷 ${c.name}【孤獨之夢・晶化】扣除 10% 生命，自動釋放大招`);
       state.acting=c; c.castKey='wUlt'; render();
+      for(const a of aliveAllies()) await CHARS[a.id].beforeUlt?.(a,c); if(!E().length) return;   // 高斯諾娃晶化
       await playUltCast(c,SKILLS.wUlt);
       burnHp(c,.1); c.ult-=ULT_MAX;
       c.casting='ult'; SKILLS.wUlt.use(c); c.casting=null;
@@ -1857,32 +1862,48 @@ Object.assign(SKILLS,{
 ;
 'use strict';
 // 高斯諾娃（2.2半週年）
+// 晶化【黑色伊甸園】（gsX＝開了晶化）：
+// 一：傷害類型跟著綁定隊友（c.gsPhys）；相遇每層 6%、兩人溢出爆率轉爆傷；每次追擊全隊該類傷害 +0.5%（c.gsEden，最多 200 次＝100%）；隊友追擊時跟一次
+// 二：機緣數值翻倍；大招點只靠兩人行動（各 +2），滿 8 點後跟綁定隊友的大招一起放
+// 三：追擊倍率 200%，每追擊一次 +2%（c.gsTear，最多 +150%）　四：大招倍率翻倍、搶在綁定隊友的大招前放；綁定隊友的大招穿透 +50%
+const GS_PHYS=new Set('agnes arthur belle beryl cain clara crow dobalina egret flower haina jasmine jupiter limobai lindsay marin marugu michiko mick mitalan morse moss napo pearl raykon stone tephe wenfu yushuxin coconette fur'.split(' '));
+const GS_FOLLOW=30;   // 同一次行動最多跟 30 次，免得和「被追擊就會追擊」的隊友無限連鎖
+const gsType=c=>c.gsPhys?'phys':'magic';   // 其他來源（武器）的傷害類型在 core.js dealDamage 統一轉
+const gsPen=src=>{ const g=findAlly('gauss'); return g&&g.crystal&&g.bond===src?.5:0; };
 CHARS.gauss={ name:'高斯諾娃', ver:'2.2半週年', star:5, elem:'暗', gender:'女性', tags:'追擊/副輸出/控制', color:'#a78bfa',
   hp:1000, atk:120, def:55, cr:.15, cd:.6,
   passives:[
     ['與你相遇','綁定一名隊友（隊伍裡排第一個不是自己的角色）。綁定隊友每主動施放技能或大招，自動追擊施放一次「愛心～撕碎～」；每次追擊使綁定隊友與自身爆率 +4%（上限 12 層），並獲得一點大招點。'],
     ['不同機緣巧合','依綁定隊友屬性：土／水 追擊變範圍、兩人穿透 +15%；火／木 回合結束額外追擊一次、兩人追擊傷害 +20%；光／暗 追擊再 +1 大招點、兩人大招傷害 +25%。'] ],
-  init:c=>{ c.gsStack=0; c.oath=0; c.bond=null; },
+  init:c=>{ c.gsStack=0; c.oath=0; c.bond=null; c.gsPhys=false; c.gsEden=0; c.gsTear=0; c.gsKey=''; c.gsN=0; if(c.crystal){ c.ultCostX=8; c.ultMaxX=8; } },
   battleStart(c){
     c.bond=allies.find(a=>a!==c)||null; if(!c.bond) return;
     const el=c.bond.elem, m=(el==='土'||el==='水')?{pen:.15}:(el==='火'||el==='木')?{chaseDmg:.2}:(el==='光'||el==='暗')?{ultDmg:.25}:null;
+    if(c.crystal){ if(m) for(const k in m) m[k]*=2; c.gsPhys=GS_PHYS.has(c.bond.id);
+      [c,c.bond].forEach(a=>addBuff(a,{key:'overflow',name:'溢出',turns:9999,good:true,dispellable:false})); }
     if(m) [c,c.bond].forEach(a=>addBuff(a,{key:'gsBond',name:'機緣',turns:999,good:true,dispellable:false,mods:m}));
     log(`💞 ${c.name} 綁定 ${c.bond.name}（${el}系）`);
   },
-  res:c=>`綁定 ${c.bond?c.bond.name:'—'}・相遇 ${c.gsStack}/12${hasBuff(c,'gsVow')?`・誓言 ${c.oath}/6`:''}`,
-  onCast(self,user,sk,isUlt,passive){ if(!passive&&user===self.bond&&self.alive) gsChase(self); },
-  endTurn(c){ const el=c.bond&&c.bond.elem; if((el==='火'||el==='木')&&E().length) gsChase(c,'回合結束追擊'); },
+  res:c=>`綁定 ${c.bond?c.bond.name:'—'}・相遇 ${c.gsStack}/12${hasBuff(c,'gsVow')?`・誓言 ${c.oath}/6`:''}${c.crystal?`・${c.gsPhys?'物理':'魔法'}傷害 +${c.gsEden/2}%・撕碎 ${200+Math.min(150,c.gsTear*2)}%`:''}`,
+  onCast(self,user,sk,isUlt,passive){ if(passive||!self.alive) return;
+    if(self.crystal&&(user===self.bond||user===self)) addUlt(self,user===self&&!isUlt?1:2);   // 自己放技能本來就有 1 點，補到 2 點
+    if(user===self.bond) gsChase(self); },
+  onChase(self,src){ if(!self.crystal||src===self||!E().length) return;
+    const k=state.turn+':'+(state.actSeq||0); if(self.gsKey!==k){ self.gsKey=k; self.gsN=0; } if(self.gsN>=GS_FOLLOW) return; self.gsN++;
+    gsChase(self,'',true); return wait(60); },
+  beforeUlt(self,user){ if(self.crystal&&user===self.bond&&self.ult>=ultCost(self)) return gsUlt(self); },
+  endTurn(c){ const el=c.bond&&c.bond.elem; if((el==='火'||el==='木')&&E().length){ gsChase(c,'回合結束追擊'); if(c.crystal) react(()=>gsChase(c,'回合結束追擊')); } },
   skills:['gsS1','gsS2'], ult:'gsUlt',
   look:{hair:['#ddd6fe','#4c1d95'],eye:'#7c3aed',outfit:'#0f0a1f',trim:'#a78bfa',accent:'#f0abfc',
     front:`<path d="M84 84 l-8 -8 a4.5 4.5 0 0 1 8 -5 a4.5 4.5 0 0 1 8 5z" fill="#f472b6" stroke="#831843"/><path d="M84 71 l-2 6 l3 2 l-2 6" stroke="#0f0a1f" stroke-width="1" fill="none"/>`} };
 
 Object.assign(SKILLS,{
   gsS1:{ name:'愛心～撕碎～', attack:true, desc:()=>`單體 攻擊×175% 魔法傷害，賦予一層魅惑；累積三層時被控制一回合。`,
-    use(c){ const t=T(); dealDamage(c,t,1.75,{type:'magic'}); gsCharm(t); } },
+    use(c){ const t=T(); dealDamage(c,t,1.75,{type:gsType(c)}); gsCharm(t); } },
   gsS2:{ name:'累積誓言', desc:()=>`自身進入增幅狀態：每追擊一次 +1 層誓言，滿 6 層強化天賦2——土／水 追擊必定爆擊；火／木 追擊傷害 +15%；光／暗 大招後我方全體攻擊 +15%。`,
     use(c){ addBuff(c,{key:'gsVow',name:'誓言',turns:999,good:true,dispellable:false}); } },
   gsUlt:{ name:'黑色的眼神使你恐懼', attack:true, auto:true, desc:()=>`無法主動釋放，大招點滿 4 點自動釋放：全體 攻擊×400% 魔法傷害、必定爆擊；敵人 50% 機率被控制，並 100% 失去兩點大招能量。`,
-    use(c){ E().forEach(e=>{ dealDamage(c,e,4.0,{type:'magic',ult:true,forceCrit:true,label:'大招'});
+    use(c){ E().forEach(e=>{ dealDamage(c,e,c.crystal?8:4,{type:gsType(c),ult:true,forceCrit:true,label:'大招'});
         if(e.alive){ if(Math.random()<.5){ e.stun=true; floatText(e,'💫控制','info'); } if(e.energy){ e.energy=Math.max(0,e.energy-2); floatText(e,'能量 -2','info'); } } });
       const el=c.bond&&c.bond.elem; if(c.oath>=6&&(el==='光'||el==='暗')) teamBuff({key:'gsAtk',name:'眼神',turns:999,good:true,mods:{atkPct:.15}}); } },
 });
@@ -4843,6 +4864,7 @@ async function doAction(p){
   const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||p.free==='copy'||p.free==='lucky'||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
   if(!ok){ p.off=true; log(`（${c.name}【${sk.name}】無法施放）`); return; }
   if(p.target&&p.target.alive) state.target=enemies.indexOf(p.target);
+  if(isUlt) for(const a of aliveAllies()){ await CHARS[a.id].beforeUlt?.(a,c); if(!E().length) return; }   // 高斯諾娃晶化：搶在綁定隊友前放大招
   state.acting=c; c.castKey=key; state.actSeq=(state.actSeq||0)+1; render();
   if(isUlt) await playUltCast(c,sk);
   else {

@@ -120,6 +120,7 @@ async function doAction(p){
   const ok=c.alive&&!c.sleep&&(free||state.ap>=1)&&(isUlt?c.ult>=ultCost(c):(sk.energy||sk.noAct||p.free==='copy'||p.free==='lucky'||c.actions<maxActs(c)))&&(!sk.canUse||sk.canUse(c));
   if(!ok){ p.off=true; log(`（${c.name}【${sk.name}】無法施放）`); return; }
   if(p.target&&p.target.alive) state.target=enemies.indexOf(p.target);
+  if(isUlt) for(const a of aliveAllies()){ await CHARS[a.id].beforeUlt?.(a,c); if(!E().length) return; }   // 高斯諾娃晶化：搶在綁定隊友前放大招
   state.acting=c; c.castKey=key; state.actSeq=(state.actSeq||0)+1; render();
   if(isUlt) await playUltCast(c,sk);
   else {
