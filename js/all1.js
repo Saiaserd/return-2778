@@ -254,8 +254,9 @@ function counterDone(b){
 ;
 'use strict';
 // ====================== 1.6～2.2 新系統 ======================
-const ultCost=c=>(c&&(c.ultCostX||(CHARS[c.id]&&CHARS[c.id].ultCost)))||ULT_MAX;   // 基礎石【石之基礎】：大招只需三點
-const ultCap=c=>(c&&c.ultMaxX)?c.ultMaxX:(c&&CHARS[c.id]&&CHARS[c.id].ultMax)?CHARS[c.id].ultMax:(allies.some(a=>a.id==='fangh'||(a.id==='ussi'&&a.crystal&&a.alive))?8:ULT_MAX)+(c&&hasBuff(c,'soCap')?c.capBonus||0:0);      // 方赫【平衡轉化】、烏斯西晶化二：我方全體大招點可存到 8
+const gsJoin=c=>c&&(c.gsLink?c.gsLink.alive&&c:c.gsPool&&c.bond.alive&&c.bond);   // 高斯諾娃晶化二：跟綁定隊友共用大招點（回傳那位隊友）
+const ultCost=c=>gsJoin(c)?8:(c&&(c.ultCostX||(CHARS[c.id]&&CHARS[c.id].ultCost)))||ULT_MAX;   // 基礎石【石之基礎】：大招只需三點
+const ultCap=c=>gsJoin(c)?Math.max(8,gsJoin(c).ultMaxX||0):(c&&c.ultMaxX)?c.ultMaxX:(c&&CHARS[c.id]&&CHARS[c.id].ultMax)?CHARS[c.id].ultMax:(allies.some(a=>a.id==='fangh'||(a.id==='ussi'&&a.crystal&&a.alive))?8:ULT_MAX)+(c&&hasBuff(c,'soCap')?c.capBonus||0:0);      // 方赫【平衡轉化】、烏斯西晶化二：我方全體大招點可存到 8
 const teamHas=id=>allies.some(a=>a.id===id);
 const isEW=a=>a&&(a.elem==='土'||a.elem==='水');
 // ---------- 薪火：全隊共用（貝利爾、莎拉諾娃、晶化泰普荷） ----------
@@ -438,7 +439,7 @@ function gsChase(c,label,follow){   // follow＝晶化一：跟著隊友的追�
 }
 async function gsUlt(c){
   if(!c.alive||c.ult<ultCost(c)||!E().length) return;
-  c.ult-=ultCost(c); log(`★ ${c.name} 大招點滿，自動釋放【${SKILLS.gsUlt.name}】`); banner('高斯諾娃・大招 黑色的眼神使你恐懼',CHARS.gauss.color,true);
+  if(!c.gsPool) c.ult-=ultCost(c); log(`★ ${c.name} 大招點滿，自動釋放【${SKILLS.gsUlt.name}】`); banner('高斯諾娃・大招 黑色的眼神使你恐懼',CHARS.gauss.color,true);
   const show=typeof vfxOn==='function'&&vfxOn();
   if(show){
     await playUltCast(c,SKILLS.gsUlt);
@@ -792,17 +793,17 @@ function wenfuCrys(c){
   c.flatAtk=Math.floor(c.maxHp/1000)*[0,25,50,75][st];
 }
 function wenfuAuto(c){
-  if(!c.crystal||c.autoUlt||!c.alive||c.ult<ULT_MAX||c.hp<=c.maxHp*(wfF(c,3)?.15:.3)||!E().length) return;
+  if(!c.crystal||c.autoUlt||!c.alive||c.ult<ultCost(c)||c.hp<=c.maxHp*(wfF(c,3)?.15:.3)||!E().length) return;
   c.autoUlt=true;
   react(async()=>{
     const acting=state.acting, key=c.castKey;
     try{
-      if(!c.alive||c.ult<ULT_MAX||c.hp<=c.maxHp*(wfF(c,3)?.15:.3)||!E().length) return;
+      if(!c.alive||c.ult<ultCost(c)||c.hp<=c.maxHp*(wfF(c,3)?.15:.3)||!E().length) return;
       log(`🍷 ${c.name}【孤獨之夢・晶化】扣除 10% 生命，自動釋放大招`);
       state.acting=c; c.castKey='wUlt'; render();
       for(const a of aliveAllies()) await CHARS[a.id].beforeUlt?.(a,c); if(!E().length) return;   // 高斯諾娃晶化
       await playUltCast(c,SKILLS.wUlt);
-      burnHp(c,.1); c.ult-=ULT_MAX;
+      burnHp(c,.1); c.ult-=ultCost(c);
       c.casting='ult'; SKILLS.wUlt.use(c); c.casting=null;
       hook('onCast',c,SKILLS.wUlt,true,true);
       render(); await wait(CHARFX.wenfu.ultRecovery||480);
@@ -1864,10 +1865,13 @@ Object.assign(SKILLS,{
 // 高斯諾娃（2.2半週年）
 // 晶化【黑色伊甸園】（gsX＝開了晶化）：
 // 一：傷害類型跟著綁定隊友（c.gsPhys）；相遇每層 6%、兩人溢出爆率轉爆傷；每次追擊全隊該類傷害 +0.5%（c.gsEden，最多 200 次＝100%）；隊友追擊時跟一次
-// 二：機緣數值翻倍；大招點只靠兩人行動（各 +2），滿 8 點後跟綁定隊友的大招一起放
+// 二：機緣數值翻倍；大招點跟綁定隊友共用一條 8 點（c.gsPool；隊友的 ult 直接指到她身上），任一人行動 +2，滿了兩人一起放、一起用掉
 // 三：追擊倍率 200%，每追擊一次 +2%（c.gsTear，最多 +150%）　四：大招倍率翻倍、搶在綁定隊友的大招前放；綁定隊友的大招穿透 +50%
 const GS_PHYS=new Set('agnes arthur belle beryl cain clara crow dobalina egret flower haina jasmine jupiter limobai lindsay marin marugu michiko mick mitalan morse moss napo pearl raykon stone tephe wenfu yushuxin coconette fur'.split(' '));
 const GS_FOLLOW=30;   // 同一次行動最多跟 30 次，免得和「被追擊就會追擊」的隊友無限連鎖
+// 大招點另有算法的隊友（核石、能量、克拉拉的剩餘點數）不共用，兩邊各存各的
+const gsShare=b=>!CHARS[b.id].coreUlt&&!CHARS[b.id].energyCard&&!b.energyCard&&b.id!=='clara';
+function gsLink(c,b){ if(!gsShare(b)) return; c.gsPool=true; b.gsLink=c; c.ult=Math.min(8,c.ult+b.ult); Object.defineProperty(b,'ult',{configurable:true,enumerable:true,get:()=>c.ult,set:v=>{ c.ult=v; }}); }
 const gsType=c=>c.gsPhys?'phys':'magic';   // 其他來源（武器）的傷害類型在 core.js dealDamage 統一轉
 const gsPen=src=>{ const g=findAlly('gauss'); return g&&g.crystal&&g.bond===src?.5:0; };
 CHARS.gauss={ name:'高斯諾娃', ver:'2.2半週年', star:5, elem:'暗', gender:'女性', tags:'追擊/副輸出/控制', color:'#a78bfa',
@@ -1880,13 +1884,13 @@ CHARS.gauss={ name:'高斯諾娃', ver:'2.2半週年', star:5, elem:'暗', gende
     c.bond=allies.find(a=>a!==c)||null; if(!c.bond) return;
     const el=c.bond.elem, m=(el==='土'||el==='水')?{pen:.15}:(el==='火'||el==='木')?{chaseDmg:.2}:(el==='光'||el==='暗')?{ultDmg:.25}:null;
     if(c.crystal){ if(m) for(const k in m) m[k]*=2; c.gsPhys=GS_PHYS.has(c.bond.id);
-      [c,c.bond].forEach(a=>addBuff(a,{key:'overflow',name:'溢出',turns:9999,good:true,dispellable:false})); }
+      [c,c.bond].forEach(a=>addBuff(a,{key:'overflow',name:'溢出',turns:9999,good:true,dispellable:false})); gsLink(c,c.bond); }
     if(m) [c,c.bond].forEach(a=>addBuff(a,{key:'gsBond',name:'機緣',turns:999,good:true,dispellable:false,mods:m}));
     log(`💞 ${c.name} 綁定 ${c.bond.name}（${el}系）`);
   },
-  res:c=>`綁定 ${c.bond?c.bond.name:'—'}・相遇 ${c.gsStack}/12${hasBuff(c,'gsVow')?`・誓言 ${c.oath}/6`:''}${c.crystal?`・${c.gsPhys?'物理':'魔法'}傷害 +${c.gsEden/2}%・撕碎 ${200+Math.min(150,c.gsTear*2)}%`:''}`,
+  res:c=>`綁定 ${c.bond?c.bond.name:'—'}${c.gsPool?`・共用大招點 ${c.ult}/8`:''}・相遇 ${c.gsStack}/12${hasBuff(c,'gsVow')?`・誓言 ${c.oath}/6`:''}${c.crystal?`・${c.gsPhys?'物理':'魔法'}傷害 +${c.gsEden/2}%・撕碎 ${200+Math.min(150,c.gsTear*2)}%`:''}`,
   onCast(self,user,sk,isUlt,passive){ if(passive||!self.alive) return;
-    if(self.crystal&&(user===self.bond||user===self)) addUlt(self,user===self&&!isUlt?1:2);   // 自己放技能本來就有 1 點，補到 2 點
+    if(self.crystal&&(user===self.bond||user===self)) addUlt(self,!isUlt&&(user===self||self.gsPool)?1:2);   // 放技能本來就有 1 點，補到 2 點
     if(user===self.bond) gsChase(self); },
   onChase(self,src){ if(!self.crystal||src===self||!E().length) return;
     const k=state.turn+':'+(state.actSeq||0); if(self.gsKey!==k){ self.gsKey=k; self.gsN=0; } if(self.gsN>=GS_FOLLOW) return; self.gsN++;

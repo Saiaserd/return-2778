@@ -1,7 +1,8 @@
 'use strict';
 // ====================== 1.6～2.2 新系統 ======================
-const ultCost=c=>(c&&(c.ultCostX||(CHARS[c.id]&&CHARS[c.id].ultCost)))||ULT_MAX;   // 基礎石【石之基礎】：大招只需三點
-const ultCap=c=>(c&&c.ultMaxX)?c.ultMaxX:(c&&CHARS[c.id]&&CHARS[c.id].ultMax)?CHARS[c.id].ultMax:(allies.some(a=>a.id==='fangh'||(a.id==='ussi'&&a.crystal&&a.alive))?8:ULT_MAX)+(c&&hasBuff(c,'soCap')?c.capBonus||0:0);      // 方赫【平衡轉化】、烏斯西晶化二：我方全體大招點可存到 8
+const gsJoin=c=>c&&(c.gsLink?c.gsLink.alive&&c:c.gsPool&&c.bond.alive&&c.bond);   // 高斯諾娃晶化二：跟綁定隊友共用大招點（回傳那位隊友）
+const ultCost=c=>gsJoin(c)?8:(c&&(c.ultCostX||(CHARS[c.id]&&CHARS[c.id].ultCost)))||ULT_MAX;   // 基礎石【石之基礎】：大招只需三點
+const ultCap=c=>gsJoin(c)?Math.max(8,gsJoin(c).ultMaxX||0):(c&&c.ultMaxX)?c.ultMaxX:(c&&CHARS[c.id]&&CHARS[c.id].ultMax)?CHARS[c.id].ultMax:(allies.some(a=>a.id==='fangh'||(a.id==='ussi'&&a.crystal&&a.alive))?8:ULT_MAX)+(c&&hasBuff(c,'soCap')?c.capBonus||0:0);      // 方赫【平衡轉化】、烏斯西晶化二：我方全體大招點可存到 8
 const teamHas=id=>allies.some(a=>a.id===id);
 const isEW=a=>a&&(a.elem==='土'||a.elem==='水');
 // ---------- 薪火：全隊共用（貝利爾、莎拉諾娃、晶化泰普荷） ----------
@@ -184,7 +185,7 @@ function gsChase(c,label,follow){   // follow＝晶化一：跟著隊友的追�
 }
 async function gsUlt(c){
   if(!c.alive||c.ult<ultCost(c)||!E().length) return;
-  c.ult-=ultCost(c); log(`★ ${c.name} 大招點滿，自動釋放【${SKILLS.gsUlt.name}】`); banner('高斯諾娃・大招 黑色的眼神使你恐懼',CHARS.gauss.color,true);
+  if(!c.gsPool) c.ult-=ultCost(c); log(`★ ${c.name} 大招點滿，自動釋放【${SKILLS.gsUlt.name}】`); banner('高斯諾娃・大招 黑色的眼神使你恐懼',CHARS.gauss.color,true);
   const show=typeof vfxOn==='function'&&vfxOn();
   if(show){
     await playUltCast(c,SKILLS.gsUlt);
