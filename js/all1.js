@@ -3797,13 +3797,13 @@ Object.assign(SKILLS,{
 'use strict';
 // 雷可恩（3.9下半）木系 男性・力場／追擊／物理
 // 電荷 c.rkCharge（上限 80，塑造一 100）：每回合開始 +5；我方每注入 20 點力場再 +5
-// 蓄電 c.rkJar（最多 3）：雙方行動結束後全部放掉——每層一輪碎鐵（2＋力場階數 下），全部打完後每層一發磁爆，共用同一份電荷
+// 蓄電 c.rkJar（最多 3，塑造五 4）：雙方行動結束後全部放掉——每層一輪碎鐵（2＋力場階數 下），全部打完後每層一發磁爆，共用同一份電荷
 // 磁充力 state.rkForce（最多 25）：首次放磁瓶充能後，每注入 10 點力場 +1，全隊物傷 +4%／層
 // 超時代發電 c.rkVolt（最多 60）：每次追擊 +1，全隊技能與大招傷害 +1%／層
-const RK_JARS=3, RK_FORCE=25, RK_VOLT=60;
-const rkS=(c,n)=>(c.shape||0)>=n, rkMax=c=>rkS(c,1)?100:80, rkFlow=c=>hasBuff(c,'rkCond')?(rkS(c,3)?.5:.3):0;
+const RK_FORCE=25, RK_VOLT=60;
+const rkS=(c,n)=>(c.shape||0)>=n, rkMax=c=>rkS(c,1)?100:80, rkJars=c=>rkS(c,5)?4:3, rkFlow=c=>hasBuff(c,'rkCond')?(rkS(c,3)?.5:.3):0;
 const rkStore=(c,n)=>{ c.rkCharge=Math.min(rkMax(c),c.rkCharge+n); };
-function rkJar(c){ if(c.rkJar>=RK_JARS){ rkStore(c,10); floatText(c,'電荷 +10','info'); } else { c.rkJar++; floatText(c,`蓄電 ${c.rkJar} 層`,'info'); } }
+function rkJar(c){ if(c.rkJar>=rkJars(c)){ rkStore(c,10); floatText(c,'電荷 +10','info'); } else { c.rkJar++; floatText(c,`蓄電 ${c.rkJar} 層`,'info'); } }
 const rkStack=(key,name,mods)=>aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key===key); if(b) b.mods=mods; else addBuff(a,{key,name,turns:9999,good:true,dispellable:false,mods}); });
 // 磁爆通換術：大招、追擊、技能互相享有另外兩類的增益，衰減 50%（塑造五 25%）；本來就吃得到的不重複算
 const rkKeep=c=>hasBuff(c,'rkSwap')?(rkS(c,5)?.75:.5):0;
@@ -3815,7 +3815,7 @@ function rkBorrow(c,sort){
 CHARS.raykon={ name:'雷可恩', ver:'3.9下半', star:5, elem:'木', gender:'男性', tags:'力場/追擊/物理', color:'#f1be2d',
   hp:1000, atk:122, def:55, cr:.15, cd:.6, passives:[['磁電體質',''],['轉換場','']],
   init:c=>Object.assign(c,{rkCharge:0,rkJar:0,rkFed:0,rkPour:0,rkOpen:false,rkForce:0,rkVolt:0,rkFired:0}),
-  res:c=>`${fieldTxt()}・電荷 ${c.rkCharge}/${rkMax(c)}・蓄電 ${c.rkJar}/${RK_JARS}${c.rkOpen?`・磁充力 ${c.rkForce}/${RK_FORCE}`:''}・超時代發電 ${c.rkVolt}/${RK_VOLT}`,
+  res:c=>`${fieldTxt()}・電荷 ${c.rkCharge}/${rkMax(c)}・蓄電 ${c.rkJar}/${rkJars(c)}${c.rkOpen?`・磁充力 ${c.rkForce}/${RK_FORCE}`:''}・超時代發電 ${c.rkVolt}/${RK_VOLT}`,
   battleStart:c=>addField(rkS(c,4)?20:10),
   turnStart:c=>rkStore(c,5),
   onField(c,n){
@@ -3854,7 +3854,7 @@ Object.assign(SKILLS,{
   rkS2:{ name:'磁瓶充能', desc:()=>'',
     use(c){ c.rkOpen=true; teamBuff({key:'rkMag',name:'萬磁',turns:3,good:true,mods:{ultDmg:.15,atkPct:.2}}); rkStore(c,rkS(c,3)?25:15); rkJar(c); addField(10); } },
   rkUlt:{ name:'萬鐵歸位', attack:true, desc:()=>'',
-    use(c){ dealDamage(c,T(),rkS(c,5)?30:20,{ult:true,label:'大招'}); addBuff(c,{key:'rkSwap',name:'磁爆通換術',turns:3,good:true}); rkStore(c,10); rkJar(c); addField(20); } },
+    use(c){ dealDamage(c,T(),rkS(c,5)?30:20,{ult:true,label:'大招'}); addBuff(c,{key:'rkSwap',name:'磁爆通換術',turns:3,good:true}); rkStore(c,10); rkJar(c); if(rkS(c,5)) rkJar(c); addField(20); } },
 });
 
 ;
