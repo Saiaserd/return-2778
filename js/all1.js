@@ -3687,15 +3687,15 @@ Object.assign(SKILLS,{
 'use strict';
 // 木星沼澤（3.8周年限定）木系 男性・中毒／輸出／爆發（使用者的設計；基礎數值與武器由 Claude 補）
 // 腐質：e.poison 裡帶 rot:true 的項目，算在中毒層數內（最多 10 層），由 v16.js poisonHit 優先結算（jpRotHit）
-//   e.jpUp：這個敵人的腐質已結算幾次（每次讓下一次 ×1.4 連乘，最多五次＝×5.38；腐質全部消失時歸零）
+//   e.jpUp：這個敵人的腐質已結算幾次（每次讓下一次 ×1.18 連乘，最多十次＝×5.23；原本 1.4 五次，使用者嫌暖身太快；腐質全部消失時歸零）
 //   連乘與吃完整攻擊力都是使用者指定的（毒隊因此遠強於其他隊伍），不要自行下修
 //   只有自然到期會消失，被雨書欣、林賽的大招結算時不會清空
 // 吟誦：c.jpN＝累積回合數（0＝沒有吟誦）。每回合開始先依場上腐質補大招點，再付 2×N 點；付不起或要付超過 10 點就結束並返還 3 點
-const JP_ROT=10, JP_UPMAX=5, JP_CAP=10;
+const JP_ROT=10, JP_UPMAX=10, JP_CAP=10;
 const jpOn=()=>findAlly('jupiter');
 const rotN=e=>(e.poison||[]).reduce((s,p)=>s+(p.rot?p.n:0),0);
 const jpUpOf=(e,c)=>Math.max(e.jpUp||0,c&&c.jpN?3:0);
-const jpUpMul=k=>Math.pow(1.4,k);
+const jpUpMul=k=>Math.pow(1.18,k);
 // 我方中毒加成：敵人每層腐質 +5%；吟誦中木星沼澤每點大招點 +3% 中毒傷害與中毒爆傷
 function jpPoison(e){ const c=jpOn(); if(!c) return {dmg:0,cd:0}; const u=c.jpN?c.ult*.03:0; return {dmg:rotN(e)*.05+u,cd:u}; }
 // max：這次最多結算幾層腐質（技能2 三層；纏繞、毒草由 poisonHit 算好傳進來，可以是小數）；up：是否推進增幅（毒草不推進）
@@ -3726,7 +3726,7 @@ function jpEnd(c){ c.jpN=0; c.ultMaxX=0; c.buffs=c.buffs.filter(b=>b.key!=='jpSi
 CHARS.jupiter={ name:'木星沼澤', ver:'3.8周年限定', star:5, elem:'木', gender:'男性', tags:'中毒/輸出/爆發', color:'#7c9a3d',
   hp:1000, atk:130, def:52, cr:.12, cd:.6,
   passives:[
-    ['木腐質','解鎖「腐質」（也算中毒，單一敵人最多十層）：每層結算時造成 攻擊×40% 真實傷害，並優先於其他中毒結算。每結算一次，下一次腐質傷害 ×1.4（連乘），最多提升五次（×5.38）。入場時獲得一點大招點。'],
+    ['木腐質','解鎖「腐質」（也算中毒，單一敵人最多十層）：每層結算時造成 攻擊×40% 真實傷害，並優先於其他中毒結算。每結算一次，下一次腐質傷害 ×1.18（連乘），最多提升十次（×5.23）。入場時獲得一點大招點。'],
     ['放逐大地','敵人身上每有一層腐質，我方對牠的中毒傷害 +5%。我方每人每回合第一次攻擊到敵人時，給牠兩層中毒（持續兩回合）。每回合開始，自身沒有在吟誦時獲得一點大招點。'] ],
   init:c=>{ c.ult=1; c.jpN=0; },
   res:c=>`腐質 ${E().map(e=>`${rotN(e)}（增幅 ${jpUpOf(e,c)}）`).join('／')||0}${c.jpN?`・吟誦第 ${c.jpN} 回合（腐質 ×${c.jpN}，下回合要付 ${2*c.jpN} 點）`:''}`,

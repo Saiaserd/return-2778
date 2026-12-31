@@ -370,7 +370,7 @@ register('jupiter',3,.78,{
     const p=point(e,.57);
     if(!p)return;
     p.z+=.63;
-    const power=.5*sat(layers/10)+.25*sat(boost/5)+.25*sat(sing/6);
+    const power=.5*sat(layers/10)+.25*sat(boost/JP_UPMAX)+.25*sat(sing/6);
     const scale=.78+power*(sing?1.5:.69);
     sprite(band,p,scale*1.69,.44,(k,m)=>{
       m.scale.setScalar(scale*(.42+1.46*ease(k))); m.material.rotation=.1+k*.75;
