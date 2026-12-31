@@ -29,8 +29,8 @@ const SKINS={
 };
 if(typeof ART_META!=='undefined'){
   ART_META.arthur_camelot={fullArt:'assets/lobby/arthur_camelot.webp?v=2',fs:.192,fx:.663,fy:.083,h:1536,w:1024,v:1};
-  ART_META.jupiter_night={fs:.211,fx:.531,fy:.134,h:1536,w:1024,v:1};
-  ART_META.jupiter_toy={fs:.204,fx:.529,fy:.134,h:1536,w:1024,v:1};
+  ART_META.jupiter_night={fs:.191,fx:.533,fy:.132,h:1536,w:1024,v:2};
+  ART_META.jupiter_toy={fs:.191,fx:.547,fy:.134,h:1536,w:1024,v:2};
   ART_META.stone_chess={fs:.195,fx:.561,fy:.145,h:1536,w:1024,v:1};
   ART_META.stone_boiler={fs:.197,fx:.589,fy:.147,h:1536,w:1024,v:1798000496};
   ART_META.stone_genesis={fs:.199,fx:.555,fy:.121,h:1536,w:1024,v:1798000440};
