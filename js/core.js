@@ -90,7 +90,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(skillHit) bonus+=mod(src,'skillDmg');
     if(opt.counter) bonus+=mod(src,'counterDmg')+tmod('counterTaken')+marinResolve()+lodyRevenge();   // counterTaken：瑪琳第二套晶化【弱點攻擊】
     if(opt.dot) bonus+=mod(src,'dotDmg'); else bonus+=wpVs(src,tgt);
-    if(opt.trueDmg&&tgt.yxWeed) bonus+=.05*tgt.yxWeed;   // 雨書欣【毒草】
+    if(opt.trueDmg&&tgt.yxWeed) bonus+=YX_WEEDK*tgt.yxWeed;   // 雨書欣【毒草】
     if(opt.chase) bonus+=mod(src,'chaseDmg')+tmod('chaseTaken');   // chaseTaken：貝兒【重擔】
     if(opt.ult||opt.ultLike) bonus+=mod(src,'ultDmg')+tmod('ultTaken')+teamUltDmg()+dmUltOver(src);   // ultLike：索斯技能視作大招
     if(!opt.dot&&src.vision>0) bonus+=.25;

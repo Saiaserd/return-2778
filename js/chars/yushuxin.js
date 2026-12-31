@@ -1,11 +1,11 @@
 'use strict';
 // 雨書欣（3.6上半）木系 男性・中毒／治療／輔助（使用者的設計；基礎數值與武器由 Claude 補）
 // 百草 a.yxGrass（最多 2 層）：回合結束消耗一層、生命被打到 40% 以下立刻消耗一層，各回復 雨書欣最大生命×40%；
-//   致命傷時消耗全部層數擋下，回復量減半（每層 20%）
+//   身上有百草時免傷 30%（不看層數；v16.js allyDR）；致命傷時消耗全部層數擋下，回復量減半（每層 20%）
 // 藥草學 a.yxHerb（最多 1 層）：前一回合受過百草治療的人，回合開始獲得；下一次攻擊敵人時轉成那名敵人的毒草
-// 毒草 e.yxWeed（最多 4 層、不可清除）：每層在回合結束額外結算 5% 中毒（不消耗中毒），受到的真實傷害 +5%
+// 毒草 e.yxWeed（最多 4 層、不可清除）：每層在回合結束額外結算 10% 中毒（不消耗中毒），受到的真實傷害 +10%（YX_WEEDK；原本 5%）
 // 中毒加成走 mods.poisonDmg／poisonCd（v16.js poisonHit）
-const YX_GRASS=2, YX_WEED=4;
+const YX_GRASS=2, YX_WEED=4, YX_WEEDK=.1, YX_DR=.3;
 const yxIn=()=>allies.find(a=>a.id==='yushuxin');
 function yxCure(t,n,k,why){
   const c=yxIn(); if(!c||!t.alive) return;
@@ -23,8 +23,8 @@ const yxDetox=()=>{ const c=findAlly('yushuxin'); return !!c&&state.turn>=c.yxFr
 CHARS.yushuxin={ name:'雨書欣', ver:'3.6上半', star:5, elem:'木', gender:'男性', tags:'中毒/治療/輔助', color:'#4fb477',
   hp:1150, atk:105, def:58, cr:.1, cd:.5,
   passives:[
-    ['藥草醫學','施放技能1 時，我方每人獲得兩層「百草」（最多兩層）。回合結束時，或生命低於 40% 時，消耗一層回復 雨書欣最大生命×40%。受到致命傷時立刻消耗所有百草擋下，但回復量減半。'],
-    ['草毒一體','受過百草治療的人，下回合開始獲得一層「藥草學」（最多一層）。攻擊敵人時消耗，轉成敵人身上不可清除的「毒草」（單一敵人最多四層）：每層在回合結束額外結算 5% 中毒（不消耗中毒），並使牠受到的真實傷害（包含中毒）+5%。'] ],
+    ['藥草醫學','施放技能1 時，我方每人獲得兩層「百草」（最多兩層），身上有百草時免傷 30%。回合結束時，或生命低於 40% 時，消耗一層回復 雨書欣最大生命×40%。受到致命傷時立刻消耗所有百草擋下，但回復量減半。'],
+    ['草毒一體','受過百草治療的人，下回合開始獲得一層「藥草學」（最多一層）。攻擊敵人時消耗，轉成敵人身上不可清除的「毒草」（單一敵人最多四層）：每層在回合結束額外結算 10% 中毒（不消耗中毒），並使牠受到的真實傷害（包含中毒）+10%。'] ],
   init:c=>{ c.yxFrom=0; c.yxTo=0; },
   res:c=>`百草 ${allies.map(a=>a.alive?a.yxGrass||0:'—').join('／')}・毒草 ${E().map(e=>e.yxWeed||0).join('／')}${c.yxTo>state.turn||yxDetox()?`・解毒 ${yxDetox()?c.yxTo-state.turn+1:'下回合'}`:''}`,
   turnStart(c){ aliveAllies().forEach(a=>{ if(!a.yxHealed) return; a.yxHealed=false; if(!a.yxHerb){ a.yxHerb=1; floatText(a,'藥草學','info'); } }); },

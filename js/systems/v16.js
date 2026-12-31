@@ -108,7 +108,7 @@ function poisonSettle(e){
   return true;
 }
 function poisonTick(){
-  E().forEach(e=>{ poisonHit(e); lsTangle(e,10); if(e.yxWeed) poisonHit(e,`毒草×${e.yxWeed}`,.05*e.yxWeed); });
+  E().forEach(e=>{ poisonHit(e); lsTangle(e,10); if(e.yxWeed) poisonHit(e,`毒草×${e.yxWeed}`,YX_WEEDK*e.yxWeed); });
   if(state.fangDomain>0) return;                 // 方赫領域：中毒持續回合被鎖定
   enemies.forEach(e=>{ e.poison.forEach(p=>p.t--); e.poison=e.poison.filter(p=>p.t>0); if(!rotN(e)) e.jpUp=0; });
 }
@@ -133,6 +133,7 @@ function allyDR(t){
   const parts=t.buffs.map(b=>b.key==='stShelter'&&st?.7:(b.mods&&b.mods.dr)||0);
   parts.push((t.wmods&&t.wmods.dr)||0, t.wp?wpDyn(t,'dr'):0);
   if(findAlly('berlina')) parts.push(.5);
+  if(t.yxGrass>0&&yxIn()) parts.push(YX_DR);   // 雨書欣【百草】
   if(state.furDomain>0) parts.push(.25);
   { const lo=findAlly('lody'); if(lo&&lo.crystal) parts.push(lo.rev*.01); }   // 洛第晶化二：復仇每層全隊免傷 1%
   if(findAlly('napo')&&hasBuff(t,'napoReflect')) parts.push(.2);
