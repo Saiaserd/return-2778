@@ -90,7 +90,7 @@ $('hFig').onpointerdown=e=>{ grip22=e.clientX; }; addEventListener('pointerup',e
 // ---------- 名冊 ----------
 const kinds22=on=>['','水','土','木','火','光','暗'].map(k=>`<button data-k="${k}" aria-pressed="${on===k}" style="--e:${TONE22[k]||'#fff4cf'}">${k||'全部'}</button>`).join('');
 const cell22=(id,cls='',tag='')=>`<button class="rc ${cls}" data-id="${id}" style="--e:${toneId(id)}"><span class="rf">${face22(id)}<b>${CHARS[id].name}</b></span>${tag}</button>`;
-function openRoster22(){ $('hRoster').hidden=false; $('hBack').hidden=true; renderRoster22(); $('hList').querySelector('.on')?.scrollIntoView({block:'center'}); }
+function openRoster22(){ $('hRoster').hidden=false; $('hBack').hidden=true; renderRoster22(); const l=$('hList'), o=l.querySelector('.on'); if(o) l.scrollTop+=o.getBoundingClientRect().top-l.getBoundingClientRect().top-(l.clientHeight-o.offsetHeight)/2; }   // 不用 scrollIntoView：會連外層整頁一起捲走
 function renderRoster22(){ $('hKinds').innerHTML=kinds22(only22); const q=$('hFind').value.trim().toLowerCase(), l=list22().filter(id=>!q||(CHARS[id].name+tags22(id)+CHARS[id].tags).toLowerCase().includes(q));
   $('hCount').textContent=l.length+' 位'; $('hList').innerHTML=l.map(id=>cell22(id,id===viewing?'on':'')).join('')||'<p>找不到角色</p>'; }
 const shutRoster=()=>{ $('hRoster').hidden=true; $('hBack').hidden=false; if(only22&&CHARS[viewing].elem!==only22) viewing=list22()[0]; renderHero(); };
