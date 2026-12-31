@@ -47,7 +47,7 @@ Object.assign(SKILLS,{
     use(c){ aliveAllies().forEach(a=>burnHp(a,.1)); teamBuff({key:'tag',name:'鬼抓人',turns:2,good:true,mods:{atkPct:.2,pen:.15}}); } },
   loliS2:{ name:'人處鬼', desc:()=>`我方全體恢復 20% 生命，並進入三回合「除魔」：我方每損失 ${2000*HPK} 點血量，羅麗塔獲得一點大招點數。`,
     use(c){ aliveAllies().forEach(a=>heal(c,a,a.maxHp*.2)); addBuff(c,{key:'exorcise',name:'除魔',turns:3,good:true}); } },
-  loliUlt:{ name:'歡樂在此', desc:()=>`一名隊友（自動選攻擊最高者）獲得三回合增益：最大生命 +15%、大招傷害 +25%，每損失 ${100*HPK} 點血量爆傷 +0.5%。`,
-    use(c){ const o=aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
+  loliUlt:{ name:'歡樂在此', desc:()=>`一名隊友獲得三回合增益：最大生命 +15%、大招傷害 +25%，每損失 ${100*HPK} 點血量爆傷 +0.5%。`,
+    use(c){ const o=matePick(c);
       o.lolCd=0; addBuff(o,{key:'lolJoy',name:'歡樂',turns:3,good:true,mods:{hpPct:.15,ultDmg:.25}}); recalcHp(o); log(`${c.name} 把「歡樂在此」給了 ${o.name}`); } },
 });

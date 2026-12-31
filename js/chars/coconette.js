@@ -80,7 +80,7 @@ if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
   who:'coconette', ok:()=>{ const c=findAlly('coconette'); return c&&c.ccReady&&state.phase==='plan'; },
   html:()=>`<button class="card spcard cc-card" title="選一個技能，獲得三張複製品"><span class="spgem"></span><b>三份甜點</b><small>選擇要複製的技能</small><em>特殊</em></button>`,
   use:()=>{ const c=findAlly('coconette'); if(c&&c.ccReady&&state.phase==='plan') cocoPicker(c); } },{
-  who:'coconette', ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
+  who:'coconette', card:()=>{ const p=findAlly('coconette').print; return {c:p.a,key:p.key}; }, ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
   html:()=>{ const c=findAlly('coconette'), p=c.print; return `<button class="card spcard cc-card" title="複製品：排進行動，不佔行動格"><span class="spgem"></span><b>${SKILLS[p.key].name}</b><small>${p.a.name}・剩 ${cocoLeft(c)}</small><em>複製</em></button>`; },
   use:()=>{ const c=findAlly('coconette'); if(state.phase!=='plan'||cocoLeft(c)<=0) return; const at=state.allyTarget;
     playCard(c.print.a,'skill',c.print.key,T(),at&&at.alive&&allies.includes(at)?at:null,true); } });

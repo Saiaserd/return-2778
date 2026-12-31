@@ -60,11 +60,12 @@ Object.assign(SKILLS,{
 });
 
 // 特殊卡「甜心氣球」：給玩家點選的隊友；沒選就給大招點最接近滿的隊友（還沒滿的）一點大招點
-const balCardTarget=c=>{ const s=state.allyTarget; return s&&s!==c&&s.alive&&allies.includes(s)&&s.ult<ultCap(s)?s:aliveAllies().filter(a=>a!==c&&a.ult<ultCap(a)).sort((a,b)=>(b.ult/ultCost(b))-(a.ult/ultCost(a)))[0]; };
+const balCardOk=u=>!CHARS[u.id].coreUlt&&u.ult<ultCap(u);
+const balCardTarget=c=>{ const s=state.allyTarget; return s&&s!==c&&s.alive&&allies.includes(s)&&balCardOk(s)?s:aliveAllies().filter(a=>a!==c&&balCardOk(a)).sort((a,b)=>(b.ult/ultCost(b))-(a.ult/ultCost(a)))[0]; };
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  who:'balloon', ok:()=>{ const c=findAlly('balloon'); return c&&c.balCard&&state.phase==='plan'&&!!balCardTarget(c); },
-  html:()=>{ const t=balCardTarget(findAlly('balloon'));
-    return `<button class="card spcard bal-card" title="甜心氣球：給 ${t?t.name:'隊友'} 一點大招點。不佔行動格。"><span class="spgem"></span><b>甜心氣球</b><small>${t?t.name:''} 大招 +1</small><em>特殊</em></button>`; },
+  who:'balloon', aim:()=>'mate', mateOk:balCardOk, ok:()=>{ const c=findAlly('balloon'); return c&&c.balCard&&state.phase==='plan'&&!!balCardTarget(c); },
+  html:()=>{
+    return `<button class="card spcard bal-card" title="甜心氣球：給一名隊友一點大招點。不佔行動格。"><span class="spgem"></span><b>甜心氣球</b><small>隊友大招點 +1</small><em>特殊</em></button>`; },
   use:()=>{ const c=findAlly('balloon'), t=balCardTarget(c); if(!c||!t) return; c.balCard=false; addUlt(t,1);
     if(typeof vfxOn==='function'&&vfxOn()) CHARFX.balloon?.card?.(c,t);
     floatText(t,'大招點 +1','info'); log(`🎈 特殊卡【甜心氣球】${t.name} 大招點 +1`); fixPlan(); render(); } });

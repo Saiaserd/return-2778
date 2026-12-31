@@ -1,4 +1,6 @@
 'use strict';
+// 「指定一名隊友」的對象：玩家拉到的那位；沒有指定（自動施放）才給攻擊力最高的隊友，沒有隊友就自己
+const matePick=c=>{ const p=state.allyPick; return p&&p.alive&&p!==c?p:aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c; };
 
 // ---------- 角色專用小函式 ----------
 function ussiRefine(c,ts){ if(!c.crystal) return; ts.forEach(t=>{ if(t&&t.alive) t.refine=(t.refine||0)+1; }); addUlt(c,1); floatText(c,'提煉 大招 +1','info'); }

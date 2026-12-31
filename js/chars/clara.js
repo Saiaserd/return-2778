@@ -50,7 +50,7 @@ CHARS.clara={ name:'克拉拉', ver:'3.6下半', star:5, elem:'水', gender:'女
     front:`<path d="M84 62 q8 0 8 10 l2 6 h-20 l2 -6 q0 -10 8 -10z" fill="#d9b46a" stroke="#7a5a1e"/><circle cx="84" cy="81" r="2" fill="#7a5a1e"/>`} };
 
 Object.assign(SKILLS,{
-  clS1:{ name:'定音', attack:true, desc:()=>'單體 攻擊×200% 物理傷害，目標受到的大招傷害 +15%，持續兩回合。指定一名隊友大招點 +1（沒指定時給攻擊最高的隊友）。',
+  clS1:{ name:'定音', attack:true, mateOk:u=>!CHARS[u.id].coreUlt, desc:()=>'單體 攻擊×200% 物理傷害，目標受到的大招傷害 +15%，持續兩回合。指定一名隊友大招點 +1（沒指定時給攻擊最高的隊友）。',
     use(c){ const t=T(); if(t){ dealDamage(c,t,2); if(t.alive) addBuff(t,{key:'clNote',name:'定音',turns:2,good:false,mods:{ultTaken:.15}}); }
       const o=aliveAllies().filter(a=>a!==c&&!CHARS[a.id].coreUlt), p=state.allyPick, u=p&&p!==c&&o.includes(p)?p:o.filter(a=>a.ult<ultCap(a)).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
       addUlt(u,1); floatText(u,'大招點 +1','info'); } },

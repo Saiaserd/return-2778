@@ -106,14 +106,19 @@ function renderHand(){
 }
 
 // ---------- 說明 ----------
-const SIDE22={foe:'敵人',ally:'我方',self:'場上'}, aimOf=e=>e.sp?'any':cardAim(e.c,e.kind,e.key);
-const fits22=(e,u)=>{ const a=aimOf(e); return a==='foe'?!u.isAlly:a==='ally'?u.isAlly:true; };
+// e.sp.card：複製品，照原本那張牌的規則選對象；e.sp.aim：特殊卡自己指定
+const SIDE22={foe:'敵人身上',ally:'我方任一人身上',one:'要給的那位身上',mate:'要給的隊友身上',both:'敵人身上，或拉到要給大招點的隊友身上',self:'場上'};
+const srcOf=e=>e.sp?.card?.()||e, aimOf=e=>{ if(e.sp&&!e.sp.card) return e.sp.aim?.()||'any'; const s=srcOf(e); return cardAim(s.c,e.sp?'skill':e.kind,s.key); };
+// 隊友能不能選：自己不算隊友（只剩自己時例外）；mateOk 是那張牌另外的條件
+const mateFit22=(e,u)=>{ const s=srcOf(e); return u.isAlly&&(u!==s.c||aliveAllies().length<2)&&(e.sp?.mateOk||SKILLS[s.key]?.mateOk||(()=>true))(u); };
+const fits22=(e,u)=>{ const a=aimOf(e); return a==='foe'?!u.isAlly:a==='ally'||a==='one'?u.isAlly:a==='mate'?mateFit22(e,u):a==='both'?!u.isAlly||mateFit22(e,u):true; };
+const deny22t=(e,u)=>['mate','both'].includes(aimOf(e))&&u.isAlly?(u===srcOf(e).c?'不能選自己，要拉到隊友身上':'這位不能再拿大招點'):`這張要拉到${SIDE22[aimOf(e)]}`;
 function tell22(){
   const box=$('note22'), e=B22.held||B22.chosen; let h=''; B22.marks.clear();
   if(e){
-    if(e.sp) h=`<h3>${e.c.name}・${e.name}　不占格</h3><p>${e.tip||'特殊卡'}</p><em>拉到場上放開</em>`;
+    if(e.sp) h=`<h3>${e.c.name}・${e.name}　不占格</h3><p>${e.tip||'特殊卡'}</p><em>拉到${SIDE22[aimOf(e)]||'場上'}放開</em>`;
     else { const sk=SKILLS[e.key], free=freeOf(e), no=whyNot(e.c,e.kind,e.key), acts=!sk.noAct&&!sk.energy&&e.kind!=='ult';
-      h=`<h3>${e.c.name}・${sk.name}　花 ${cardPts(e.c,e.kind,e.key,free)} 點${free?'　不占格':''}${acts?`　出手 ${e.c.actions}／${maxActs(e.c)}`:''}</h3><p>${sk.desc(e.c)}</p><em>${myTurn()&&no?no:`拉到${SIDE22[aimOf(e)]}${aimOf(e)==='self'?'放開':'身上放開'}`}</em>`; if(no&&myTurn()) B22.marks.no=1; else B22.marks.no=0; }
+      h=`<h3>${e.c.name}・${sk.name}　花 ${cardPts(e.c,e.kind,e.key,free)} 點${free?'　不占格':''}${acts?`　出手 ${e.c.actions}／${maxActs(e.c)}`:''}</h3><p>${sk.desc(e.c)}</p><em>${myTurn()&&no?no:`拉到${SIDE22[aimOf(e)]}放開`}</em>`; if(no&&myTurn()) B22.marks.no=1; else B22.marks.no=0; }
     if(!B22.marks.no&&myTurn()) [...allies,...enemies].forEach(u=>{ if(u.alive&&fits22(e,u)) B22.marks.set(uidOf(u),u===B22.over?2:1); });
   } else if(B22.peek&&B22.peek.alive&&[...allies,...enemies].includes(B22.peek)){
     const u=B22.peek, it=!u.isAlly&&intentOf(u), rows=rowsOf(u).map(r=>r.t).join('　');
@@ -134,14 +139,14 @@ function pop22(x,y,text,px,col,stay=.75){ const d=document.createElement('div');
 function deny22(e){ const el=B22.cards.get(e.id), h=homeOf(e), no=whyNot(e.c,e.kind,e.key); if(!calm22) kick(el,'deny'); if(no==='點數不夠') kick($('dice'),'no'); pop22(h.x+h.w/2,h.y-40*U22(),no,30,'#ffb08a'); }
 function use22(e,u,x,y){
   if(!myTurn()) return false;
-  if(u&&!fits22(e,u)){ const a=areaOf(u); pop22(a.x+a.w/2,a.y+a.h/2,`這張要拉到${SIDE22[aimOf(e)]}身上`,32,'#fff4cf'); return false; }
+  if(u&&!fits22(e,u)){ const a=areaOf(u); pop22(a.x+a.w/2,a.y+a.h/2,deny22t(e,u),32,'#fff4cf'); return false; }
   if(!u&&(!['self','any'].includes(aimOf(e))||y>homeOf(e).y)) return false;
   if(!e.sp&&whyNot(e.c,e.kind,e.key)) return false;
   const el=B22.cards.get(e.id), r=el.getBoundingClientRect(), box={x:r.left,y:r.top,w:r.width,h:r.height}, sp=e.sp, a=areaOf(u||e.c)||box, to={x:a.x+a.w/2,y:a.y+a.h*.55}, me=areaOf(e.c)||a, pts=sp?0:cardPts(e.c,e.kind,e.key,freeOf(e));
   B22.chosen=B22.held=B22.peek=B22.over=null; B22.drag=false; Juice.unaim(); Juice.fresh();
   Juice.shatter(box,toneOf(e.c),to,e.kind==='ult'); Juice.fly(diceAt(),{x:me.x+me.w/2,y:me.y+me.h*.55},pts,'#ea9a5c');
   if(!calm22){ const U=U22(); el.style.transition='none'; put22(el,e.x*U,e.y*U,'scale(.1)'); void el.offsetWidth; el.style.transition=''; }   // 牌留在手上：在原位重新長出來
-  if(sp){ if(u) (u.isAlly?state.allyTarget=u:state.target=enemies.indexOf(u)); sp.use(); return true; }
+  if(sp){ state.allyTarget=u&&u.isAlly?u:null; if(u&&!u.isAlly) state.target=enemies.indexOf(u); sp.use(); state.allyTarget=null; return true; }
   playCard(e.c,e.kind,e.key,u&&!u.isAlly?u:null,u&&u.isAlly?u:null); return true;
 }
 const entry=el=>el&&B22.list.find(e=>e.id===el.dataset.id);

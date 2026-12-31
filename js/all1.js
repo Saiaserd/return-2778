@@ -178,6 +178,8 @@ const SKILLS={};
 
 ;
 'use strict';
+// 「指定一名隊友」的對象：玩家拉到的那位；沒有指定（自動施放）才給攻擊力最高的隊友，沒有隊友就自己
+const matePick=c=>{ const p=state.allyPick; return p&&p.alive&&p!==c?p:aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c; };
 
 // ---------- 角色專用小函式 ----------
 function ussiRefine(c,ts){ if(!c.crystal) return; ts.forEach(t=>{ if(t&&t.alive) t.refine=(t.refine||0)+1; }); addUlt(c,1); floatText(c,'提煉 大招 +1','info'); }
@@ -1182,8 +1184,8 @@ CHARS.morse={ name:'莫爾斯', ver:'1.3上半', star:5, elem:'水', gender:'男
 Object.assign(SKILLS,{
   moS1:{ name:'花槍術', desc:()=>`自身獲得 3 顆追擊子彈，每回合開始消耗一顆追擊射出 單體 攻擊×180% 物理傷害。`,
     use(c){ c.chaseB+=3; floatText(c,'追擊彈 +3','info'); } },
-  moS2:{ name:'計畫B', desc:()=>`使一名隊友（自動選攻擊最高者）獲得 3 顆美妙子彈：每回合開始消耗一顆，該隊友傷害 +15% 一回合。`,
-    use(c){ const o=aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c; o.fancy+=3; floatText(o,'美妙子彈 +3','info'); log(`${c.name} 把美妙子彈交給 ${o.name}`); } },
+  moS2:{ name:'計畫B', desc:()=>`使一名隊友獲得 3 顆美妙子彈：每回合開始消耗一顆，該隊友傷害 +15% 一回合。`,
+    use(c){ const o=matePick(c); o.fancy+=3; floatText(o,'美妙子彈 +3','info'); log(`${c.name} 把美妙子彈交給 ${o.name}`); } },
   moUlt:{ name:'數數', attack:true, desc:c=>`消耗自身所有子彈，對敵方全體造成 子彈數 次 攻擊×60% 物理傷害（上限 8 次）。${c?`（目前 ${Math.min(8,c.chaseB+c.upB)} 次）`:''}`,
     use(c){ const n=Math.min(8,c.chaseB+c.upB); c.chaseB=0; c.upB=0;
       if(!n) log(`${c.name} 沒有子彈可以數……`);
@@ -1441,8 +1443,8 @@ const blCrit=c=>c.crystal?.6*Math.min(1,(c.prism||0)/blCap(c)):0;   // 晶化二
 function blRec(c,n){ if(!c.crystal||n<=0) return; c.prism=Math.min(blCap(c),(c.prism||0)+Math.round(n)); blSync(c); }
 function blSync(c){ const v=blCrit(c); aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='blPrism'); if(b) b.mods={critRate:v,critDmg:v}; else addBuff(a,{key:'blPrism',name:'虹稜鏡',turns:9999,good:true,dispellable:false,mods:{critRate:v,critDmg:v}}); }); }
 Object.assign(SKILLS,{
-  blS1:{ name:'辨別自我', free:true, desc:()=>`選擇一名隊友或自身（自動選血量比例最低者）恢復 柏琳娜生命值×50%。本回合首次施放「辨別自我／調劑」不佔行動格，仍獲得一點大招點（兩技能共用一次）。`,
-    use(c){ const t=aliveAllies().sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0]; heal(c,t,c.maxHp*.5);
+  blS1:{ name:'辨別自我', free:true, desc:()=>`選擇一名隊友或自身恢復 柏琳娜生命值×50%。本回合首次施放「辨別自我／調劑」不佔行動格，仍獲得一點大招點（兩技能共用一次）。`,
+    use(c){ const t=state.allyPick||aliveAllies().sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0]; heal(c,t,c.maxHp*.5);
       if(c.crystal){ addBuff(t,{key:'blAtk',name:'辨別',turns:9999,good:true,mods:{atkPct:.12}}); log(`　${t.name} 攻擊 +12%（晶化三）`); } } },
   blS2:{ name:'調劑', free:true, desc:()=>`清除我方全體各一層減益。本回合首次施放「辨別自我／調劑」不佔行動格，仍獲得一點大招點（兩技能共用一次）。`,
     use(c){ aliveAllies().forEach(a=>{ const i=a.buffs.map(b=>!b.good).lastIndexOf(true); if(i>=0){ const b=a.buffs.splice(i,1)[0]; floatText(a,'清除 '+b.name,'info'); } });
@@ -1578,8 +1580,8 @@ CHARS.dobalina={ name:'多巴琳娜', ver:'1.7下半', star:5, elem:'光', gende
 Object.assign(SKILLS,{
   dbS1:{ name:'好手段', attack:true, desc:c=>c&&c.crystal?`【晶化】我方全體失去當前 15% 生命，消耗 ${DB_CHUNK} 死血回復我方「消耗量×5」的生命；單體 攻擊×195% 物理傷害。`:`失去當前 10% 生命，單體 攻擊×195% 物理傷害。`,
     use(c){ if(c.crystal) dbSkillCost(c); else burnHp(c,.1); dealDamage(c,T(),1.95); } },
-  dbS2:{ name:'每個夜晚', desc:c=>c&&c.crystal?`【晶化】我方全體失去當前 15% 生命，消耗 ${DB_CHUNK} 死血回復我方「消耗量×5」的生命；指定一名隊友物理傷害 +25%、爆傷 +25%，持續兩回合。`:`失去當前 10% 生命，指定一名隊友（自動選攻擊最高者）物理傷害 +25%、爆傷 +25%，持續兩回合。`,
-    use(c){ if(c.crystal) dbSkillCost(c); else burnHp(c,.1); const o=aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
+  dbS2:{ name:'每個夜晚', desc:c=>c&&c.crystal?`【晶化】我方全體失去當前 15% 生命，消耗 ${DB_CHUNK} 死血回復我方「消耗量×5」的生命；指定一名隊友物理傷害 +25%、爆傷 +25%，持續兩回合。`:`失去當前 10% 生命，指定一名隊友物理傷害 +25%、爆傷 +25%，持續兩回合。`,
+    use(c){ if(c.crystal) dbSkillCost(c); else burnHp(c,.1); const o=matePick(c);
       addBuff(o,{key:'dbNight',name:'夜晚',turns:2,good:true,mods:{physDmg:.25,critDmg:.25}}); floatText(o,'夜晚','info'); log(`${c.name} 強化 ${o.name}`); } },
   dbUlt:{ name:'破碎的月亮', desc:c=>c&&c.crystal?`【晶化】我方全體失去當前 35% 生命並進入三回合增幅：防禦 +70%、攻擊 +40%；期間每回合注入 ${DB_INJECT} 死血、自身大招點 +1，隊友行動時消耗 ${DB_ALLY} 死血讓自身爆傷 +1%（最多 15%）；回合結束追擊一次 全體 攻擊×295%。`
       :`我方全體失去當前 15% 生命並進入三回合增幅：防禦 +40%、攻擊 +25%；增幅期間回合結束追擊一次，全體 攻擊×295% 物理傷害。`,
@@ -2170,8 +2172,8 @@ Object.assign(SKILLS,{
     use(c){ aliveAllies().forEach(a=>burnHp(a,.1)); teamBuff({key:'tag',name:'鬼抓人',turns:2,good:true,mods:{atkPct:.2,pen:.15}}); } },
   loliS2:{ name:'人處鬼', desc:()=>`我方全體恢復 20% 生命，並進入三回合「除魔」：我方每損失 ${2000*HPK} 點血量，羅麗塔獲得一點大招點數。`,
     use(c){ aliveAllies().forEach(a=>heal(c,a,a.maxHp*.2)); addBuff(c,{key:'exorcise',name:'除魔',turns:3,good:true}); } },
-  loliUlt:{ name:'歡樂在此', desc:()=>`一名隊友（自動選攻擊最高者）獲得三回合增益：最大生命 +15%、大招傷害 +25%，每損失 ${100*HPK} 點血量爆傷 +0.5%。`,
-    use(c){ const o=aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
+  loliUlt:{ name:'歡樂在此', desc:()=>`一名隊友獲得三回合增益：最大生命 +15%、大招傷害 +25%，每損失 ${100*HPK} 點血量爆傷 +0.5%。`,
+    use(c){ const o=matePick(c);
       o.lolCd=0; addBuff(o,{key:'lolJoy',name:'歡樂',turns:3,good:true,mods:{hpPct:.15,ultDmg:.25}}); recalcHp(o); log(`${c.name} 把「歡樂在此」給了 ${o.name}`); } },
 });
 
@@ -3053,11 +3055,12 @@ Object.assign(SKILLS,{
 });
 
 // 特殊卡「甜心氣球」：給玩家點選的隊友；沒選就給大招點最接近滿的隊友（還沒滿的）一點大招點
-const balCardTarget=c=>{ const s=state.allyTarget; return s&&s!==c&&s.alive&&allies.includes(s)&&s.ult<ultCap(s)?s:aliveAllies().filter(a=>a!==c&&a.ult<ultCap(a)).sort((a,b)=>(b.ult/ultCost(b))-(a.ult/ultCost(a)))[0]; };
+const balCardOk=u=>!CHARS[u.id].coreUlt&&u.ult<ultCap(u);
+const balCardTarget=c=>{ const s=state.allyTarget; return s&&s!==c&&s.alive&&allies.includes(s)&&balCardOk(s)?s:aliveAllies().filter(a=>a!==c&&balCardOk(a)).sort((a,b)=>(b.ult/ultCost(b))-(a.ult/ultCost(a)))[0]; };
 if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
-  who:'balloon', ok:()=>{ const c=findAlly('balloon'); return c&&c.balCard&&state.phase==='plan'&&!!balCardTarget(c); },
-  html:()=>{ const t=balCardTarget(findAlly('balloon'));
-    return `<button class="card spcard bal-card" title="甜心氣球：給 ${t?t.name:'隊友'} 一點大招點。不佔行動格。"><span class="spgem"></span><b>甜心氣球</b><small>${t?t.name:''} 大招 +1</small><em>特殊</em></button>`; },
+  who:'balloon', aim:()=>'mate', mateOk:balCardOk, ok:()=>{ const c=findAlly('balloon'); return c&&c.balCard&&state.phase==='plan'&&!!balCardTarget(c); },
+  html:()=>{
+    return `<button class="card spcard bal-card" title="甜心氣球：給一名隊友一點大招點。不佔行動格。"><span class="spgem"></span><b>甜心氣球</b><small>隊友大招點 +1</small><em>特殊</em></button>`; },
   use:()=>{ const c=findAlly('balloon'), t=balCardTarget(c); if(!c||!t) return; c.balCard=false; addUlt(t,1);
     if(typeof vfxOn==='function'&&vfxOn()) CHARFX.balloon?.card?.(c,t);
     floatText(t,'大招點 +1','info'); log(`🎈 特殊卡【甜心氣球】${t.name} 大招點 +1`); fixPlan(); render(); } });
@@ -3465,7 +3468,7 @@ if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
   who:'coconette', ok:()=>{ const c=findAlly('coconette'); return c&&c.ccReady&&state.phase==='plan'; },
   html:()=>`<button class="card spcard cc-card" title="選一個技能，獲得三張複製品"><span class="spgem"></span><b>三份甜點</b><small>選擇要複製的技能</small><em>特殊</em></button>`,
   use:()=>{ const c=findAlly('coconette'); if(c&&c.ccReady&&state.phase==='plan') cocoPicker(c); } },{
-  who:'coconette', ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
+  who:'coconette', card:()=>{ const p=findAlly('coconette').print; return {c:p.a,key:p.key}; }, ok:()=>state.phase==='plan'&&cocoLeft(findAlly('coconette'))>0&&!projection().pj.get(findAlly('coconette').print.a).sleep,
   html:()=>{ const c=findAlly('coconette'), p=c.print; return `<button class="card spcard cc-card" title="複製品：排進行動，不佔行動格"><span class="spgem"></span><b>${SKILLS[p.key].name}</b><small>${p.a.name}・剩 ${cocoLeft(c)}</small><em>複製</em></button>`; },
   use:()=>{ const c=findAlly('coconette'); if(state.phase!=='plan'||cocoLeft(c)<=0) return; const at=state.allyTarget;
     playCard(c.print.a,'skill',c.print.key,T(),at&&at.alive&&allies.includes(at)?at:null,true); } });
@@ -3573,7 +3576,7 @@ CHARS.clara={ name:'克拉拉', ver:'3.6下半', star:5, elem:'水', gender:'女
     front:`<path d="M84 62 q8 0 8 10 l2 6 h-20 l2 -6 q0 -10 8 -10z" fill="#d9b46a" stroke="#7a5a1e"/><circle cx="84" cy="81" r="2" fill="#7a5a1e"/>`} };
 
 Object.assign(SKILLS,{
-  clS1:{ name:'定音', attack:true, desc:()=>'單體 攻擊×200% 物理傷害，目標受到的大招傷害 +15%，持續兩回合。指定一名隊友大招點 +1（沒指定時給攻擊最高的隊友）。',
+  clS1:{ name:'定音', attack:true, mateOk:u=>!CHARS[u.id].coreUlt, desc:()=>'單體 攻擊×200% 物理傷害，目標受到的大招傷害 +15%，持續兩回合。指定一名隊友大招點 +1（沒指定時給攻擊最高的隊友）。',
     use(c){ const t=T(); if(t){ dealDamage(c,t,2); if(t.alive) addBuff(t,{key:'clNote',name:'定音',turns:2,good:false,mods:{ultTaken:.15}}); }
       const o=aliveAllies().filter(a=>a!==c&&!CHARS[a.id].coreUlt), p=state.allyPick, u=p&&p!==c&&o.includes(p)?p:o.filter(a=>a.ult<ultCap(a)).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
       addUlt(u,1); floatText(u,'大招點 +1','info'); } },
@@ -4569,13 +4572,13 @@ questDay();
 
 ;
 'use strict';
-// 每張牌：p＝花幾點、aim＝拉到誰身上（foe 敵人／ally 隊友／self 哪裡都行）、crop＝牌面取立繪的哪一塊（x,y,寬,高，比例）
+// 每張牌：p＝花幾點、aim＝拉到誰身上（foe 敵人／ally 我方全體／one 指定我方一人／mate 指定一名隊友，不含自己／both 敵人或指定隊友／self 哪裡都行）、crop＝牌面取立繪的哪一塊（x,y,寬,高，比例）
 // 由 Godot 版 data/heroes 匯出；沒列到的牌：技能 2 點、大招 3 點、能量卡 1 點
 const CARD22={
  rkS1:{p:2,fx:'單體',aim:'foe',crop:[0.712, 0.026, 0.257, 0.243]},
  rkS2:{p:1,fx:'增益',aim:'self',crop:[0.28, 0.43, 0.227, 0.215]},
  rkUlt:{p:3,fx:'單體',aim:'foe'},
- agS1:{p:2,fx:'增益',aim:'ally',crop:[0.104, 0.567, 0.231, 0.203]},
+ agS1:{p:2,fx:'增益',aim:'one',crop:[0.104, 0.567, 0.231, 0.203]},
  agS2:{p:2,fx:'群體',aim:'foe',crop:[0.654, 0.15, 0.231, 0.203]},
  agUlt:{p:3,fx:'增益',aim:'self'},
  arS1:{p:2,fx:'單體',aim:'foe',crop:[0.169, 0.183, 0.229, 0.223]},
@@ -4584,7 +4587,7 @@ const CARD22={
  bmS1:{p:1,fx:'增益',aim:'ally',crop:[0.69, 0.15, 0.255, 0.247]},
  bmS2:{p:2,fx:'治療',aim:'ally',crop:[0.09, 0.15, 0.255, 0.247]},
  bmUlt:{p:3,fx:'群體',aim:'foe'},
- balS1:{p:1,fx:'增益',aim:'ally',crop:[0.005, 0.267, 0.302, 0.297]},
+ balS1:{p:1,fx:'增益',aim:'one',crop:[0.005, 0.267, 0.302, 0.297]},
  balS2:{p:2,fx:'群體',aim:'foe',crop:[0.624, 0.15, 0.302, 0.297]},
  balUlt:{p:3,fx:'增益',aim:'self'},
  bdS1:{p:2,fx:'單體',aim:'foe',crop:[0.011, 0.283, 0.289, 0.26]},
@@ -4593,16 +4596,16 @@ const CARD22={
  beS1:{p:2,fx:'單體',aim:'foe',crop:[0.637, 0.233, 0.264, 0.257]},
  beS2:{p:1,fx:'治療',aim:'self',crop:[0.09, 0.233, 0.264, 0.257]},
  beUlt:{p:3,fx:'單體',aim:'foe'},
- blS1:{p:2,fx:'治療',aim:'ally',crop:[0.072, 0.683, 0.36, 0.217]},
+ blS1:{p:2,fx:'治療',aim:'one',crop:[0.072, 0.683, 0.36, 0.217]},
  blS2:{p:1,fx:'增益',aim:'ally',crop:[0.072, 0.467, 0.36, 0.217]},
  blUlt:{p:3,fx:'單體',aim:'foe'},
  byS1:{p:1,fx:'增益',aim:'self',crop:[0.109, 0.183, 0.212, 0.187]},
  byS2:{p:2,fx:'單體',aim:'foe',crop:[0.734, 0.417, 0.212, 0.187]},
  byUlt:{p:3,fx:'群體',aim:'foe'},
  kzS1:{p:2,fx:'單體',aim:'foe',crop:[0.142, 0.567, 0.244, 0.233]},
- kzS2:{p:1,fx:'增益',aim:'ally',crop:[0.685, 0.633, 0.188, 0.177]},
+ kzS2:{p:1,fx:'增益',aim:'mate',crop:[0.685, 0.633, 0.188, 0.177]},
  kzUlt:{p:3,fx:'單體',aim:'foe'},
- clS1:{p:2,fx:'單體',aim:'foe',crop:[0.077, 0.617, 0.194, 0.183]},
+ clS1:{p:2,fx:'單體',aim:'both',crop:[0.077, 0.617, 0.194, 0.183]},
  clS2:{p:1,fx:'增益',aim:'ally',crop:[0.638, 0.483, 0.194, 0.183]},
  clUlt:{p:3,fx:'群體',aim:'foe'},
  ccS1:{p:2,fx:'單體',aim:'foe',crop:[0.643, 0.683, 0.227, 0.203]},
@@ -4618,7 +4621,7 @@ const CARD22={
  dsS2:{p:2,fx:'單體',aim:'foe',crop:[0.116, 0.217, 0.261, 0.25]},
  dsUlt:{p:3,fx:'群體',aim:'foe'},
  dbS1:{p:2,fx:'單體',aim:'foe',crop:[0.691, 0.6, 0.27, 0.233]},
- dbS2:{p:1,fx:'增益',aim:'ally',crop:[0.045, 0.6, 0.27, 0.233]},
+ dbS2:{p:1,fx:'增益',aim:'mate',crop:[0.045, 0.6, 0.27, 0.233]},
  dbUlt:{p:3,fx:'增益',aim:'ally'},
  dmS1:{p:2,fx:'增益',aim:'self',crop:[0.091, 0.317, 0.249, 0.237]},
  dmS2:{p:2,fx:'群體',aim:'foe',crop:[0.675, 0.517, 0.249, 0.237]},
@@ -4673,7 +4676,7 @@ const CARD22={
  loUlt:{p:3,fx:'群體',aim:'foe'},
  loliS1:{p:1,fx:'增益',aim:'ally',crop:[0.715, 0.4, 0.265, 0.257]},
  loliS2:{p:2,fx:'治療',aim:'ally',crop:[0.065, 0.517, 0.265, 0.257]},
- loliUlt:{p:3,fx:'增益',aim:'ally'},
+ loliUlt:{p:3,fx:'增益',aim:'mate'},
  lcS1:{p:0,fx:'增益',aim:'self',crop:[0.223, 0.267, 0.193, 0.187]},
  lcS2:{p:0,fx:'增益',aim:'self',crop:[0.149, 0.067, 0.193, 0.187]},
  lcUlt:{p:3,fx:'群體',aim:'foe'},
@@ -4714,7 +4717,7 @@ const CARD22={
  msS2:{p:2,fx:'削弱',aim:'foe',crop:[-0.042, 0.25, 0.304, 0.247]},
  msUlt:{p:3,fx:'群體',aim:'foe'},
  moS1:{p:2,fx:'單體',aim:'self',crop:[0.223, 0.25, 0.234, 0.223]},
- moS2:{p:1,fx:'增益',aim:'ally',crop:[0.706, 0.183, 0.234, 0.223]},
+ moS2:{p:1,fx:'增益',aim:'mate',crop:[0.706, 0.183, 0.234, 0.223]},
  moUlt:{p:3,fx:'群體',aim:'self'},
  mxUlt:{p:3,fx:'單體',aim:'foe'},
  nbS1:{p:2,fx:'防護',aim:'ally',crop:[0.086, 0.367, 0.274, 0.26]},

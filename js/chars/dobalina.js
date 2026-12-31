@@ -53,8 +53,8 @@ CHARS.dobalina={ name:'多巴琳娜', ver:'1.7下半', star:5, elem:'光', gende
 Object.assign(SKILLS,{
   dbS1:{ name:'好手段', attack:true, desc:c=>c&&c.crystal?`【晶化】我方全體失去當前 15% 生命，消耗 ${DB_CHUNK} 死血回復我方「消耗量×5」的生命；單體 攻擊×195% 物理傷害。`:`失去當前 10% 生命，單體 攻擊×195% 物理傷害。`,
     use(c){ if(c.crystal) dbSkillCost(c); else burnHp(c,.1); dealDamage(c,T(),1.95); } },
-  dbS2:{ name:'每個夜晚', desc:c=>c&&c.crystal?`【晶化】我方全體失去當前 15% 生命，消耗 ${DB_CHUNK} 死血回復我方「消耗量×5」的生命；指定一名隊友物理傷害 +25%、爆傷 +25%，持續兩回合。`:`失去當前 10% 生命，指定一名隊友（自動選攻擊最高者）物理傷害 +25%、爆傷 +25%，持續兩回合。`,
-    use(c){ if(c.crystal) dbSkillCost(c); else burnHp(c,.1); const o=aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c;
+  dbS2:{ name:'每個夜晚', desc:c=>c&&c.crystal?`【晶化】我方全體失去當前 15% 生命，消耗 ${DB_CHUNK} 死血回復我方「消耗量×5」的生命；指定一名隊友物理傷害 +25%、爆傷 +25%，持續兩回合。`:`失去當前 10% 生命，指定一名隊友物理傷害 +25%、爆傷 +25%，持續兩回合。`,
+    use(c){ if(c.crystal) dbSkillCost(c); else burnHp(c,.1); const o=matePick(c);
       addBuff(o,{key:'dbNight',name:'夜晚',turns:2,good:true,mods:{physDmg:.25,critDmg:.25}}); floatText(o,'夜晚','info'); log(`${c.name} 強化 ${o.name}`); } },
   dbUlt:{ name:'破碎的月亮', desc:c=>c&&c.crystal?`【晶化】我方全體失去當前 35% 生命並進入三回合增幅：防禦 +70%、攻擊 +40%；期間每回合注入 ${DB_INJECT} 死血、自身大招點 +1，隊友行動時消耗 ${DB_ALLY} 死血讓自身爆傷 +1%（最多 15%）；回合結束追擊一次 全體 攻擊×295%。`
       :`我方全體失去當前 15% 生命並進入三回合增幅：防禦 +40%、攻擊 +25%；增幅期間回合結束追擊一次，全體 攻擊×295% 物理傷害。`,

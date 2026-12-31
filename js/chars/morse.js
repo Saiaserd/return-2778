@@ -22,8 +22,8 @@ CHARS.morse={ name:'莫爾斯', ver:'1.3上半', star:5, elem:'水', gender:'男
 Object.assign(SKILLS,{
   moS1:{ name:'花槍術', desc:()=>`自身獲得 3 顆追擊子彈，每回合開始消耗一顆追擊射出 單體 攻擊×180% 物理傷害。`,
     use(c){ c.chaseB+=3; floatText(c,'追擊彈 +3','info'); } },
-  moS2:{ name:'計畫B', desc:()=>`使一名隊友（自動選攻擊最高者）獲得 3 顆美妙子彈：每回合開始消耗一顆，該隊友傷害 +15% 一回合。`,
-    use(c){ const o=aliveAllies().filter(a=>a!==c).sort((a,b)=>stat(b,'atk')-stat(a,'atk'))[0]||c; o.fancy+=3; floatText(o,'美妙子彈 +3','info'); log(`${c.name} 把美妙子彈交給 ${o.name}`); } },
+  moS2:{ name:'計畫B', desc:()=>`使一名隊友獲得 3 顆美妙子彈：每回合開始消耗一顆，該隊友傷害 +15% 一回合。`,
+    use(c){ const o=matePick(c); o.fancy+=3; floatText(o,'美妙子彈 +3','info'); log(`${c.name} 把美妙子彈交給 ${o.name}`); } },
   moUlt:{ name:'數數', attack:true, desc:c=>`消耗自身所有子彈，對敵方全體造成 子彈數 次 攻擊×60% 物理傷害（上限 8 次）。${c?`（目前 ${Math.min(8,c.chaseB+c.upB)} 次）`:''}`,
     use(c){ const n=Math.min(8,c.chaseB+c.upB); c.chaseB=0; c.upB=0;
       if(!n) log(`${c.name} 沒有子彈可以數……`);
