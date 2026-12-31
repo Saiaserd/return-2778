@@ -199,7 +199,7 @@ async function nextWave(){
   log(`—— 第 ${state.wave+1} 波 ——`,'turn');
   spawnWave(state.wave);
   banner(`第 ${state.wave+1} 波`,'#f5d99a',true);
-  if(WAVES[state.wave].includes('abyss')) say('「深淵吞月者登場！單體六萬血、會越打越痛，血掉一半還會暴怒。爆發隊的時間到了。」'); else
+  if(WAVES[state.wave].includes('abyss')) say('「深淵吞月者登場！單體三十萬血、會越打越痛，血掉一半還會暴怒。爆發隊的時間到了。」'); else
   say(WAVES[state.wave].some(k=>ENEMY_DEFS[k].boss&&k!=='boss')?`「${enemies.find(e=>e.boss).name}登場！注意看牠頭上的意圖，大招那回合要先準備。」`:WAVES[state.wave].includes('boss')?'「王出來了，月蝕魔像會疊增益、存大招能量。驅散跟偷大招點的角色該上工了。」':'「下一波！行動格規劃要開始吃腦了。」');
   await startPlayerTurn(true);
 }

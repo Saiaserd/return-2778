@@ -1,6 +1,6 @@
 'use strict';
 // 羅麗塔（2.5上半）
-const LO_STEP=400, LO_MAX=16, LO_TURN=6;   // 每 400 點血量一層鬼魂，最多持有 16 層，每回合最多獲得 6 層
+const LO_STEP=400*NUMK, LO_MAX=16, LO_TURN=6;   // 每 400×NUMK 點血量一層鬼魂，最多持有 16 層，每回合最多獲得 6 層
 function loGain(c){ if(c.ghost>=LO_MAX||c.ghostTurn>=LO_TURN) return; c.ghost++; c.ghostTurn++; floatText(c,'鬼魂 +1','info'); }   // 超過的部分不保留
 CHARS.lolita={ name:'羅麗塔', ver:'2.5上半', star:5, elem:'土', gender:'女性', tags:'生存/燒血/增益', color:'#c4b5fd',
   hp:1150, atk:100, def:70, cr:.1, cd:.5,

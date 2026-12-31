@@ -5,9 +5,9 @@
 const ENDLESS={
   turns:25,                                                    // 回合上限：第 25 回合敵方行動後自動結算
   atkUp:1.03,
-  bar:lv=>Math.round((3000+1200*(lv-1))*edCur().bar),          // 第 lv 級的血條長度
-  atk:lv=>Math.round(210*Math.pow(ENDLESS.atkUp,lv-1)*edCur().atk),     // 攻擊每級 ×atkUp（複利）
-  def:lv=>Math.round((90+6*(lv-1))*edCur().def),
+  bar:lv=>Math.round((3000+1200*(lv-1))*NUMK*edCur().bar),          // 第 lv 級的血條長度
+  atk:lv=>Math.round(210*NUMK*Math.pow(ENDLESS.atkUp,lv-1)*edCur().atk),     // 攻擊每級 ×atkUp（複利）
+  def:lv=>Math.round((90+6*(lv-1))*NUMK*edCur().def),
   traits:[                                   // 到達該等級時獲得，永久、不可驅散（Lv.15 的名字依案件不同）
     {lv:3, key:'edTri',  name:'三連噬', desc:'普通攻擊多打 1 人'},
     {lv:6, key:'edFree', name:'不受控', desc:'免疫控制'},
@@ -62,7 +62,7 @@ const edCur=()=>ED_CASES[edCase]||ED_CASES[0];
 function edSetCase(i){ edCase=(i+ED_CASES.length)%ED_CASES.length; try{ localStorage.setItem('w3022.edCase',edCase); }catch(err){}
   STAGES.endless.waves=[[edCur().id,...edMobKeys()]]; STAGES.endless.name='怪異調查・'+edCur().name; if(stageKey==='endless') setStage('endless'); }
 // 評級：依積分（群怪案件一次打四個，門檻 ×3）
-const ED_RANKS=[['SSS+',2500000],['SSS',1600000],['SS',1000000],['S',600000],['A',300000],['B',100000],['C',0]];
+const ED_RANKS=[['SSS+',12500000],['SSS',8000000],['SS',5000000],['S',3000000],['A',1500000],['B',500000],['C',0]];
 const edRank=(s,i=edCase)=>(ED_RANKS.find(r=>s>=r[1]*(ED_CASES[i].rank||1))||ED_RANKS[ED_RANKS.length-1])[0];
 const edBadge=(s,i)=>{ const r=edRank(s,i); return `<span class="edbadge r${r.replace('+','p')}">${r}</span>`; };
 
@@ -94,6 +94,8 @@ function endlessAct(e){
 }
 
 // ---------- 最高紀錄（前 5 名，存在這台裝置） ----------
+// 數值 ×5 之前的紀錄換算成新分數，只做一次
+try{ if(!localStorage.getItem('w3022.x5')){ ED_CASES.forEach((C,i)=>{ const k=i?'w3022.endless.'+C.id:'w3022.endless', r=JSON.parse(localStorage.getItem(k)||'null'); if(Array.isArray(r)) localStorage.setItem(k,JSON.stringify(r.map(x=>x&&x.score>0?{...x,score:x.score*NUMK}:x))); }); localStorage.setItem('w3022.x5','1'); } }catch(e){}
 const edKey=()=>edCase?'w3022.endless.'+edCur().id:'w3022.endless';
 function endlessRecords(){ try{ const r=JSON.parse(localStorage.getItem(edKey())||'[]'); return Array.isArray(r)?r.filter(x=>x&&x.score>0):[]; }catch(e){ return []; } }
 const endlessBest=()=>(endlessRecords()[0]||{score:0}).score;

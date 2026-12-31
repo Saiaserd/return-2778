@@ -93,7 +93,7 @@ function hudSync(){
     if(!el){ el=document.createElement('div'); el.dataset.uid=uid; el.innerHTML='<div class="hit"></div><div class="pl22"><div class="nm"><b></b><span></span></div><div class="hb"><i class="tr"></i><i class="lf"></i><i class="sd"></i></div><div class="rw"><span class="ul"></span><span class="ch"></span></div></div>'; host.appendChild(el); }
     el.className=`hud ${u.isAlly?'ally':'enemy'} ${u.alive?'':'dead'} ${u.boss?'boss':''} ${state.acting===u?'acting':''}`;
     const q=s=>el.querySelector(s), hp=Math.max(0,u.hp/u.maxHp*100), pw=u.pw22||190; el.dataset.pw=pw*U22(); el.style.setProperty('--pw',pw);
-    q('.nm b').textContent=u.name+(u.endless?` Lv.${u.level}`:''); q('.nm span').textContent=u.hp.toLocaleString(); q('.nm').classList.toggle('tight',(u.name.length*20+String(u.hp).length*12)>pw);
+    q('.nm b').textContent=u.name+(u.endless?` Lv.${u.level}`:''); q('.nm span').textContent=u.hp.toLocaleString(); q('.nm').classList.toggle('tight',(u.name.length*20+String(u.hp).length*12.5+16)>pw);
     q('.lf').style.width=q('.tr').style.width=hp+'%'; q('.hb').classList.toggle('low',u.isAlly&&hp<30); q('.sd').style.width=u.shield>0?Math.max(3,Math.min(100,u.shield/u.maxHp*100))+'%':0;
     const need=u.isAlly?ultCost(u):u.emax||0, have=u.isAlly?u.ult:u.energy||0, short=need>6;
     q('.ul').innerHTML=need?Array.from({length:short?1:need},(_,i)=>`<i class="${short?(have>=need?'on':''):i<have?'on':''}"></i>`).join('')+(short?`<b>${have}／${need}</b>`:have>need?`<b>+${have-need}</b>`:''):'';

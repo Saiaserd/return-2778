@@ -1,7 +1,8 @@
 'use strict';
 // 2778 的存檔（apwar.*）第一次開 3022 時帶過來；走到一半的迷宮不帶
 try{ if(!localStorage.getItem('w3022.moved')){ ['growth','crystal','crystalAlt','shape','skins','camp','team','stage','sound','quest','mazeBest','mazeBests','beryl','enOff','enOrder','edCase'].forEach(k=>{ const v=localStorage.getItem('apwar.'+k); if(v!=null&&localStorage.getItem('w3022.'+k)==null) localStorage.setItem('w3022.'+k,v); }); localStorage.setItem('w3022.moved','1'); } }catch(e){}
-const HPK=0.1;   // 設計稿的「累積損失血量」門檻是以萬為單位；本作角色血量約 1000，門檻按 1/10 換算
+const NUMK=5;     // 全遊戲數值倍率（2026-12-31 使用者定）：角色檔、敵人表寫的是 ×1 的數字，生命／攻擊／防禦、防禦公式、固定數字的門檻都乘這個
+const HPK=0.1*NUMK;   // 設計稿的「累積損失血量」門檻以萬為單位，照本作血量換算
 // ====================== 基本設定 ======================
 const TEAM_AP = 6, MAX_ACTIONS = 2, ULT_MAX = 4, TEAM_SIZE = 4;   // TEAM_SIZE＝隊伍上限，1 人以上就能出戰
 const rnd = (a,b)=>a+Math.random()*(b-a);
@@ -109,7 +110,7 @@ function dealDamage(src,tgt,mult,opt={}){
     let def=stat(tgt,'def')*(1-Math.min(.9,pen));
     if(type==='phys'){ if(tgt.load) def*=1-.0075*tgt.load; def*=1-Math.min(.9,mod(tgt,'physDefDown')); }
     if(type==='magic') def*=1-Math.min(.9,mod(tgt,'magDefDown'));
-    dmg*=100/(100+Math.max(0,def));
+    dmg*=100*NUMK/(100*NUMK+Math.max(0,def));
   }
   if(tgt.isAlly&&!src.isAlly&&tgt.gemGuard>0){ tgt.gemGuard--; dmg*=.5; }   // 貝兒【重新換算】寶石護身：抵擋 50%
   if(tgt.isAlly) dmg*=1-allyDR(tgt);

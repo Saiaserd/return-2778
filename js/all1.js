@@ -1,7 +1,8 @@
 'use strict';
 // 2778 的存檔（apwar.*）第一次開 3022 時帶過來；走到一半的迷宮不帶
 try{ if(!localStorage.getItem('w3022.moved')){ ['growth','crystal','crystalAlt','shape','skins','camp','team','stage','sound','quest','mazeBest','mazeBests','beryl','enOff','enOrder','edCase'].forEach(k=>{ const v=localStorage.getItem('apwar.'+k); if(v!=null&&localStorage.getItem('w3022.'+k)==null) localStorage.setItem('w3022.'+k,v); }); localStorage.setItem('w3022.moved','1'); } }catch(e){}
-const HPK=0.1;   // 設計稿的「累積損失血量」門檻是以萬為單位；本作角色血量約 1000，門檻按 1/10 換算
+const NUMK=5;     // 全遊戲數值倍率（2026-12-31 使用者定）：角色檔、敵人表寫的是 ×1 的數字，生命／攻擊／防禦、防禦公式、固定數字的門檻都乘這個
+const HPK=0.1*NUMK;   // 設計稿的「累積損失血量」門檻以萬為單位，照本作血量換算
 // ====================== 基本設定 ======================
 const TEAM_AP = 6, MAX_ACTIONS = 2, ULT_MAX = 4, TEAM_SIZE = 4;   // TEAM_SIZE＝隊伍上限，1 人以上就能出戰
 const rnd = (a,b)=>a+Math.random()*(b-a);
@@ -109,7 +110,7 @@ function dealDamage(src,tgt,mult,opt={}){
     let def=stat(tgt,'def')*(1-Math.min(.9,pen));
     if(type==='phys'){ if(tgt.load) def*=1-.0075*tgt.load; def*=1-Math.min(.9,mod(tgt,'physDefDown')); }
     if(type==='magic') def*=1-Math.min(.9,mod(tgt,'magDefDown'));
-    dmg*=100/(100+Math.max(0,def));
+    dmg*=100*NUMK/(100*NUMK+Math.max(0,def));
   }
   if(tgt.isAlly&&!src.isAlly&&tgt.gemGuard>0){ tgt.gemGuard--; dmg*=.5; }   // 貝兒【重新換算】寶石護身：抵擋 50%
   if(tgt.isAlly) dmg*=1-allyDR(tgt);
@@ -315,7 +316,7 @@ function addBurn(e,n,src){
   if(!tp) return;
   if(tp.crystal&&!by) tpGain(tp,n);   // 沒有貝利爾時由晶化泰普荷轉換（同一層燃燒只轉一次）
   const lv=e.burn>=30?3:e.burn>=20?2:e.burn>=10?1:0;
-  if(lv>tp.tepLvl&&!tp.crystal){ tp.tepLvl=lv; tp.flatAtk=[0,100,400,700][lv]; log(`🔥 ${tp.name}【魅力於此】攻擊力 +${tp.flatAtk}（永久）`); }
+  if(lv>tp.tepLvl&&!tp.crystal){ tp.tepLvl=lv; tp.flatAtk=[0,100,400,700][lv]*NUMK; log(`🔥 ${tp.name}【魅力於此】攻擊力 +${tp.flatAtk}（永久）`); }
   if(e.burn>=30&&!tp.hot) react(()=>tepIgnite(tp,e));
 }
 function tepIgnite(tp,e){
@@ -402,7 +403,7 @@ function takeOnBerlina(b,amt){
 }
 function furCr(u,k){
   if(!state.furOn||!u.isAlly||!u.shield) return 0;
-  const n=Math.floor(u.shield/100);
+  const n=Math.floor(u.shield/(100*NUMK));
   return k==='cr'?Math.min(.2,n*.02):Math.min(.35,n*.035);
 }
 function furShield(f){
@@ -771,7 +772,7 @@ const CRYSTALS={
     '晶化四：大招改為 柏琳娜生命值×20%＋反射條×30% 的魔法傷害（必定爆擊）。' ] },
   tephe:{ name:'戲劇性燃燒', ver:'1.7', lines:[
     '晶化一：入場獲得 50 層薪火，自身變成薪火角色（我方每疊一層燃燒，泰普荷獲得一層薪火，上限 80，每多一名薪火角色 +20）。天賦1 強化——敵人燃燒達到 30 層進入「火熱」時，物理傷害 +35%，薪火效率 +25%。自身釋放大招不佔行動格。',
-    '晶化二：天賦2 改寫——泰普荷的薪火大於 30／50／70 時，我方全體攻擊 +15／25／35%，泰普荷自身再 +100／200／400 攻擊力。超過上限的薪火最多額外儲存 40 層，釋放大招後一口氣返回。',
+    '晶化二：天賦2 改寫——泰普荷的薪火大於 30／50／70 時，我方全體攻擊 +15／25／35%，泰普荷自身再 +500／1000／2000 攻擊力。超過上限的薪火最多額外儲存 40 層，釋放大招後一口氣返回。',
     '晶化三：技能1 改為群體攻擊，給予 5 層燃燒（火熱時 10 層），打到的敵人物理防禦 -25%（兩回合）。技能2 再讓自身薪火效率 +10%（永久），超火焰期間我方爆率 +20%、爆傷 +35%。',
     '晶化四：大招改寫——立刻消耗一半薪火，造成 消耗薪火（最多 70）×35% 攻擊力的全體物理傷害，之後全體敵人 +10 層燃燒。' ] },
   lindsay:{ name:'瘋狂狂歡', ver:'3.6', lines:[
@@ -1481,7 +1482,7 @@ CHARS.tephe={ name:'泰普荷', ver:'1.7上半', star:5, elem:'火', gender:'女
   hp:1000, atk:115, def:55, cr:.15, cd:.55,
   passives:[
     ['火花','敵人燃燒達到 30 層時，泰普荷進入「火熱」：物理傷害 +25%、焰刀燃燒層數翻倍（永久）。<br>燃燒：每層於回合結束造成 基礎攻擊×30% 物理傷害；敵人回合開始消耗 3 層（超過 20 層消耗翻倍）；上限 30 層。'],
-    ['魅力於此','任一敵人燃燒達到 10／20／30 層時，泰普荷攻擊力 +100／400／700（達成一次即永久）。'] ],
+    ['魅力於此','任一敵人燃燒達到 10／20／30 層時，泰普荷攻擊力 +500／2000／3500（達成一次即永久）。'] ],
   init:c=>{ c.tepLvl=0; c.flatAtk=0; c.hot=false; if(c.crystal) Object.assign(c,{fireChar:true,fireOver:0,effUp:0}); /* 入場 50 層薪火在 fireLink（全隊共用） */ },
   res:c=>c.crystal?`薪火 ${c.fire}/${tpCap(c)}${c.fireOver?`（溢出儲存 ${c.fireOver}/40）`:''}・效率 ×${tpEff(c).toFixed(2)}・全隊攻擊 +${pct(tpAtk(c))}・自身攻擊 +${tpFlat(c)}${c.hot?'・🔥火熱':''}`:`攻擊 +${c.flatAtk}${c.hot?'・🔥火熱':''}`,
   dmgMod:(c,t,opt)=>c.hot&&(opt.type||'phys')==='phys'?(c.crystal?.35:.25):0,
@@ -1496,7 +1497,7 @@ CHARS.tephe={ name:'泰普荷', ver:'1.7上半', star:5, elem:'火', gender:'女
 const tpCap=c=>fireCap();   // 全隊共用薪火上限
 const tpEff=c=>1+(c.hot?.25:0)+(c.effUp||0);
 const tpAtk=c=>c.fire>70?.35:c.fire>50?.25:c.fire>30?.15:0;   // 晶化二：我方薪火 >30／50／70 → 全隊攻擊 +15／25／35%
-const tpFlat=c=>c.fire>70?400:c.fire>50?200:c.fire>30?100:0;   // 晶化二：同門檻，泰普荷自身再 +100／200／400 攻擊力
+const tpFlat=c=>(c.fire>70?400:c.fire>50?200:c.fire>30?100:0)*NUMK;   // 晶化二：同門檻，泰普荷自身再 +500／1000／2000 攻擊力
 function tpSync(c){ const v=tpAtk(c); c.flatAtk=tpFlat(c); aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='tpDrama'); if(b) b.mods={atkPct:v}; else addBuff(a,{key:'tpDrama',name:'戲劇性燃燒',turns:9999,good:true,dispellable:false,mods:{atkPct:v}}); }); }
 function tpGain(c,n){   // 疊一層燃燒 → 一層薪火（乘效率），滿了存進溢出（最多 40）
   if(!c||!c.alive||!c.crystal||n<=0) return;
@@ -1801,7 +1802,7 @@ CHARS.fur={ name:'芙兒', ver:'2.1上半', star:5, elem:'火', gender:'女性',
   hp:1100, atk:90, def:110, cr:.1, cd:.5,
   passives:[
     ['緊急投資','敵人攻擊我方時，芙兒立即施放技能1分散風險並獲得一點大招點數（每回合最多三次）。護盾可疊加，但每人不超過 芙兒防禦×700%。'],
-    ['優秀的市場','我方每擁有 100 點護盾，獲得 2% 爆率與 3.5% 爆傷（最多 20% 爆率、35% 爆傷）。'] ],
+    ['優秀的市場',`我方每擁有 ${100*NUMK} 點護盾，獲得 2% 爆率與 3.5% 爆傷（最多 20% 爆率、35% 爆傷）。`] ],
   init:c=>{ c.invest=0; c.lastAtk=null; },
   res:c=>`緊急投資 ${c.invest}/3${state.furDomain?`・領域 ${state.furDomain}`:''}`,
   turnStart(c){ c.invest=0; },
@@ -2122,7 +2123,7 @@ Object.assign(SKILLS,{
 ;
 'use strict';
 // 羅麗塔（2.5上半）
-const LO_STEP=400, LO_MAX=16, LO_TURN=6;   // 每 400 點血量一層鬼魂，最多持有 16 層，每回合最多獲得 6 層
+const LO_STEP=400*NUMK, LO_MAX=16, LO_TURN=6;   // 每 400×NUMK 點血量一層鬼魂，最多持有 16 層，每回合最多獲得 6 層
 function loGain(c){ if(c.ghost>=LO_MAX||c.ghostTurn>=LO_TURN) return; c.ghost++; c.ghostTurn++; floatText(c,'鬼魂 +1','info'); }   // 超過的部分不保留
 CHARS.lolita={ name:'羅麗塔', ver:'2.5上半', star:5, elem:'土', gender:'女性', tags:'生存/燒血/增益', color:'#c4b5fd',
   hp:1150, atk:100, def:70, cr:.1, cd:.5,
@@ -3204,13 +3205,13 @@ fnCardNames('lcC','lucis',4);
 'use strict';
 // 碎棉絲（3.4上半）水系 女性・餘暉／生存／增益
 // 細拿之絲：在場時餘暉上限 +5，開場立即 +3 餘暉；我方任何方式獲得餘暉時，自動施放一次技能1（每回合最多三次）
-// 棉絲構織網：我方護盾總量每 100 點，我方全體爆率 +2%、爆傷 +3.5%（最多 35%／60%）；
+// 棉絲構織網：我方護盾總量每 500 點，我方全體爆率 +2%、爆傷 +3.5%（最多 35%／60%）；
 //             每補兩次盾（建構網，自動施放也算）自身大招點 +1
-//             回合結束時護盾總量 ≥300／700／1200，下回合開始注入 2／4／6 點餘暉
+//             回合結束時護盾總量 ≥1500／3500／6000，下回合開始注入 2／4／6 點餘暉
 // 自動施放的技能1 不算行動、不給大招點
 const ctOn=()=>allies.find(a=>a.id==='cotton'&&a.alive);
 const ctShield=()=>aliveAllies().reduce((s,a)=>s+(a.shield||0),0);
-const ctCrit=()=>{ const k=Math.floor(ctShield()/100); return {cr:Math.min(.35,k*.02),cd:Math.min(.6,k*.035)}; };
+const ctCrit=()=>{ const k=Math.floor(ctShield()/(100*NUMK)); return {cr:Math.min(.35,k*.02),cd:Math.min(.6,k*.035)}; };
 // 傷害掛勾：棉絲構織網的爆擊、庫柏的增傷（物理、魔法都算）、交錯的命運的餘暉增傷
 (function(){ const base=dealDamage;
   dealDamage=function(src,tgt,mult,opt={}){
@@ -3238,7 +3239,7 @@ CHARS.cotton={ name:'碎棉絲', ver:'3.4上半', star:5, elem:'水', gender:'�
   hp:1050, atk:115, def:55, cr:.1, cd:.5,
   passives:[
     ['細拿之絲','在場時我方餘暉上限 +5，入場立即獲得三點餘暉。我方以任何方式獲得餘暉時，碎棉絲立刻自動施放一次技能1（每回合最多三次）。'],
-    ['棉絲構織網','我方護盾總量每 100 點，我方全體爆擊率 +2%、爆擊傷害 +3.5%（最多 35%／60%）。回合結束時依護盾總量（≥300／700／1200）在下回合開始注入 2／4／6 點餘暉。<br>碎棉絲每補兩次盾（施放建構網，自動施放也算），自身大招點 +1。'] ],
+    ['棉絲構織網','我方護盾總量每 500 點，我方全體爆擊率 +2%、爆擊傷害 +3.5%（最多 35%／60%）。回合結束時依護盾總量（≥1500／3500／6000）在下回合開始注入 2／4／6 點餘暉。<br>碎棉絲每補兩次盾（施放建構網，自動施放也算），自身大招點 +1。'] ],
   init:c=>{ Object.assign(c,{ctN:0,ctTurn:-1,ctAuto:false,ctNext:0,ctShields:0}); },
   res:c=>{ const k=ctCrit(); return `餘暉 ${state.glow||0}/${glowCap()}・護盾 ${ctShield()}（爆率 +${Math.round(k.cr*100)}%、爆傷 +${(k.cd*100).toFixed(1)}%）・自動建構網 ${c.ctTurn===state.turn?c.ctN:0}/3・補盾 ${c.ctShields||0}/2${c.ctNext?`・下回合餘暉 +${c.ctNext}`:''}`; },
   battleStart(c){ addGlow(3,c); log(`🕸 ${c.name}【細拿之絲】入場，餘暉上限 +5、餘暉 +3`); },
@@ -3246,7 +3247,7 @@ CHARS.cotton={ name:'碎棉絲', ver:'3.4上半', star:5, elem:'水', gender:'�
     if(hasBuff(c,'ctDream')){ state.glowCapBonus=(state.glowCapBonus||0)+5; log(`🕸 ${c.name}【保護夢】餘暉上限 +5`); addGlow(2,c); }
     if(c.ctNext){ const n=c.ctNext; c.ctNext=0; log(`🕸 ${c.name}【棉絲構織網】護盾轉為 ${n} 點餘暉`); addGlow(n,c); }
   },
-  roundEnd(c){ const s=ctShield(); c.ctNext=s>=1200?6:s>=700?4:s>=300?2:0; },
+  roundEnd(c){ const s=ctShield(); c.ctNext=s>=1200*NUMK?6:s>=700*NUMK?4:s>=300*NUMK?2:0; },
   skills:['ctS1','ctS2'], ult:'ctUlt' };
 
 Object.assign(SKILLS,{
@@ -3891,6 +3892,8 @@ const CHAR_ORDER=['marugu','wenfu','baimo','mors','ussi','bard','morse','mary','
   'flower','mandy','limobai','mibai','lolita','samik','mick','melanie','sarah',
   'stone','horace','duming','hollow','fanny','belle','haina','moss','jasmine','beryl','balloon','arthur','lucis','cotton','maxin','egret','coconette','yushuxin','clara','cain','agnes','jupiter','leno','raykon'].filter(id=>CHARS[id]||console.error(`角色檔沒有載入：${id}`));   // 快取新舊混用時少一個角色，不要整個遊戲壞掉
 
+CHAR_ORDER.forEach(id=>['hp','atk','def'].forEach(k=>CHARS[id][k]*=NUMK));   // 角色檔寫 ×1 的數字，這裡統一放大
+
 // 技能代號不能和別的角色重複，否則後載入的會蓋掉前面的（柏琳娜曾被貝兒蓋掉）
 (function(){ const own={}; CHAR_ORDER.forEach(id=>[...CHARS[id].skills,CHARS[id].ult].forEach(k=>{ if(own[k]) console.error(`技能代號重複：${k}（${own[k]}、${id}）`); if(!SKILLS[k]) console.error(`找不到技能：${k}（${id}）`); own[k]=id; })); })();
 
@@ -3905,7 +3908,7 @@ const GROWTH={
   wpCost:w=>200*(w+1),                            // w → w+1
   wpMain:{atk:.05,hp:.05,def:.06},                // 專武主屬性，每級
   win:{normal:2000,hard:5000}, tierGain:.4,       // 通關獎勵，每級難度 +40%
-  endlessRate:.04, endlessCap:20000,
+  endlessRate:.04/NUMK, endlessCap:20000,
   foeHp:t=>1+.5*(t-1), foeAtk:t=>1+.2*(t-1),      // 難度：敵人生命、攻擊
 };
 // 武器加成：滿級數值，1 級是滿級的 40%
@@ -4150,9 +4153,9 @@ CHAR_ORDER.forEach(id=>{ const W=WEAPONS[id]; if(!W||!WP_MAIN[W.m]||!WP_FX[W.s]|
 const ENDLESS={
   turns:25,                                                    // 回合上限：第 25 回合敵方行動後自動結算
   atkUp:1.03,
-  bar:lv=>Math.round((3000+1200*(lv-1))*edCur().bar),          // 第 lv 級的血條長度
-  atk:lv=>Math.round(210*Math.pow(ENDLESS.atkUp,lv-1)*edCur().atk),     // 攻擊每級 ×atkUp（複利）
-  def:lv=>Math.round((90+6*(lv-1))*edCur().def),
+  bar:lv=>Math.round((3000+1200*(lv-1))*NUMK*edCur().bar),          // 第 lv 級的血條長度
+  atk:lv=>Math.round(210*NUMK*Math.pow(ENDLESS.atkUp,lv-1)*edCur().atk),     // 攻擊每級 ×atkUp（複利）
+  def:lv=>Math.round((90+6*(lv-1))*NUMK*edCur().def),
   traits:[                                   // 到達該等級時獲得，永久、不可驅散（Lv.15 的名字依案件不同）
     {lv:3, key:'edTri',  name:'三連噬', desc:'普通攻擊多打 1 人'},
     {lv:6, key:'edFree', name:'不受控', desc:'免疫控制'},
@@ -4207,7 +4210,7 @@ const edCur=()=>ED_CASES[edCase]||ED_CASES[0];
 function edSetCase(i){ edCase=(i+ED_CASES.length)%ED_CASES.length; try{ localStorage.setItem('w3022.edCase',edCase); }catch(err){}
   STAGES.endless.waves=[[edCur().id,...edMobKeys()]]; STAGES.endless.name='怪異調查・'+edCur().name; if(stageKey==='endless') setStage('endless'); }
 // 評級：依積分（群怪案件一次打四個，門檻 ×3）
-const ED_RANKS=[['SSS+',2500000],['SSS',1600000],['SS',1000000],['S',600000],['A',300000],['B',100000],['C',0]];
+const ED_RANKS=[['SSS+',12500000],['SSS',8000000],['SS',5000000],['S',3000000],['A',1500000],['B',500000],['C',0]];
 const edRank=(s,i=edCase)=>(ED_RANKS.find(r=>s>=r[1]*(ED_CASES[i].rank||1))||ED_RANKS[ED_RANKS.length-1])[0];
 const edBadge=(s,i)=>{ const r=edRank(s,i); return `<span class="edbadge r${r.replace('+','p')}">${r}</span>`; };
 
@@ -4239,6 +4242,8 @@ function endlessAct(e){
 }
 
 // ---------- 最高紀錄（前 5 名，存在這台裝置） ----------
+// 數值 ×5 之前的紀錄換算成新分數，只做一次
+try{ if(!localStorage.getItem('w3022.x5')){ ED_CASES.forEach((C,i)=>{ const k=i?'w3022.endless.'+C.id:'w3022.endless', r=JSON.parse(localStorage.getItem(k)||'null'); if(Array.isArray(r)) localStorage.setItem(k,JSON.stringify(r.map(x=>x&&x.score>0?{...x,score:x.score*NUMK}:x))); }); localStorage.setItem('w3022.x5','1'); } }catch(e){}
 const edKey=()=>edCase?'w3022.endless.'+edCur().id:'w3022.endless';
 function endlessRecords(){ try{ const r=JSON.parse(localStorage.getItem(edKey())||'[]'); return Array.isArray(r)?r.filter(x=>x&&x.score>0):[]; }catch(e){ return []; } }
 const endlessBest=()=>(endlessRecords()[0]||{score:0}).score;
@@ -4290,6 +4295,7 @@ try{ const k=STAGES[localStorage.getItem('w3022.stage')]; if(k&&!k.hidden) stage
 const WAVES=[];
 function setStage(k){ stageKey=k; WAVES.length=0; STAGES[k].waves.forEach(w=>WAVES.push(w)); if(!STAGES[k].hidden) try{ localStorage.setItem('w3022.stage',k); }catch(e){} }
 edBoot(); setStage(stageKey);
+Object.values(ENEMY_DEFS).forEach(d=>{ d.maxHp*=NUMK; d.atk*=NUMK; d.def*=NUMK; });   // 上表寫 ×1 的數字
 function makeFoe(k,n,wave){
   const st=STAGES[stageKey], d=ENEMY_DEFS[k], t=tierOf(stageKey), hk=(d.noScale?1:st.hp)*GROWTH.foeHp(t), ak=(d.noScale?1:st.atk)*GROWTH.foeAtk(t);   // t＝難度
     return {...d, maxHp:Math.round(d.maxHp*hk), atk:Math.round(d.atk*ak), key:d.art||(d.fallback&&!hasArt(k)?d.fallback:k), uid:k+n+'w'+wave, hp:Math.round(d.maxHp*hk),
@@ -4948,7 +4954,7 @@ async function nextWave(){
   log(`—— 第 ${state.wave+1} 波 ——`,'turn');
   spawnWave(state.wave);
   banner(`第 ${state.wave+1} 波`,'#f5d99a',true);
-  if(WAVES[state.wave].includes('abyss')) say('「深淵吞月者登場！單體六萬血、會越打越痛，血掉一半還會暴怒。爆發隊的時間到了。」'); else
+  if(WAVES[state.wave].includes('abyss')) say('「深淵吞月者登場！單體三十萬血、會越打越痛，血掉一半還會暴怒。爆發隊的時間到了。」'); else
   say(WAVES[state.wave].some(k=>ENEMY_DEFS[k].boss&&k!=='boss')?`「${enemies.find(e=>e.boss).name}登場！注意看牠頭上的意圖，大招那回合要先準備。」`:WAVES[state.wave].includes('boss')?'「王出來了，月蝕魔像會疊增益、存大招能量。驅散跟偷大招點的角色該上工了。」':'「下一波！行動格規劃要開始吃腦了。」');
   await startPlayerTurn(true);
 }

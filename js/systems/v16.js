@@ -61,7 +61,7 @@ function addBurn(e,n,src){
   if(!tp) return;
   if(tp.crystal&&!by) tpGain(tp,n);   // 沒有貝利爾時由晶化泰普荷轉換（同一層燃燒只轉一次）
   const lv=e.burn>=30?3:e.burn>=20?2:e.burn>=10?1:0;
-  if(lv>tp.tepLvl&&!tp.crystal){ tp.tepLvl=lv; tp.flatAtk=[0,100,400,700][lv]; log(`🔥 ${tp.name}【魅力於此】攻擊力 +${tp.flatAtk}（永久）`); }
+  if(lv>tp.tepLvl&&!tp.crystal){ tp.tepLvl=lv; tp.flatAtk=[0,100,400,700][lv]*NUMK; log(`🔥 ${tp.name}【魅力於此】攻擊力 +${tp.flatAtk}（永久）`); }
   if(e.burn>=30&&!tp.hot) react(()=>tepIgnite(tp,e));
 }
 function tepIgnite(tp,e){
@@ -148,7 +148,7 @@ function takeOnBerlina(b,amt){
 }
 function furCr(u,k){
   if(!state.furOn||!u.isAlly||!u.shield) return 0;
-  const n=Math.floor(u.shield/100);
+  const n=Math.floor(u.shield/(100*NUMK));
   return k==='cr'?Math.min(.2,n*.02):Math.min(.35,n*.035);
 }
 function furShield(f){

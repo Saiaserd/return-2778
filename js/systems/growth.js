@@ -8,7 +8,7 @@ const GROWTH={
   wpCost:w=>200*(w+1),                            // w → w+1
   wpMain:{atk:.05,hp:.05,def:.06},                // 專武主屬性，每級
   win:{normal:2000,hard:5000}, tierGain:.4,       // 通關獎勵，每級難度 +40%
-  endlessRate:.04, endlessCap:20000,
+  endlessRate:.04/NUMK, endlessCap:20000,
   foeHp:t=>1+.5*(t-1), foeAtk:t=>1+.2*(t-1),      // 難度：敵人生命、攻擊
 };
 // 武器加成：滿級數值，1 級是滿級的 40%

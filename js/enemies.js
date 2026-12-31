@@ -26,6 +26,7 @@ try{ const k=STAGES[localStorage.getItem('w3022.stage')]; if(k&&!k.hidden) stage
 const WAVES=[];
 function setStage(k){ stageKey=k; WAVES.length=0; STAGES[k].waves.forEach(w=>WAVES.push(w)); if(!STAGES[k].hidden) try{ localStorage.setItem('w3022.stage',k); }catch(e){} }
 edBoot(); setStage(stageKey);
+Object.values(ENEMY_DEFS).forEach(d=>{ d.maxHp*=NUMK; d.atk*=NUMK; d.def*=NUMK; });   // 上表寫 ×1 的數字
 function makeFoe(k,n,wave){
   const st=STAGES[stageKey], d=ENEMY_DEFS[k], t=tierOf(stageKey), hk=(d.noScale?1:st.hp)*GROWTH.foeHp(t), ak=(d.noScale?1:st.atk)*GROWTH.foeAtk(t);   // t＝難度
     return {...d, maxHp:Math.round(d.maxHp*hk), atk:Math.round(d.atk*ak), key:d.art||(d.fallback&&!hasArt(k)?d.fallback:k), uid:k+n+'w'+wave, hp:Math.round(d.maxHp*hk),
