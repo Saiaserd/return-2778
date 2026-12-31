@@ -3470,7 +3470,7 @@ if(typeof SPECIAL_CARDS!=='undefined') SPECIAL_CARDS.push({
 
 ;
 'use strict';
-// 雨書欣（3.6上半）木系 女性・中毒／治療／輔助（使用者的設計；基礎數值與武器由 Claude 補）
+// 雨書欣（3.6上半）木系 男性・中毒／治療／輔助（使用者的設計；基礎數值與武器由 Claude 補）
 // 百草 a.yxGrass（最多 2 層）：回合結束消耗一層、生命被打到 40% 以下立刻消耗一層，各回復 雨書欣最大生命×40%；
 //   致命傷時消耗全部層數擋下，回復量減半（每層 20%）
 // 藥草學 a.yxHerb（最多 1 層）：前一回合受過百草治療的人，回合開始獲得；下一次攻擊敵人時轉成那名敵人的毒草
@@ -3491,7 +3491,7 @@ function yxSave(t){ if(!(t.yxGrass>0)||!yxIn()) return false; t.hp=1; floatText(
 // 解毒：從下回合起三回合，行動格 +1、每人可以行動三次
 const yxDetox=()=>{ const c=findAlly('yushuxin'); return !!c&&state.turn>=c.yxFrom&&state.turn<=c.yxTo; };
 
-CHARS.yushuxin={ name:'雨書欣', ver:'3.6上半', star:5, elem:'木', gender:'女性', tags:'中毒/治療/輔助', color:'#4fb477',
+CHARS.yushuxin={ name:'雨書欣', ver:'3.6上半', star:5, elem:'木', gender:'男性', tags:'中毒/治療/輔助', color:'#4fb477',
   hp:1150, atk:105, def:58, cr:.1, cd:.5,
   passives:[
     ['藥草醫學','施放技能1 時，我方每人獲得兩層「百草」（最多兩層）。回合結束時，或生命低於 40% 時，消耗一層回復 雨書欣最大生命×40%。受到致命傷時立刻消耗所有百草擋下，但回復量減半。'],
