@@ -36,7 +36,7 @@ const SHAPES={
     '流變五：一杯之夢 I／II／III 階的大招倍率加成 +75／150／300% → +100／200／400%。'
   ]}},
   // 只有流變、沒有塑造：關著晶化時不生效（文字在 js/data/text22.js）
-  gauss:{ name:'禁果同嚐', ver:'3.9', fluxOnly:true, levels:[] }
+  gauss:{ name:'同頻共振', ver:'3.9', fluxOnly:true, levels:[] }
 };
 // 目前生效的那一組：有流變且開了晶化就用流變
 const shapeSet=id=>{ const s=SHAPES[id]; return s&&s.flux&&crystalOn.has(id)?{...s.flux,isFlux:true}:s&&s.fluxOnly?{...s,isFlux:true}:s; };

@@ -132,7 +132,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(typeof CHARFX!=='undefined') CHARFX.berlina?.transfer?.(ber,tgt);
   }
   let killed=false;
-  if(src.isAlly&&!tgt.isAlly){ src.stats.dealt=(src.stats.dealt||0)+(dmg-moved); gsFruit(src,dmg-moved); }
+  if(src.isAlly&&!tgt.isAlly){ src.stats.dealt=(src.stats.dealt||0)+(dmg-moved); }
   else if(src.isGlow&&!tgt.isAlly){ state.glowDealt=(state.glowDealt||0)+dmg; }   // 餘暉另外統計
   else if(!src.isAlly&&tgt.isAlly){ tgt.stats.taken=(tgt.stats.taken||0)+dmg; }
   if(tgt.hp<=0&&!(tgt.isAlly&&(yxSave(tgt)||loGhostSave(tgt)))){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; killed=true; log(`✖ ${tgt.name} 倒下了`); vfxDeath(tgt); if(tgt.isAlly&&(allyDown(tgt)||(typeof mazeRevive==='function'&&mazeRevive(tgt)))) killed=false; if(!tgt.isAlly&&typeof berylDeath==='function') berylDeath(tgt); }
