@@ -116,7 +116,7 @@ function poisonTick(){
 function rawDamage(src,tgt,amt,label){
   if(!tgt||!tgt.alive) return; amt=Math.round(amt); if(amt<=0) return;
   const dealt=tgt.endless||tgt.edMob?amt:Math.min(tgt.hp,amt);
-  if(src.isAlly&&!tgt.isAlly&&src.stats) src.stats.dealt+=dealt; else if(src.isGlow&&!tgt.isAlly) state.glowDealt=(state.glowDealt||0)+dealt;
+  if(src.isAlly&&!tgt.isAlly&&src.stats){ src.stats.dealt+=dealt; gsFruit(src,dealt); } else if(src.isGlow&&!tgt.isAlly) state.glowDealt=(state.glowDealt||0)+dealt;
   if(tgt.endless) endlessHit(tgt,amt); else if(tgt.edMob) edMobHit(tgt,amt); else tgt.hp=Math.max(0,tgt.hp-amt);
   floatText(tgt,amt,'counter'); log(`${src.name} → ${tgt.name}：${amt} [${label}]`);
   if(tgt.hp<=0){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; log(`✖ ${tgt.name} 倒下了`); }
@@ -168,12 +168,16 @@ function gsUpdate(c){
 }
 function gsCharm(t){ if(!t.alive) return; t.charm=(t.charm||0)+1;
   if(t.charm>=3){ t.charm=0; t.stun=true; floatText(t,'💫控制','info'); log(`${t.name} 魅惑滿三層，被控制一回合`); } }
+// 流變二【禁果】：綁定隊友造成的傷害存一部分，由高斯諾娃打出（不吃防禦與增傷，也不觸發別人的效果）
+function gsFruit(src,n){ const g=findAlly('gauss'); if(g&&g.bond===src&&gsF(g,2)) g.gsFruit+=n*(gsF(g,5)?.5:.25); }
+function gsFruitHit(c,all){ if(!(c.gsFruit>=1)||!c.alive||!E().length) return; const ts=all?E():[T()], n=c.gsFruit/ts.length; c.gsFruit=0; ts.forEach(t=>rawDamage(c,t,n,'禁果')); }
 function gsChase(c,label,follow){   // follow＝晶化一：跟著隊友的追擊打，不另外停頓、不給大招點
   if(!c.alive||!E().length) return;
   const el=c.bond?c.bond.elem:'', ew=el==='土'||el==='水', fw=el==='火'||el==='木', ld=el==='光'||el==='暗', strong=c.oath>=6;
-  const m=c.crystal?2+Math.min(1.5,.02*c.gsTear):1.75;
+  const m=gsTear(c);
   if(!follow){ anim(c,'lunge'); banner(`高斯諾娃・追擊 ${label||'別靠近'}`,CHARS.gauss.color); }
-  (ew?E():[T()]).forEach(t=>{ dealDamage(c,t,m,{type:gsType(c),chase:true,forceCrit:strong&&ew,label:label||'別靠近'}); gsCharm(t); });
+  (ew?E():[T()]).forEach(t=>{ dealDamage(c,t,m,gsOpt(c,{type:gsType(c),chase:true,forceCrit:strong&&ew,label:label||'別靠近'})); gsCharm(t); });
+  if(!follow) gsFruitHit(c,ew);
   c.gsStack=Math.min(12,c.gsStack+1); gsUpdate(c);
   if(c.crystal){ c.gsTear++; if(c.gsEden<200) c.gsEden++;
     aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='gsEden'), mods={[c.gsPhys?'physDmg':'magDmg']:.005*c.gsEden}; if(b) b.mods=mods; else addBuff(a,{key:'gsEden',name:'伊甸園',turns:9999,good:true,dispellable:false,mods}); });
@@ -192,7 +196,7 @@ async function gsUlt(c){
     await playUltCast(c,SKILLS.gsUlt);
     if(!allies.includes(c)||!c.alive||!E().length)return;
   }
-  SKILLS.gsUlt.use(c); hook('onCast',c,SKILLS.gsUlt,true,true);
+  SKILLS.gsUlt.use(c); gsFruitHit(c,true); if(gsF(c,4)) for(let i=0;i<3;i++) gsChase(c,'別靠近',true); hook('onCast',c,SKILLS.gsUlt,true,true);
   render();await wait(show?CHARFX.gauss.ultRecovery:400);
 }
 // ---------- 塞米菈 ----------

@@ -132,7 +132,7 @@ function dealDamage(src,tgt,mult,opt={}){
     if(typeof CHARFX!=='undefined') CHARFX.berlina?.transfer?.(ber,tgt);
   }
   let killed=false;
-  if(src.isAlly&&!tgt.isAlly){ src.stats.dealt=(src.stats.dealt||0)+(dmg-moved); }
+  if(src.isAlly&&!tgt.isAlly){ src.stats.dealt=(src.stats.dealt||0)+(dmg-moved); gsFruit(src,dmg-moved); }
   else if(src.isGlow&&!tgt.isAlly){ state.glowDealt=(state.glowDealt||0)+dmg; }   // 餘暉另外統計
   else if(!src.isAlly&&tgt.isAlly){ tgt.stats.taken=(tgt.stats.taken||0)+dmg; }
   if(tgt.hp<=0&&!(tgt.isAlly&&(yxSave(tgt)||loGhostSave(tgt)))){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; killed=true; log(`✖ ${tgt.name} 倒下了`); vfxDeath(tgt); if(tgt.isAlly&&(allyDown(tgt)||(typeof mazeRevive==='function'&&mazeRevive(tgt)))) killed=false; if(!tgt.isAlly&&typeof berylDeath==='function') berylDeath(tgt); }
@@ -373,7 +373,7 @@ function poisonTick(){
 function rawDamage(src,tgt,amt,label){
   if(!tgt||!tgt.alive) return; amt=Math.round(amt); if(amt<=0) return;
   const dealt=tgt.endless||tgt.edMob?amt:Math.min(tgt.hp,amt);
-  if(src.isAlly&&!tgt.isAlly&&src.stats) src.stats.dealt+=dealt; else if(src.isGlow&&!tgt.isAlly) state.glowDealt=(state.glowDealt||0)+dealt;
+  if(src.isAlly&&!tgt.isAlly&&src.stats){ src.stats.dealt+=dealt; gsFruit(src,dealt); } else if(src.isGlow&&!tgt.isAlly) state.glowDealt=(state.glowDealt||0)+dealt;
   if(tgt.endless) endlessHit(tgt,amt); else if(tgt.edMob) edMobHit(tgt,amt); else tgt.hp=Math.max(0,tgt.hp-amt);
   floatText(tgt,amt,'counter'); log(`${src.name} → ${tgt.name}：${amt} [${label}]`);
   if(tgt.hp<=0){ tgt.alive=false; tgt.buffs=[]; tgt.shield=0; log(`✖ ${tgt.name} 倒下了`); }
@@ -425,12 +425,16 @@ function gsUpdate(c){
 }
 function gsCharm(t){ if(!t.alive) return; t.charm=(t.charm||0)+1;
   if(t.charm>=3){ t.charm=0; t.stun=true; floatText(t,'💫控制','info'); log(`${t.name} 魅惑滿三層，被控制一回合`); } }
+// 流變二【禁果】：綁定隊友造成的傷害存一部分，由高斯諾娃打出（不吃防禦與增傷，也不觸發別人的效果）
+function gsFruit(src,n){ const g=findAlly('gauss'); if(g&&g.bond===src&&gsF(g,2)) g.gsFruit+=n*(gsF(g,5)?.5:.25); }
+function gsFruitHit(c,all){ if(!(c.gsFruit>=1)||!c.alive||!E().length) return; const ts=all?E():[T()], n=c.gsFruit/ts.length; c.gsFruit=0; ts.forEach(t=>rawDamage(c,t,n,'禁果')); }
 function gsChase(c,label,follow){   // follow＝晶化一：跟著隊友的追擊打，不另外停頓、不給大招點
   if(!c.alive||!E().length) return;
   const el=c.bond?c.bond.elem:'', ew=el==='土'||el==='水', fw=el==='火'||el==='木', ld=el==='光'||el==='暗', strong=c.oath>=6;
-  const m=c.crystal?2+Math.min(1.5,.02*c.gsTear):1.75;
+  const m=gsTear(c);
   if(!follow){ anim(c,'lunge'); banner(`高斯諾娃・追擊 ${label||'別靠近'}`,CHARS.gauss.color); }
-  (ew?E():[T()]).forEach(t=>{ dealDamage(c,t,m,{type:gsType(c),chase:true,forceCrit:strong&&ew,label:label||'別靠近'}); gsCharm(t); });
+  (ew?E():[T()]).forEach(t=>{ dealDamage(c,t,m,gsOpt(c,{type:gsType(c),chase:true,forceCrit:strong&&ew,label:label||'別靠近'})); gsCharm(t); });
+  if(!follow) gsFruitHit(c,ew);
   c.gsStack=Math.min(12,c.gsStack+1); gsUpdate(c);
   if(c.crystal){ c.gsTear++; if(c.gsEden<200) c.gsEden++;
     aliveAllies().forEach(a=>{ const b=a.buffs.find(x=>x.key==='gsEden'), mods={[c.gsPhys?'physDmg':'magDmg']:.005*c.gsEden}; if(b) b.mods=mods; else addBuff(a,{key:'gsEden',name:'伊甸園',turns:9999,good:true,dispellable:false,mods}); });
@@ -449,7 +453,7 @@ async function gsUlt(c){
     await playUltCast(c,SKILLS.gsUlt);
     if(!allies.includes(c)||!c.alive||!E().length)return;
   }
-  SKILLS.gsUlt.use(c); hook('onCast',c,SKILLS.gsUlt,true,true);
+  SKILLS.gsUlt.use(c); gsFruitHit(c,true); if(gsF(c,4)) for(let i=0;i<3;i++) gsChase(c,'別靠近',true); hook('onCast',c,SKILLS.gsUlt,true,true);
   render();await wait(show?CHARFX.gauss.ultRecovery:400);
 }
 // ---------- 塞米菈 ----------
@@ -709,10 +713,12 @@ const SHAPES={
     '流變三：受到傷害時的回復 15% → 20%；自動大招的生命門檻 30% → 15%。',
     '流變四：品嚐回歸——每失去一次生命獲得一層品嚐，每層傷害 +4%，最多 12 層。',
     '流變五：一杯之夢 I／II／III 階的大招倍率加成 +75／150／300% → +100／200／400%。'
-  ]}}
+  ]}},
+  // 只有流變、沒有塑造：關著晶化時不生效（文字在 js/data/text22.js）
+  gauss:{ name:'禁果同嚐', ver:'3.9', fluxOnly:true, levels:[] }
 };
 // 目前生效的那一組：有流變且開了晶化就用流變
-const shapeSet=id=>{ const s=SHAPES[id]; return s&&s.flux&&crystalOn.has(id)?{...s.flux,isFlux:true}:s; };
+const shapeSet=id=>{ const s=SHAPES[id]; return s&&s.flux&&crystalOn.has(id)?{...s.flux,isFlux:true}:s&&s.fluxOnly?{...s,isFlux:true}:s; };
 function shapeLv(id){ return Math.max(0,Math.min((SHAPES[id]?.levels.length||0), Number(shapeOn[id])||0)); }
 const stoneShapeOf=id=>shapeLv(id);   // 每個有 SHAPES 的角色都適用（battle.js 帶入 c.shape）
 try{ const s=JSON.parse(localStorage.getItem('w3022.shape')||'{}'); if(s&&typeof s==='object') Object.keys(s).forEach(k=>{ if(SHAPES[k]) shapeOn[k]=Math.max(0,Math.min(SHAPES[k].levels.length, Number(s[k])||0)); }); }catch(e){}
@@ -1870,7 +1876,12 @@ Object.assign(SKILLS,{
 // 晶化【黑色伊甸園】（gsX＝開了晶化）：
 // 一：傷害類型跟著綁定隊友（c.gsPhys）；相遇每層 6%、兩人溢出爆率轉爆傷；每次追擊全隊該類傷害 +0.5%（c.gsEden，最多 200 次＝100%）；隊友追擊時跟一次
 // 二：機緣數值翻倍；大招點跟綁定隊友共用一條 8 點（c.gsPool；隊友的 ult 直接指到她身上），任一人行動 +2，滿了兩人一起放、一起用掉
-// 三：追擊倍率 200%，每追擊一次 +2%（c.gsTear，最多 +150%）　四：大招倍率翻倍、搶在綁定隊友的大招前放；綁定隊友的大招穿透 +50%
+// 三：追擊倍率 300%，每追擊一次 +4%（c.gsTear，最多 +300%）　四：大招倍率 1200%、搶在綁定隊友的大招前放；綁定隊友的大招穿透 +50%
+// 流變【禁果同嚐】（只有流變、沒有塑造，要開晶化；c.shape 0～5）：一 攻擊與爆傷取兩人較高的；二 禁果（c.gsFruit）：存下綁定隊友造成的傷害，追擊或大招時由她打出；
+// 三 綁定隊友行動時追擊兩次；四 大招 1800%，之後再追擊三次；五 禁果 25% → 50%
+const gsF=(c,n)=>!!c.crystal&&(c.shape||0)>=n;
+const gsOpt=(c,o)=>{ const b=c.bond; return gsF(c,1)&&b?{...o,base:Math.max(stat(c,'atk'),stat(b,'atk')),critDmgBonus:Math.max(0,stat(b,'critDmg')-stat(c,'critDmg'))}:o; };
+const gsTear=c=>c.crystal?3+Math.min(3,.04*c.gsTear):1.75;
 const GS_PHYS=new Set('agnes arthur belle beryl cain clara crow dobalina egret flower haina jasmine jupiter limobai lindsay marin marugu michiko mick mitalan morse moss napo pearl raykon stone tephe wenfu yushuxin coconette fur'.split(' '));
 const GS_FOLLOW=30;   // 同一次行動最多跟 30 次，免得和「被追擊就會追擊」的隊友無限連鎖
 // 大招點另有算法的隊友（核石、能量、克拉拉的剩餘點數）不共用，兩邊各存各的
@@ -1883,7 +1894,7 @@ CHARS.gauss={ name:'高斯諾娃', ver:'2.2半週年', star:5, elem:'暗', gende
   passives:[
     ['與你相遇','綁定一名隊友（隊伍裡排第一個不是自己的角色）。綁定隊友每主動施放技能或大招，自動追擊施放一次「愛心～撕碎～」；每次追擊使綁定隊友與自身爆率 +4%（上限 12 層），並獲得一點大招點。'],
     ['不同機緣巧合','依綁定隊友屬性：土／水 追擊變範圍、兩人穿透 +15%；火／木 回合結束額外追擊一次、兩人追擊傷害 +20%；光／暗 追擊再 +1 大招點、兩人大招傷害 +25%。'] ],
-  init:c=>{ c.gsStack=0; c.oath=0; c.bond=null; c.gsPhys=false; c.gsEden=0; c.gsTear=0; c.gsKey=''; c.gsN=0; if(c.crystal){ c.ultCostX=8; c.ultMaxX=8; } },
+  init:c=>{ c.gsStack=0; c.oath=0; c.bond=null; c.gsPhys=false; c.gsEden=0; c.gsTear=0; c.gsFruit=0; c.gsKey=''; c.gsN=0; if(c.crystal){ c.ultCostX=8; c.ultMaxX=8; } },
   battleStart(c){
     c.bond=allies.find(a=>a!==c)||null; if(!c.bond) return;
     const el=c.bond.elem, m=(el==='土'||el==='水')?{pen:.15}:(el==='火'||el==='木')?{chaseDmg:.2}:(el==='光'||el==='暗')?{ultDmg:.25}:null;
@@ -1892,26 +1903,26 @@ CHARS.gauss={ name:'高斯諾娃', ver:'2.2半週年', star:5, elem:'暗', gende
     if(m) [c,c.bond].forEach(a=>addBuff(a,{key:'gsBond',name:'機緣',turns:999,good:true,dispellable:false,mods:m}));
     log(`💞 ${c.name} 綁定 ${c.bond.name}（${el}系）`);
   },
-  res:c=>`綁定 ${c.bond?c.bond.name:'—'}${c.gsPool?`・共用大招點 ${c.ult}/8`:''}・相遇 ${c.gsStack}/12${hasBuff(c,'gsVow')?`・誓言 ${c.oath}/6`:''}${c.crystal?`・${c.gsPhys?'物理':'魔法'}傷害 +${c.gsEden/2}%・撕碎 ${200+Math.min(150,c.gsTear*2)}%`:''}`,
+  res:c=>`綁定 ${c.bond?c.bond.name:'—'}${c.gsPool?`・共用大招點 ${c.ult}/8`:''}・相遇 ${c.gsStack}/12${hasBuff(c,'gsVow')?`・誓言 ${c.oath}/6`:''}${c.crystal?`・${c.gsPhys?'物理':'魔法'}傷害 +${c.gsEden/2}%・撕碎 ${Math.round(gsTear(c)*100)}%`:''}${gsF(c,2)&&c.gsFruit>=1?`・禁果 ${Math.round(c.gsFruit).toLocaleString()}`:''}`,
   onCast(self,user,sk,isUlt,passive){ if(passive||!self.alive) return;
     if(self.crystal&&(user===self.bond||user===self)) addUlt(self,!isUlt&&(user===self||self.gsPool)?1:2);   // 放技能本來就有 1 點，補到 2 點
-    if(user===self.bond) gsChase(self); },
+    if(user===self.bond){ gsChase(self); if(gsF(self,3)) react(()=>{ gsChase(self,'別靠近',true); return wait(60); }); } },
   onChase(self,src){ if(!self.crystal||src===self||!E().length) return;
     const k=state.turn+':'+(state.actSeq||0); if(self.gsKey!==k){ self.gsKey=k; self.gsN=0; } if(self.gsN>=GS_FOLLOW) return; self.gsN++;
     gsChase(self,'',true); return wait(60); },
   beforeUlt(self,user){ if(self.crystal&&user===self.bond&&self.ult>=ultCost(self)) return gsUlt(self); },
-  endTurn(c){ const el=c.bond&&c.bond.elem; if((el==='火'||el==='木')&&E().length){ gsChase(c,'回合結束追擊'); if(c.crystal) react(()=>gsChase(c,'回合結束追擊')); } },
+  endTurn(c){ const el=c.bond&&c.bond.elem; if((el==='火'||el==='木')&&E().length){ gsChase(c,'回合結束追擊'); if(c.crystal) react(()=>gsChase(c,'回合結束追擊')); } else gsFruitHit(c); },
   skills:['gsS1','gsS2'], ult:'gsUlt',
   look:{hair:['#ddd6fe','#4c1d95'],eye:'#7c3aed',outfit:'#0f0a1f',trim:'#a78bfa',accent:'#f0abfc',
     front:`<path d="M84 84 l-8 -8 a4.5 4.5 0 0 1 8 -5 a4.5 4.5 0 0 1 8 5z" fill="#f472b6" stroke="#831843"/><path d="M84 71 l-2 6 l3 2 l-2 6" stroke="#0f0a1f" stroke-width="1" fill="none"/>`} };
 
 Object.assign(SKILLS,{
   gsS1:{ name:'愛心～撕碎～', attack:true, desc:()=>`單體 攻擊×175% 魔法傷害，賦予一層魅惑；累積三層時被控制一回合。`,
-    use(c){ const t=T(); dealDamage(c,t,1.75,{type:gsType(c)}); gsCharm(t); } },
+    use(c){ const t=T(); dealDamage(c,t,1.75,gsOpt(c,{type:gsType(c)})); gsCharm(t); } },
   gsS2:{ name:'累積誓言', desc:()=>`自身進入增幅狀態：每追擊一次 +1 層誓言，滿 6 層強化天賦2——土／水 追擊必定爆擊；火／木 追擊傷害 +15%；光／暗 大招後我方全體攻擊 +15%。`,
     use(c){ addBuff(c,{key:'gsVow',name:'誓言',turns:999,good:true,dispellable:false}); } },
   gsUlt:{ name:'黑色的眼神使你恐懼', attack:true, auto:true, desc:()=>`無法主動釋放，大招點滿 4 點自動釋放：全體 攻擊×400% 魔法傷害、必定爆擊；敵人 50% 機率被控制，並 100% 失去兩點大招能量。`,
-    use(c){ E().forEach(e=>{ dealDamage(c,e,c.crystal?8:4,{type:gsType(c),ult:true,forceCrit:true,label:'大招'});
+    use(c){ E().forEach(e=>{ dealDamage(c,e,gsF(c,4)?18:c.crystal?12:4,gsOpt(c,{type:gsType(c),ult:true,forceCrit:true,label:'大招'}));
         if(e.alive){ if(Math.random()<.5){ e.stun=true; floatText(e,'💫控制','info'); } if(e.energy){ e.energy=Math.max(0,e.energy-2); floatText(e,'能量 -2','info'); } } });
       const el=c.bond&&c.bond.elem; if(c.oath>=6&&(el==='光'||el==='暗')) teamBuff({key:'gsAtk',name:'眼神',turns:999,good:true,mods:{atkPct:.15}}); } },
 });

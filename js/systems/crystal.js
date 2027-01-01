@@ -34,10 +34,12 @@ const SHAPES={
     '流變三：受到傷害時的回復 15% → 20%；自動大招的生命門檻 30% → 15%。',
     '流變四：品嚐回歸——每失去一次生命獲得一層品嚐，每層傷害 +4%，最多 12 層。',
     '流變五：一杯之夢 I／II／III 階的大招倍率加成 +75／150／300% → +100／200／400%。'
-  ]}}
+  ]}},
+  // 只有流變、沒有塑造：關著晶化時不生效（文字在 js/data/text22.js）
+  gauss:{ name:'禁果同嚐', ver:'3.9', fluxOnly:true, levels:[] }
 };
 // 目前生效的那一組：有流變且開了晶化就用流變
-const shapeSet=id=>{ const s=SHAPES[id]; return s&&s.flux&&crystalOn.has(id)?{...s.flux,isFlux:true}:s; };
+const shapeSet=id=>{ const s=SHAPES[id]; return s&&s.flux&&crystalOn.has(id)?{...s.flux,isFlux:true}:s&&s.fluxOnly?{...s,isFlux:true}:s; };
 function shapeLv(id){ return Math.max(0,Math.min((SHAPES[id]?.levels.length||0), Number(shapeOn[id])||0)); }
 const stoneShapeOf=id=>shapeLv(id);   // 每個有 SHAPES 的角色都適用（battle.js 帶入 c.shape）
 try{ const s=JSON.parse(localStorage.getItem('w3022.shape')||'{}'); if(s&&typeof s==='object') Object.keys(s).forEach(k=>{ if(SHAPES[k]) shapeOn[k]=Math.max(0,Math.min(SHAPES[k].levels.length, Number(s[k])||0)); }); }catch(e){}

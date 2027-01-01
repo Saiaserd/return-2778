@@ -429,8 +429,8 @@ const LEAF22={
     return {title:'換武器',html:small22('會跟目前拿著它的人互換')+order.map(w=>`<button class="pk ${w===cur?'on':''}" data-wp="${w}"><b>${WEAPONS[w].n}${w===id?'<i>共鳴</i>':''}</b><small>${WP_MAIN[WEAPONS[w].m]}＋${WP_FX[WEAPONS[w].s][0]}・${WEAPONS[w].fx}・${CHARS[wpHolder(w)].name} 拿著・${wpLv(w)} 級</small></button>`).join('')}; },
   crystal(id){ const c=CRYSTALS[id], s=SHAPES[id]&&shapeSet(id), n=shapeLv(id); let h='';
     if(c) [c,c.alt].filter(Boolean).forEach((x,i)=>{ const on=crysSet(id)===i+1; h+=big22(x.name,c.alt?`第${NUM22[i]}套`:'晶化')+row22([[on?'關閉晶化':'開啟晶化','cr'+(on?0:i+1),0,!on]])+steps22(id,x.lines,()=>on); });
-    if(s) h+=big22(s.name,`${s.isFlux?'流變':'塑造'} ${n} ／ ${s.levels.length}`)+row22([['－','sh'+(n-1),n<1],['＋','sh'+(n+1),n>=s.levels.length,1]])+(SHAPES[id].flux&&!s.isFlux?small22('開啟晶化後，塑造會變成流變'):'')+steps22(id,s.levels,k=>k<n);
-    return {title:[c&&'晶化',SHAPES[id]&&'塑造'].filter(Boolean).join('・')||'晶化・塑造',html:h||small22('這位角色還沒有晶化與塑造。')}; },
+    if(s) h+=big22(s.name,`${s.isFlux?'流變':'塑造'} ${n} ／ ${s.levels.length}`)+row22([['－','sh'+(n-1),n<1],['＋','sh'+(n+1),n>=s.levels.length,1]])+(SHAPES[id].flux&&!s.isFlux?small22('開啟晶化後，塑造會變成流變'):SHAPES[id].fluxOnly&&!crystalOn.has(id)?small22('要先開啟晶化，流變才有效果'):'')+steps22(id,s.levels,k=>k<n);
+    return {title:[c&&'晶化',SHAPES[id]&&(SHAPES[id].fluxOnly?'流變':'塑造')].filter(Boolean).join('・')||'晶化・塑造',html:h||small22('這位角色還沒有晶化與塑造。')}; },
   story(id){ const d=CHARS[id]; return {title:'關於',html:big22(d.name,'★'.repeat(d.star))+pair22('登場',d.ver)+pair22('屬性',d.elem)+pair22('定位',tags22(id))+pair22('專武',WEAPONS[id].n)+(d.story?`<p class="tx">${d.story}</p>`:small22('背景故事尚未撰寫。'))}; },
   skins(id){ const now=skinOf(id); return {title:'造型',html:[null,...skinsOf(id)].map(k=>`<button class="pk ${k===now?'on':''}" data-skin="${k||''}"><b>${k?SKINS[k].name:'預設'}${k&&SKINS[k].rarity?`<i>${SKINS[k].rarity}</i>`:''}${k===now?'<i>使用中</i>':''}</b><small>${k?SKINS[k].desc:CHARS[id].name+'原本的樣子'}</small></button>`).join('')}; },
 };
