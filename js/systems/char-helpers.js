@@ -37,7 +37,9 @@ function mitaParis(c){
 }
 function mitaHit(c,mult,label){
   if(!E().length) return null;
-  const r=dealDamage(c,T(),mult,{chase:true,label}); chaseEvent(c); return r;
+  const r=dealDamage(c,T(),mult*(miF(c,3)?1+.03*c.miMark:1),{chase:true,label,critDmgBonus:miF(c,5)?.3:0});
+  if(miF(c,3)&&c.miMark<miMax(c)) c.miMark++;
+  chaseEvent(c); return r;
 }
 const marinResolve=()=>{ const m=allies.find(a=>a.id==='marin'&&a.crystal); return m?(m.crys2?(ctrNow?ctrNow.res:m.resolve)*.04:m.resolve*.1):0; };   // 瑪琳倒下後仍保留，和協同合作一致
 function marinUlt(c,isCounter){

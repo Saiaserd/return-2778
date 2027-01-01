@@ -17,7 +17,7 @@ const CRYS22={
 };
 // 塑造改到的數字：[從第幾級開始, 原本, 換成]；晶化時變流變的另外寫在 flux
 const SHAPE22={
-  gsUlt:[[4,'×1200%','×1500%']],
+  miUlt:[[4,'兩回合','三回合']], gsUlt:[[4,'×1200%','×1500%']],
   rkS1:[[3,'×250%','×350%']], rkS2:[[3,'15 點電荷','25 點電荷']], rkUlt:[[5,'×2000%','×3000%']],
   wS1:[[2,'×225%','×280%']], wS2:[[2,'×195%','×280%']], wUlt:[[5,'×425%','×650%',1]],
 };
@@ -25,7 +25,7 @@ const desc22={};   // 換掉之前的寫法（晶化改寫、要顯示目前數�
 for(const id in TEXT22){ const d=CHARS[id], t=TEXT22[id]; if(!d) continue;
   if(t.p&&t.p.length) d.passives=t.p;
   for(const k in t.s||{}){ if(!SKILLS[k]) continue; const old=desc22[k]=SKILLS[k].desc, crys=/crystal/.test(String(old));
-    SKILLS[k].desc=c=>{ const on=c?c.crystal:crystalOn.has(id), lv=c?c.shape||0:shapeLv(id); let s=on&&CRYS22[k]?CRYS22[k]():on&&crys?old({...(c||{}),crystal:true}):t.s[k];
+    SKILLS[k].desc=c=>{ const on=c?c.crystal:crystalOn.has(id), lv=SHAPES[id]&&SHAPES[id].fluxOnly&&!on?0:c?c.shape||0:shapeLv(id); let s=on&&CRYS22[k]?CRYS22[k]():on&&crys?old({...(c||{}),crystal:true}):t.s[k];
       for(const [n,a,b,only] of SHAPE22[k]||[]) if(lv>=n&&!(only&&on)) s=s.replace(a,b);
       return mark22(id,s,!!c); }; }
   if(t.c&&CRYSTALS[id]) t.c.forEach((set,i)=>{ const x=i?CRYSTALS[id].alt:CRYSTALS[id]; if(x) x.lines=set; });

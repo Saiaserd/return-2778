@@ -56,7 +56,7 @@ const findAlly=id=>allies.find(a=>a.id===id&&a.alive);
 const Q=[]; let flushing=false;
 function react(fn){ Q.push(fn); }
 async function flush(){
-  if(flushing) return; flushing=true; let n=0;
+  if(flushing) return; flushing=true; let n=0, shown=0;
   while(Q.length&&n++<120){
     const f=Q.shift(), before=fxCount;
     try{
@@ -64,7 +64,7 @@ async function flush(){
       // 非同步反應會自行等到演出收尾，再讓下一個反應進場。
       if(pending?.then){ await pending; continue; }
     }catch(e){ console.error(e); }
-    if(fxCount!==before){ render(); await wait(400); }
+    if(fxCount!==before){ render(); await wait(shown<4?400:shown<8?200:90); shown++; }   // 連鎖越長接得越快
   }
   Q.length=0; flushing=false; render();
 }
